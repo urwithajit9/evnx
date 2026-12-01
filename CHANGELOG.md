@@ -31,6 +31,14 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   pydantic-settings `env_prefix="MYAPP_"` in a config file was listed as
   `MYAPP_`. A name ending in `_` is never proposed.
 
+### Security
+
+- **RUSTSEC-2026-0620** (curve25519-dalek 4.1.3, AVX-512 backend) is
+  recorded in `.cargo/audit.toml`: that backend is compiled only by a nightly
+  compiler, and every evnx release is built with stable, so no released binary
+  contains the affected code. The upgrade to curve25519-dalek 5 (with the
+  dalek 3.x crates and evnx-crypto) is planned separately.
+
 ---
 
 ## [0.16.0] - 2026-11-27
