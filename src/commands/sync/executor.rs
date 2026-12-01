@@ -1590,7 +1590,10 @@ fn add_from_example(
     // a variable reaching `.env` here may have been declared in `[vars]` and
     // never appear in the template at all — naming the template would put a
     // false statement in a file the user reads.
-    content.push_str("\n# Added by evnx sync\n");
+    // A name with a `# NAME=` placeholder (what `align` writes) is filled
+    // where it stands; only the rest go under the heading (G6).
+    let mut appended = String::from("\n# Added by evnx sync\n");
+    let mut any_appended = false;
 
     for key in keys {
         let value = if use_placeholders {
@@ -1602,8 +1605,18 @@ fn add_from_example(
                 .default(default.to_string())
                 .interact_text()?
         };
-        content.push_str(&envfile::line(key, &value));
-        content.push('\n');
+        let line = envfile::line(key, &value);
+        match crate::core::env_set::fill_placeholder_line(&content, key, &line) {
+            Some(filled) => content = filled,
+            None => {
+                appended.push_str(&line);
+                appended.push('\n');
+                any_appended = true;
+            }
+        }
+    }
+    if any_appended {
+        content.push_str(&appended);
     }
 
     write_env(&paths.env, &content)?;

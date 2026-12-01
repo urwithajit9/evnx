@@ -215,23 +215,17 @@ fn evnx_still_reports_a_missing_key_after_aligning() {
 }
 
 #[test]
-fn sync_fills_a_placeholder_and_aligning_again_tidies_up() {
+fn sync_fills_a_placeholder_where_it_stands() {
     let p = Project::new()
         .example("A=\n# About B\nB=template-value\nC=\n")
         .env("C=3\nA=1\n");
     align(&p, &[]).assert_code(0);
     assert_eq!(p.read(".env"), "A=1\n# About B\n# B=\nC=3\n");
 
+    // Since 0.16.1 sync fills the `# B=` placeholder in place, so the file
+    // is aligned at once; no second `align` and no "Added by evnx sync" note.
     run(p.path(), &["sync", "--direction", "reverse", "--yes"]).assert_code(0);
-    assert!(p.read(".env").contains("B=template-value\n"));
-
-    align(&p, &[]).assert_code(0);
-    assert_eq!(
-        p.read(".env"),
-        "A=1\n# About B\n# Added by evnx sync\nB=template-value\nC=3\n",
-        "the value in place and the placeholder gone; sync's note is only this file's \
-         comment, directly above the key, so the comment rule keeps it"
-    );
+    assert_eq!(p.read(".env"), "A=1\n# About B\nB=template-value\nC=3\n");
     align(&p, &["--check"]).assert_code(0);
 }
 

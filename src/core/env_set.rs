@@ -234,6 +234,31 @@ fn append(body: &str, name: &str, value: &str) -> (String, String, usize) {
     (text, segment, line)
 }
 
+/// `body` with its one `# NAME=` placeholder line replaced by `line` (a
+/// whole assignment, without its line ending); `None` when there is no such
+/// line or more than one. For writers that build the assignment themselves
+/// (`sync --direction reverse`).
+pub fn fill_placeholder_line(body: &str, name: &str, line: &str) -> Option<String> {
+    let (text, _, _) = fill_placeholder(body, name, "")?;
+    // `fill_placeholder` wrote `NAME=` + the quoted empty value; swap in `line`.
+    let lines: Vec<&str> = body.split_inclusive('\n').collect();
+    let at = text
+        .split_inclusive('\n')
+        .zip(lines.iter())
+        .position(|(new, old)| new != *old)?;
+    let mut out = String::with_capacity(body.len() + line.len());
+    for (j, l) in lines.iter().enumerate() {
+        if j == at {
+            let ending = &l[l.trim_end_matches(['\n', '\r']).len()..];
+            out.push_str(line);
+            out.push_str(ending);
+        } else {
+            out.push_str(l);
+        }
+    }
+    Some(out)
+}
+
 /// `body` with its one `# NAME=` line (an empty, commented-out assignment of
 /// this exact name) replaced by the assignment; `None` when there is no such
 /// line, or more than one, so the caller appends as before.
@@ -442,6 +467,13 @@ mod tests {
         assert_eq!(e.text, "# K=\n# K=\nK=v\n");
         let e = set("# K=old\n", "K", "v", ".env").unwrap();
         assert_eq!(e.text, "# K=old\nK=v\n");
+    }
+
+    #[test]
+    fn a_placeholder_line_takes_a_built_assignment() {
+        let out = fill_placeholder_line("A=1\n#  K =\nB=2\n", "K", "K=v").unwrap();
+        assert_eq!(out, "A=1\nK=v\nB=2\n");
+        assert!(fill_placeholder_line("A=1\n", "K", "K=v").is_none());
     }
 
     #[test]
