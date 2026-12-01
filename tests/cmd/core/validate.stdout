@@ -68,6 +68,11 @@ Options:
           - error:   Only errors fail the run
           - warning: Warnings fail it too
 
+      --skip-without-env
+          With no env file, skip (exit 0) and say so.
+          
+          For pre-commit hooks: a fresh clone has a template and no `.env`, and a missing file is otherwise exit 2, which would block every new contributor's first commit. Not for CI, where a check that never ran must not pass.
+
       --no-color
           Disable colored output
 

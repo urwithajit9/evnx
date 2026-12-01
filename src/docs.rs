@@ -239,8 +239,8 @@ Examples:\n\
 \n\
 Every file is read and checked before any is written, and one already aligned\n\
 is not touched. A file that changes is kept as .bak first, replacing the last\n\
-one (--no-backup to skip); a .bak that .gitignore does not cover is refused,\n\
-since it would hold the secrets. If a later file fails, the ones already\n\
+one (--no-backup to skip). In a git repository *.bak is added to .gitignore\n\
+first, since a .bak holds the secrets. If a later file fails, the ones already\n\
 replaced are put back. Another evnx run writing the same file stops this one.\n\
 \n\
 Full guide: https://docs.evnx.dev/cli/commands/align",

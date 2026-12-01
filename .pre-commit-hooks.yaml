@@ -34,10 +34,12 @@
   pass_filenames: true
   stages: [pre-commit]
 
+# `--skip-without-env`: `files:` also matches `.env.example`, so committing the
+# template in a fresh clone (no `.env`) ran this hook and exited 2 (G4, 0.16.1).
 - id: evnx-validate
   name: evnx — .env Validator
-  description: Validate .env files for placeholders, weak secrets, and misconfigurations
-  entry: evnx validate --strict
+  description: Validate .env files for placeholders, weak secrets, and misconfigurations (skipped with no .env)
+  entry: evnx validate --strict --skip-without-env
   language: rust
   pass_filenames: false
   stages: [pre-commit]
@@ -142,3 +144,15 @@
   language: rust
   pass_filenames: false
   stages: [pre-push]
+
+# `align --check` writes nothing: exit 0 when .env follows the template's
+# order, 1 when it does not (run `evnx align` to fix). `--skip-without-env`
+# lets a fresh clone commit, and says it skipped (G8, 0.16.1).
+- id: evnx-align
+  name: evnx — .env follows the order of .env.example
+  description: Fail the commit when .env is out of the template's order (skipped with no .env)
+  entry: evnx align --check --skip-without-env
+  language: rust
+  pass_filenames: false
+  stages: [pre-commit]
+  files: (^|/)\.env(\.\w+)*$

@@ -150,7 +150,7 @@ pub fn scan(root: &Path) -> Result<Scan> {
 
     // Any SCREAMING_SNAKE literal, but only where configuration lives. This is
     // the pass that actually works; see the module docs for the measurements.
-    let literal = Regex::new(r#"["'](?<name>[A-Z][A-Z0-9_]{2,})["']"#)?;
+    let literal = Regex::new(r#"["'](?<name>[A-Z][A-Z0-9_]{1,}[A-Z0-9])["']"#)?;
 
     // Reads a line at a time cannot see (I-236, DQ-22): read over the whole
     // file, reported at the line the name is on.
@@ -749,6 +749,22 @@ mod tests {
         )]);
         let found = names(&scan(d.path()).unwrap());
         assert!(found.is_empty(), "proposed non-variables: {found:?}");
+    }
+
+    /// An `env_prefix` such as `"MYAPP_"` in a pydantic-settings config is a
+    /// prefix, not a variable: a name ending in `_` is never proposed (G1).
+    #[test]
+    fn an_env_prefix_is_not_proposed_as_a_variable() {
+        let d = project(&[(
+            "app/config.py",
+            "model_config = SettingsConfigDict(env_prefix=\"MYAPP_\")\nkey: str = Field(..., alias=\"STRIPE_API_KEY\")\n",
+        )]);
+        let found = names(&scan(d.path()).unwrap());
+        assert!(
+            !found.iter().any(|n| n.ends_with('_')),
+            "proposed a prefix: {found:?}"
+        );
+        assert!(found.iter().any(|n| n == "STRIPE_API_KEY"), "{found:?}");
     }
 
     /// ⚠️ To call a variable unused is a stronger claim than "my precise pass
