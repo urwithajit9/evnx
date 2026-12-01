@@ -6,6 +6,33 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [Unreleased]
+
+### Added
+
+- **`evnx validate --skip-without-env`** and **`evnx align --skip-without-env`**:
+  with no env file, say so and exit 0 instead of exit 2, for pre-commit hooks
+  in a fresh clone (as `sync`, `diff` and `doctor` already do). Not for CI,
+  where a check that never ran must not pass.
+- **A pre-commit hook for `align`:** `evnx-align` runs
+  `evnx align --check --skip-without-env`, which writes nothing and fails the
+  commit when `.env` is out of the template's order.
+
+### Fixed
+
+- **The `evnx-validate` pre-commit hook no longer blocks a fresh clone.** Its
+  file filter also matches `.env.example`, so committing the template with no
+  `.env` ran `evnx validate --strict` and exited 2; it now passes
+  `--skip-without-env`.
+- **`evnx align --help`** said a `.bak` that `.gitignore` does not cover is
+  refused; in a git repository align adds `*.bak` to `.gitignore` and goes on,
+  and the help now says so.
+- **`evnx init --from-source`** no longer proposes a prefix as a variable: a
+  pydantic-settings `env_prefix="MYAPP_"` in a config file was listed as
+  `MYAPP_`. A name ending in `_` is never proposed.
+
+---
+
 ## [0.16.0] - 2026-11-27
 
 A minor release: `scan` finds more (inside encoded values, more GitLab tokens),

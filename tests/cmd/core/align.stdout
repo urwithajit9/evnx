@@ -31,6 +31,11 @@ Options:
           
           Without it, each changed file is kept as a private `.bak` (git-ignored, listed by `evnx history`, put back by `evnx undo`).
 
+      --skip-without-env
+          With no env file, skip (exit 0) and say so.
+          
+          For pre-commit hooks: a fresh clone has a template and no `.env`, and a missing file is otherwise exit 2, which would block every new contributor's first commit. Not for CI, where a check that never ran must not pass.
+
       --no-color
           Disable colored output
 
@@ -81,8 +86,8 @@ Examples:
 
 Every file is read and checked before any is written, and one already aligned
 is not touched. A file that changes is kept as .bak first, replacing the last
-one (--no-backup to skip); a .bak that .gitignore does not cover is refused,
-since it would hold the secrets. If a later file fails, the ones already
+one (--no-backup to skip). In a git repository *.bak is added to .gitignore
+first, since a .bak holds the secrets. If a later file fails, the ones already
 replaced are put back. Another evnx run writing the same file stops this one.
 
 Exit codes:

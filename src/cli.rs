@@ -225,6 +225,15 @@ pub struct AlignArgs {
     /// listed by `evnx history`, put back by `evnx undo`).
     #[arg(long)]
     pub no_backup: bool,
+
+    /// With no env file, skip (exit 0) and say so.
+    ///
+    /// For pre-commit hooks: a fresh clone has a template and no `.env`, and
+    /// a missing file is otherwise exit 2, which would block every new
+    /// contributor's first commit. Not for CI, where a check that never ran
+    /// must not pass.
+    #[arg(long)]
+    pub skip_without_env: bool,
 }
 
 /// Which side of the pair `sync` fills, named by what it writes.
@@ -3569,6 +3578,15 @@ pub struct ValidateArgs {
     /// fixed. `--exit-zero` still wins.
     #[arg(long, value_enum, value_name = "LEVEL")]
     pub fail_on: Option<crate::commands::validate::FailOn>,
+
+    /// With no env file, skip (exit 0) and say so.
+    ///
+    /// For pre-commit hooks: a fresh clone has a template and no `.env`, and
+    /// a missing file is otherwise exit 2, which would block every new
+    /// contributor's first commit. Not for CI, where a check that never ran
+    /// must not pass.
+    #[arg(long)]
+    pub skip_without_env: bool,
 }
 
 /// The options of `evnx scan`, boxed in [`Commands::Scan`] so the enum stays small (RUST-16).

@@ -473,6 +473,7 @@ fn run() -> Result<Verdict, EvnxError> {
                 validate_formats: _,
                 no_formats,
                 fail_on,
+                skip_without_env,
             } = *args;
 
             let flags = file_args.flags();
@@ -481,10 +482,20 @@ fn run() -> Result<Verdict, EvnxError> {
                 flags.env_name,
                 flags.example,
                 &cfg,
-                evnx::core::resolve::Need::Existing,
+                if skip_without_env {
+                    evnx::core::resolve::Need::MayCreate
+                } else {
+                    evnx::core::resolve::Need::Existing
+                },
                 cli.quiet,
                 cli.verbose,
             )?;
+            // `--skip-without-env`: a fresh clone has no `.env`; a hook says so
+            // and passes instead of exiting 2 (G4).
+            if skip_without_env && flags.env != Some("-") && !Path::new(&files.env).exists() {
+                evnx::core::verdict::skipped(&format!("{} does not exist", label(&files.env)));
+                return Ok(Verdict::Clean);
+            }
             commands::validate::run(commands::validate::Options {
                 // RM-32: `./.env` in every message and report.
                 env: label(&files.env),
@@ -1068,6 +1079,7 @@ fn run() -> Result<Verdict, EvnxError> {
                 check,
                 output,
                 no_backup,
+                skip_without_env,
             } = args;
             // Each file paired with its template the way every other command
             // pairs them (core::resolve): `--env` files first, then each
@@ -1078,7 +1090,11 @@ fn run() -> Result<Verdict, EvnxError> {
                     env_name,
                     example.as_deref(),
                     &cfg,
-                    evnx::core::resolve::Need::Existing,
+                    if skip_without_env {
+                        evnx::core::resolve::Need::MayCreate
+                    } else {
+                        evnx::core::resolve::Need::Existing
+                    },
                     cli.quiet,
                     cli.verbose,
                 )?;
@@ -1096,6 +1112,20 @@ fn run() -> Result<Verdict, EvnxError> {
             }
             if targets.is_empty() {
                 targets.push(pair(None, None)?);
+            }
+            // `--skip-without-env` (G8): files that do not exist are left out;
+            // with none left, say so and pass, for a hook in a fresh clone.
+            if skip_without_env {
+                let (here, gone): (Vec<_>, Vec<_>) = targets
+                    .into_iter()
+                    .partition(|t| Path::new(&t.env).exists());
+                for t in &gone {
+                    evnx::core::verdict::skipped(&format!("{} does not exist", label(&t.env)));
+                }
+                if here.is_empty() {
+                    return Ok(Verdict::Clean);
+                }
+                targets = here;
             }
             commands::align::run(commands::align::Options {
                 targets,
