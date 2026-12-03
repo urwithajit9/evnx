@@ -470,7 +470,15 @@ pub fn apply_files(
             }
             String::new()
         };
-        append_block(&env_path, &existing, &addition)?;
+        // A name with a `# NAME=` placeholder (what `align` writes) is filled
+        // where it stands; only the rest are appended (G6).
+        let names: Vec<&str> = plan.to_env.vars.keys().map(String::as_str).collect();
+        let (existing, addition) = fill_placeholders(&existing, &addition, &names);
+        if addition.lines().any(is_assignment) {
+            append_block(&env_path, &existing, &addition)?;
+        } else {
+            write_private(&env_path, existing)?;
+        }
         applied.env_committable = env_is_committable(output_path, &plan.env_file);
         if announce && applied.env_committable {
             // The shared wording (E6), then add's way out when no rule covers it.
@@ -515,6 +523,44 @@ pub fn record_contract(output_path: &Path, plan: &Plan, verbose: bool) {
 /// blank line, the block, the file's own line endings; 0600 when new, an
 /// existing file's mode kept. Shared with `init`, which catches an existing
 /// `.env` up with a new template (DQ-29).
+/// A line that assigns a value (not a comment, not blank).
+fn is_assignment(line: &str) -> bool {
+    let t = line.trim_start();
+    !t.is_empty() && !t.starts_with('#') && t.contains('=')
+}
+
+/// `existing` with each of `names` that has exactly one `# NAME=` placeholder
+/// filled in place from its line in `addition`, and `addition` without those
+/// lines (and the comment lines directly above each, which described it).
+fn fill_placeholders(existing: &str, addition: &str, names: &[&str]) -> (String, String) {
+    let mut existing = existing.to_string();
+    let mut lines: Vec<&str> = addition.split_inclusive('\n').collect();
+    for name in names {
+        let Some(i) = lines.iter().position(|l| {
+            l.trim_start()
+                .strip_prefix(name)
+                .is_some_and(|r| r.trim_start().starts_with('='))
+        }) else {
+            continue;
+        };
+        let line = lines[i].trim_end_matches(['\n', '\r']);
+        let Some(filled) = crate::core::env_set::fill_placeholder_line(&existing, name, line)
+        else {
+            continue;
+        };
+        existing = filled;
+        let mut start = i;
+        while start > 0
+            && lines[start - 1].trim_start().starts_with("# ")
+            && !lines[start - 1].contains("──")
+        {
+            start -= 1;
+        }
+        lines.drain(start..=i);
+    }
+    (existing, lines.concat())
+}
+
 pub(crate) fn append_block(path: &Path, existing: &str, addition: &str) -> Result<()> {
     // A new block starts with a blank line before its `# ── … ──` header; one
     // that continues the file's last section (`add custom` under an existing
@@ -1049,6 +1095,17 @@ mod tests {
 
     /// N-16: what is appended follows the file's line endings; the file's
     /// own lines are not touched.
+    #[test]
+    fn a_placeholder_is_filled_and_left_out_of_the_block() {
+        let (e, a) = fill_placeholders(
+            "A=1\n# API_KEY=\nB=2\n",
+            "\n# ── Custom Variables ──\n# the key\nAPI_KEY=x\nOTHER=y\n",
+            &["API_KEY", "OTHER"],
+        );
+        assert_eq!(e, "A=1\nAPI_KEY=x\nB=2\n");
+        assert_eq!(a, "\n# ── Custom Variables ──\nOTHER=y\n");
+    }
+
     #[test]
     fn appended_lines_follow_the_files_line_endings() {
         assert_eq!(

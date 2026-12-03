@@ -20,6 +20,17 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **`evnx set` fills a `# NAME=` placeholder where it stands.** `evnx align`
+  writes `# KEY=` for a name the file lacks; `evnx set KEY=…` used to append
+  a new line and leave the placeholder, so a second `align` was needed. Only
+  an empty, commented-out assignment of that exact name is filled, and only
+  when there is one; otherwise the value is appended as before. (`set --fill`
+  uses the same writer.) `evnx sync --direction reverse` does the same: a name
+  with a placeholder is filled in place, and only the others go under
+  `# Added by evnx sync` (the heading is left out when nothing is appended).
+  `evnx add` (custom, service, framework, blueprint) does the same for a name
+  that has a placeholder: it is filled in place, and only the other names are
+  appended.
 - **The `evnx-validate` pre-commit hook no longer blocks a fresh clone.** Its
   file filter also matches `.env.example`, so committing the template with no
   `.env` ran `evnx validate --strict` and exited 2; it now passes

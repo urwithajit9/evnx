@@ -161,10 +161,12 @@ pub fn set(content: &str, name: &str, value: &str, label: &str) -> Result<Edit> 
             let (text, segment) = replace(body, &doc.entries[i], value)?;
             (text, segment, doc.entries[i].span.line)
         }
-        None => {
-            let (text, segment, line) = append(body, name, value);
-            (text, segment, line)
-        }
+        None => match fill_placeholder(body, name, value) {
+            // A `# NAME=` line (what `align` writes for a missing name) is
+            // filled where it stands rather than left above a new line (G6).
+            Some(done) => done,
+            None => append(body, name, value),
+        },
     };
     let text = format!("{bom}{text}");
 
@@ -174,7 +176,16 @@ pub fn set(content: &str, name: &str, value: &str, label: &str) -> Result<Edit> 
     let same_shape = after.is_clean()
         && after.entries.len() == doc.entries.len() + usize::from(target.is_none())
         && doc.entries.iter().enumerate().all(|(i, old)| {
-            let new = &after.entries[i];
+            // A filled placeholder sits before later entries, so compare the
+            // old entries with the new ones that are not the added name.
+            let new = if target.is_none() {
+                match after.entries.iter().filter(|e| e.key != name).nth(i) {
+                    Some(e) => e,
+                    None => return false,
+                }
+            } else {
+                &after.entries[i]
+            };
             new.key == old.key
                 && new.exported == old.exported
                 && (Some(i) == target || (new.value == old.value && new.quote == old.quote))
@@ -221,6 +232,75 @@ fn append(body: &str, name: &str, value: &str) -> (String, String, usize) {
     text.push_str(&segment);
     text.push_str(ending);
     (text, segment, line)
+}
+
+/// `body` with its one `# NAME=` placeholder line replaced by `line` (a
+/// whole assignment, without its line ending); `None` when there is no such
+/// line or more than one. For writers that build the assignment themselves
+/// (`sync --direction reverse`).
+pub fn fill_placeholder_line(body: &str, name: &str, line: &str) -> Option<String> {
+    let (text, _, _) = fill_placeholder(body, name, "")?;
+    // `fill_placeholder` wrote `NAME=` + the quoted empty value; swap in `line`.
+    let lines: Vec<&str> = body.split_inclusive('\n').collect();
+    let at = text
+        .split_inclusive('\n')
+        .zip(lines.iter())
+        .position(|(new, old)| new != *old)?;
+    let mut out = String::with_capacity(body.len() + line.len());
+    for (j, l) in lines.iter().enumerate() {
+        if j == at {
+            let ending = &l[l.trim_end_matches(['\n', '\r']).len()..];
+            out.push_str(line);
+            out.push_str(ending);
+        } else {
+            out.push_str(l);
+        }
+    }
+    Some(out)
+}
+
+/// `body` with its one `# NAME=` line (an empty, commented-out assignment of
+/// this exact name) replaced by the assignment; `None` when there is no such
+/// line, or more than one, so the caller appends as before.
+fn fill_placeholder(body: &str, name: &str, value: &str) -> Option<(String, String, usize)> {
+    let is_placeholder = |l: &str| {
+        let t = l.trim_end_matches(['\n', '\r']).trim();
+        let Some(rest) = t.strip_prefix('#') else {
+            return false;
+        };
+        let Some(rest) = rest.trim_start().strip_prefix(name) else {
+            return false;
+        };
+        rest.trim_start()
+            .strip_prefix('=')
+            .is_some_and(|v| v.trim().is_empty())
+    };
+    let lines: Vec<&str> = body.split_inclusive('\n').collect();
+    let mut hits = lines.iter().enumerate().filter(|(_, l)| is_placeholder(l));
+    let (i, _) = hits.next()?;
+    if hits.next().is_some() {
+        return None;
+    }
+    let segment = envfile::quote(value).into_owned();
+    let ending = if lines[i].ends_with("\r\n") {
+        "\r\n"
+    } else if lines[i].ends_with('\n') {
+        "\n"
+    } else {
+        ""
+    };
+    let mut text = String::with_capacity(body.len() + segment.len());
+    for (j, l) in lines.iter().enumerate() {
+        if j == i {
+            text.push_str(name);
+            text.push('=');
+            text.push_str(&segment);
+            text.push_str(ending);
+        } else {
+            text.push_str(l);
+        }
+    }
+    Some((text, segment, i + 1))
 }
 
 /// `body` with `entry`'s value replaced; the text and the value as written.
@@ -374,6 +454,26 @@ mod tests {
         let err = set("A=\"open\n", "A", "hunter2-secret", ".env").unwrap_err();
         assert!(!err.to_string().contains("hunter2"), "{err}");
         assert!(check_name("bad name").is_err());
+    }
+
+    #[test]
+    fn a_placeholder_line_is_filled_where_it_stands() {
+        let e = set("A=1\n# API_KEY=\nB=2\n", "API_KEY", "abc", ".env").unwrap();
+        assert_eq!(e.text, "A=1\nAPI_KEY=abc\nB=2\n");
+        assert!(e.added);
+        assert_eq!(e.line, 2);
+        // Two placeholders, or one with a value, are not guessed at.
+        let e = set("# K=\n# K=\n", "K", "v", ".env").unwrap();
+        assert_eq!(e.text, "# K=\n# K=\nK=v\n");
+        let e = set("# K=old\n", "K", "v", ".env").unwrap();
+        assert_eq!(e.text, "# K=old\nK=v\n");
+    }
+
+    #[test]
+    fn a_placeholder_line_takes_a_built_assignment() {
+        let out = fill_placeholder_line("A=1\n#  K =\nB=2\n", "K", "K=v").unwrap();
+        assert_eq!(out, "A=1\nK=v\nB=2\n");
+        assert!(fill_placeholder_line("A=1\n", "K", "K=v").is_none());
     }
 
     #[test]
