@@ -336,6 +336,15 @@ pub struct DiffPolicy {
 }
 
 #[derive(Debug, Clone, Default, Deserialize, PartialEq)]
+pub struct SpecPolicy {
+    /// The commented-out field suggestions under each `[vars.NAME]` that
+    /// `spec init`, `init` and `add` write. Unset means on.
+    pub hints: Option<bool>,
+    #[serde(flatten)]
+    extra: Extra,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, PartialEq)]
 pub struct BackupPolicy {
     /// How many previous backups to retain.
     pub keep: Option<u32>,
@@ -374,6 +383,8 @@ pub struct Config {
     pub backup: BackupPolicy,
     #[serde(default)]
     pub cloud: CloudPolicy,
+    #[serde(default)]
+    pub spec: SpecPolicy,
     /// The variable contract — see [`crate::core::spec`].
     ///
     /// ⚠️ Optional, and must stay optional. Every project today has no `[vars]`
@@ -482,7 +493,7 @@ impl Config {
     /// Dotted names of every key this version does not recognise.
     fn unknown_keys(&self) -> Vec<String> {
         let mut out: Vec<String> = self.extra.keys().cloned().collect();
-        let sections: [(&str, &Extra); 7] = [
+        let sections: [(&str, &Extra); 8] = [
             ("defaults", &self.defaults.extra),
             ("scan", &self.scan.extra),
             ("validate", &self.validate.extra),
@@ -490,6 +501,7 @@ impl Config {
             ("diff", &self.diff.extra),
             ("backup", &self.backup.extra),
             ("cloud", &self.cloud.extra),
+            ("spec", &self.spec.extra),
         ];
         for (name, extra) in sections {
             out.extend(extra.keys().map(|k| format!("{name}.{k}")));
@@ -862,8 +874,8 @@ fn lexical(path: &Path) -> PathBuf {
 /// Keys each section of `.evnx.toml` knows, for "did you mean" (D10). Kept
 /// beside the structs above; `known_keys_are_accepted_without_a_warning` fails
 /// when one drifts.
-const SECTIONS: [&str; 8] = [
-    "defaults", "scan", "validate", "sync", "diff", "backup", "cloud", "vars",
+const SECTIONS: [&str; 9] = [
+    "defaults", "scan", "validate", "sync", "diff", "backup", "cloud", "spec", "vars",
 ];
 const DEFAULTS_KEYS: [&str; 2] = ["env_name", "example"];
 const SCAN_KEYS: [&str; 9] = [
@@ -882,6 +894,7 @@ const SYNC_KEYS: [&str; 1] = ["naming_policy"];
 const DIFF_KEYS: [&str; 1] = ["ignore_keys"];
 const BACKUP_KEYS: [&str; 1] = ["keep"];
 const CLOUD_KEYS: [&str; 2] = ["vault", "file"];
+const SPEC_KEYS: [&str; 1] = ["hints"];
 const PATTERN_KEYS: [&str; 15] = [
     "id",
     "name",
@@ -924,6 +937,7 @@ fn key_hint(key: &str) -> Option<String> {
         "diff" => &DIFF_KEYS,
         "backup" => &BACKUP_KEYS,
         "cloud" => &CLOUD_KEYS,
+        "spec" => &SPEC_KEYS,
         _ => return None,
     };
     near(rest, known)
@@ -1565,6 +1579,8 @@ keep = 3
 [cloud]
 vault = "v"
 file = "f"
+[spec]
+hints = false
 "#;
         let cfg: Config = toml::from_str(toml).unwrap();
         assert!(cfg.unknown_keys().is_empty(), "{:?}", cfg.unknown_keys());
@@ -1583,6 +1599,7 @@ file = "f"
             ("diff.ignore_key", "ignore_keys"),
             ("backup.kep", "keep"),
             ("cloud.vaut", "vault"),
+            ("spec.hint", "hints"),
             ("scan.patterns[0].regx", "regex"),
             ("vars.A.requird", "required"),
             ("scna", "scan"),

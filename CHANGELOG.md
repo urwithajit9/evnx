@@ -14,6 +14,17 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   with no env file, say so and exit 0 instead of exit 2, for pre-commit hooks
   in a fresh clone (as `sync`, `diff` and `doctor` already do). Not for CI,
   where a check that never ran must not pass.
+- **Field suggestions in the variable contract:** `spec init`, `init` and
+  `add` now list, under each `[vars.NAME]`, the fields the table does not set,
+  commented out, as `sshd_config` does: `# description = "…"` from the
+  comment right above the line in `.env.example`, `# format = "url"` when the
+  name or a sample points to one, `# secret = true`, and
+  `# environments = ["production"]`. Uncomment a line to make it so; each one
+  either does what its note says or (`# format =` with nothing to suggest)
+  fails to parse. A short block above the first table lists the fields once.
+  `spec check` adds one line when a suggested field is still commented out
+  (`-v` names them; the exit code does not change). Off with
+  `[spec] hints = false` in `.evnx.toml`, or `spec init --no-hints`.
 - **A pre-commit hook for `align`:** `evnx-align` runs
   `evnx align --check --skip-without-env`, which writes nothing and fails the
   commit when `.env` is out of the template's order.

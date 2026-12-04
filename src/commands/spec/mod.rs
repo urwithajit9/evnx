@@ -9,6 +9,7 @@
 //! values look like), and in evnx's component catalogue (what a known variable
 //! is for).
 
+pub mod hints;
 pub mod infer;
 pub mod writeback;
 
@@ -33,6 +34,7 @@ pub fn check(
     env: &str,
     env_named: bool,
     json: bool,
+    verbose: bool,
 ) -> Result<crate::core::verdict::Verdict> {
     use crate::core::verdict::{self, Verdict};
     use colored::Colorize;
@@ -116,6 +118,33 @@ pub fn check(
     };
     let partial = crate::core::presence::partial(&in_env_files, spec, &already);
 
+    // A field a hint suggested and the contract still leaves out: a note,
+    // never a problem (the exit code does not change). Only fields with a
+    // real suggestion count, so a variable that should have no format is
+    // not reported forever.
+    let comments = std::fs::read_to_string(example)
+        .map(|text| hints::template_comments(&text))
+        .unwrap_or_default();
+    let suggested: Vec<(&str, Vec<&str>)> = spec
+        .iter()
+        .filter_map(|(name, v)| {
+            let sample = env_vars
+                .as_ref()
+                .and_then(|vars| vars.get(name))
+                .or_else(|| template.get(name))
+                .map(Secret::expose)
+                .unwrap_or("");
+            let mut fields = Vec::new();
+            if v.format.is_none() && hints::format_still_suggested(name, sample) {
+                fields.push("format");
+            }
+            if v.description.is_none() && comments.contains_key(name) {
+                fields.push("description");
+            }
+            (!fields.is_empty()).then_some((name.as_str(), fields))
+        })
+        .collect();
+
     let problems = not_in_template.len()
         + undeclared.len()
         + missing_from_env.as_ref().map_or(0, Vec::len)
@@ -135,6 +164,10 @@ pub fn check(
             "format": format_issues
                 .iter()
                 .map(|i| serde_json::json!({ "name": i.variable, "message": i.message }))
+                .collect::<Vec<_>>(),
+            "suggested": suggested
+                .iter()
+                .map(|(name, fields)| serde_json::json!({ "name": name, "fields": fields }))
                 .collect::<Vec<_>>(),
             "partial_presence": partial
                 .iter()
@@ -189,6 +222,26 @@ pub fn check(
                 "✓".green(),
                 spec.len()
             );
+        }
+    }
+    if !suggested.is_empty() {
+        let count = suggested.len();
+        let noun = if count == 1 {
+            "variable has"
+        } else {
+            "variables have"
+        };
+        if verbose {
+            let list: Vec<String> = suggested
+                .iter()
+                .map(|(name, fields)| format!("{name} ({})", fields.join(", ")))
+                .collect();
+            crate::say!(
+                "  · {count} {noun} a suggested field still commented out: {}",
+                list.join(", ")
+            );
+        } else {
+            crate::say!("  · {count} {noun} a suggested field still commented out (-v lists them)");
         }
     }
     for p in &partial {
@@ -252,9 +305,18 @@ struct Entry {
     name: String,
     spec: VarSpec,
     origin: Origin,
+    /// The commented-out suggestions under the table, when hints are on.
+    hints: hints::Hints,
 }
 
-pub fn run(source: Source, stdout: bool, merge: bool, force: bool, verbose: bool) -> Result<()> {
+pub fn run(
+    source: Source,
+    stdout: bool,
+    merge: bool,
+    force: bool,
+    with_hints: bool,
+    verbose: bool,
+) -> Result<()> {
     // ⛔ I-178, DEC-SP3. `--force` appended a second `[vars]` "to be merged by
     // hand"; with any repeated name TOML refuses the file, and every command
     // that reads the config exited 2 until someone did. The flag stays hidden
@@ -297,7 +359,7 @@ pub fn run(source: Source, stdout: bool, merge: bool, force: bool, verbose: bool
     }
 
     if stdout {
-        print!("{}", render(&entries, GENERATED));
+        print!("{}", render(&entries, GENERATED, with_hints, with_hints));
         return Ok(());
     }
 
@@ -306,7 +368,7 @@ pub fn run(source: Source, stdout: bool, merge: bool, force: bool, verbose: bool
     // (I-177, DEC-SP2).
     let path = config::project_file(Path::new("."));
     let shown = ui::short_path(&path);
-    let written = write_into(&path, &entries, merge)?;
+    let written = write_into(&path, &entries, merge, with_hints)?;
 
     if written == 0 {
         ui::success(format!(
@@ -391,6 +453,10 @@ fn from_collection(
         if let Some(f) = dropped {
             left_out.push((name.clone(), f));
         }
+        let hints = hints::Hints {
+            description: None,
+            format: hints::suggested_format(name, &meta.example_value),
+        };
         // ⚠️ From `meta.source`, not `component::declaring`. The resolver records
         // which of the components *the user named* contributed this variable;
         // `declaring` searches the whole catalogue and returns the first match,
@@ -407,6 +473,7 @@ fn from_collection(
             name: name.clone(),
             spec,
             origin,
+            hints,
         });
     }
     Ok((out, left_out))
@@ -461,6 +528,15 @@ fn from_project(inputs: &Inputs) -> Result<(Vec<Entry>, LeftOut)> {
     // the env file alone, with no template to say otherwise: required, as
     // before. Only in the env file beside a template: optional (DEC-SP9).
     let from_template = !template.is_empty();
+    // The comment right above a template line is its description, offered
+    // as a hint (never as a real field: a comment is not a contract).
+    let comments = std::fs::read_to_string(&inputs.example)
+        .map(|text| hints::template_comments(&text))
+        .unwrap_or_default();
+    let template_file = Path::new(&inputs.example)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| inputs.example.clone());
     for (name, required, extra) in names
         .into_iter()
         .map(|n| {
@@ -480,6 +556,15 @@ fn from_project(inputs: &Inputs) -> Result<(Vec<Entry>, LeftOut)> {
         if let Some(f) = dropped {
             left_out.push((name.clone(), f));
         }
+        let hints = hints::Hints {
+            description: comments.get(name.as_str()).map(|c| {
+                (
+                    c.clone(),
+                    format!("from the comment above it in {template_file}"),
+                )
+            }),
+            format: hints::suggested_format(name, sample),
+        };
         // ⚠️ No `# from <component>` comment here, deliberately.
         // `component::declaring` returns the **first** component in the
         // catalogue that declares a name, and common names like DATABASE_URL and
@@ -499,6 +584,7 @@ fn from_project(inputs: &Inputs) -> Result<(Vec<Entry>, LeftOut)> {
             } else {
                 Origin::Project
             },
+            hints,
         });
     }
     Ok((out, left_out))
@@ -531,15 +617,29 @@ const GENERATED: &str = "\n# ── Variable contract ────────�
 const MERGED: &str = "\n# Added by `evnx spec init --merge` — inferred from this project's\n\
      # files; review, then commit.\n";
 
-fn render<'a>(entries: impl IntoIterator<Item = &'a Entry>, header: &str) -> String {
+fn render<'a>(
+    entries: impl IntoIterator<Item = &'a Entry>,
+    header: &str,
+    with_hints: bool,
+    help: bool,
+) -> String {
     let mut s = String::from(header);
+    if with_hints && help {
+        s.push_str("#\n");
+        s.push_str(hints::FIELDS_HELP);
+    }
     for e in entries {
         let comment = match &e.origin {
             Origin::Component(c) => Some(format!("from {c}")),
             Origin::OnlyIn(file) => Some(format!("only in {file}")),
             Origin::Project => None,
         };
-        s.push_str(&render_entry(&e.name, &e.spec, comment.as_deref()));
+        s.push_str(&render_entry(
+            &e.name,
+            &e.spec,
+            comment.as_deref(),
+            with_hints.then_some(&e.hints),
+        ));
     }
     s
 }
@@ -547,7 +647,12 @@ fn render<'a>(entries: impl IntoIterator<Item = &'a Entry>, header: &str) -> Str
 /// One `[vars.NAME]` table — the one renderer, for `spec init` and the
 /// writeback `add` uses. Field order: comment, description, required, format,
 /// secret.
-pub(crate) fn render_entry(name: &str, spec: &VarSpec, comment: Option<&str>) -> String {
+pub(crate) fn render_entry(
+    name: &str,
+    spec: &VarSpec,
+    comment: Option<&str>,
+    hints: Option<&hints::Hints>,
+) -> String {
     let mut s = format!("\n[vars.{}]\n", crate::core::spec::toml_key(name));
     if let Some(c) = comment {
         s.push_str(&format!("# {c}\n"));
@@ -557,10 +662,16 @@ pub(crate) fn render_entry(name: &str, spec: &VarSpec, comment: Option<&str>) ->
     }
     s.push_str(&format!("required = {}\n", spec.required.unwrap_or(true)));
     if let Some(f) = &spec.format {
-        s.push_str(&format!("format = {}\n", toml_string(&format_name(f))));
+        s.push_str(&format!(
+            "format = {}\n",
+            toml_string(&hints::format_value(f))
+        ));
     }
     if spec.secret == Some(true) {
         s.push_str("secret = true\n");
+    }
+    if let Some(h) = hints {
+        s.push_str(&hints::render(spec, h, toml_string));
     }
     s
 }
@@ -604,8 +715,8 @@ fn toml_string(s: &str) -> String {
 ///
 /// ⛔ Nothing is written that does not parse: [`config::save`] checks, and a
 /// failure leaves the file as it was (I-179).
-fn write_into(path: &Path, entries: &[Entry], merge: bool) -> Result<usize> {
-    write_into_with(path, entries, merge, GENERATED, MERGED)
+fn write_into(path: &Path, entries: &[Entry], merge: bool, with_hints: bool) -> Result<usize> {
+    write_into_with(path, entries, merge, GENERATED, MERGED, with_hints)
 }
 
 /// [`write_into`] with the comment block the caller's entries go under.
@@ -615,6 +726,7 @@ fn write_into_with(
     merge: bool,
     generated: &str,
     merged: &str,
+    with_hints: bool,
 ) -> Result<usize> {
     let existing = match std::fs::read_to_string(path) {
         Ok(text) => text,
@@ -656,9 +768,13 @@ fn write_into_with(
     if !out.is_empty() && !out.ends_with('\n') {
         out.push('\n');
     }
+    // The fields block once per file, not once per run that adds to it.
+    let help = !hints::has_fields_help(&out);
     out.push_str(&render(
         new.iter().copied(),
         if has_vars { merged } else { generated },
+        with_hints,
+        help,
     ));
 
     let written = config::save(path, &out)?;
@@ -721,7 +837,8 @@ pub(crate) fn contract_into(
             .count(),
         with_format: entries.iter().filter(|e| e.spec.format.is_some()).count(),
     };
-    write_into_with(path, &entries, true, INIT_GENERATED, MERGED)?;
+    let with_hints = hints::enabled(path.parent().unwrap_or(Path::new(".")));
+    write_into_with(path, &entries, true, INIT_GENERATED, MERGED, with_hints)?;
     Ok(declared)
 }
 
@@ -758,6 +875,7 @@ mod tests {
                     ..Default::default()
                 },
                 origin: Origin::Component("PostgreSQL".into()),
+                hints: Default::default(),
             },
             Entry {
                 name: "MAX_RETRIES".to_string(),
@@ -767,10 +885,11 @@ mod tests {
                     ..Default::default()
                 },
                 origin: Origin::OnlyIn(".env".into()),
+                hints: Default::default(),
             },
         ];
 
-        let rendered = render(&e, GENERATED);
+        let rendered = render(&e, GENERATED, true, true);
 
         #[derive(serde::Deserialize)]
         struct W {
@@ -792,5 +911,117 @@ mod tests {
             rendered.contains("[vars.MAX_RETRIES]\n# only in .env\n"),
             "{rendered}"
         );
+    }
+
+    #[derive(serde::Deserialize)]
+    struct Back {
+        vars: crate::core::spec::Spec,
+    }
+
+    fn api_url_entry() -> Entry {
+        Entry {
+            name: "API_URL".to_string(),
+            spec: VarSpec {
+                required: Some(true),
+                ..Default::default()
+            },
+            origin: Origin::Project,
+            hints: hints::Hints {
+                description: Some((
+                    "Where the API lives".into(),
+                    "from the comment above it".into(),
+                )),
+                format: hints::suggested_format("API_URL", ""),
+            },
+        }
+    }
+
+    #[test]
+    fn hints_are_comments_and_change_nothing_left_as_they_are() {
+        let rendered = render(&[api_url_entry()], GENERATED, true, true);
+        let back: Back = toml::from_str(&rendered).unwrap();
+        let v = &back.vars["API_URL"];
+        assert_eq!(
+            (v.format.as_ref(), v.secret, v.description.as_deref()),
+            (None, None, None)
+        );
+        assert!(v.environments.is_none());
+        assert!(rendered.contains(hints::FIELDS_HELP), "{rendered}");
+        for line in [
+            "# description = \"Where the API lives\"",
+            "# format = \"url\"",
+            "# secret = true",
+            "# environments = [\"production\"]",
+        ] {
+            assert!(rendered.contains(line), "{line} missing:\n{rendered}");
+        }
+    }
+
+    #[test]
+    fn every_suggestion_uncommented_means_what_its_note_says() {
+        let rendered = render(&[api_url_entry()], GENERATED, true, true);
+        let uncommented: String = rendered
+            .lines()
+            .map(|l| match l.strip_prefix("# ") {
+                Some(rest)
+                    if ["description =", "format =", "secret =", "environments ="]
+                        .iter()
+                        .any(|k| rest.starts_with(k)) =>
+                {
+                    rest.split("  #").next().unwrap().trim_end().to_string()
+                }
+                _ => l.to_string(),
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        let back: Back =
+            toml::from_str(&uncommented).unwrap_or_else(|e| panic!("{e}\n{uncommented}"));
+        let v = &back.vars["API_URL"];
+        assert_eq!(v.format, Some(Format::Url));
+        assert_eq!(v.secret, Some(true));
+        assert_eq!(v.description.as_deref(), Some("Where the API lives"));
+        // Never `[]`: an empty list would make the variable apply nowhere.
+        assert_eq!(
+            v.environments.as_deref(),
+            Some(&["production".to_string()][..])
+        );
+    }
+
+    #[test]
+    fn with_nothing_to_suggest_the_format_line_does_not_parse_if_uncommented() {
+        let mut e = api_url_entry();
+        e.hints.format = None;
+        let rendered = render(&[e], GENERATED, true, true);
+        let line = rendered
+            .lines()
+            .find(|l| l.starts_with("# format ="))
+            .expect("a format line");
+        let bare = line
+            .strip_prefix("# ")
+            .unwrap()
+            .split("  #")
+            .next()
+            .unwrap();
+        assert!(toml::from_str::<toml::Table>(bare).is_err(), "{bare}");
+    }
+
+    #[test]
+    fn no_hints_writes_only_the_real_fields() {
+        let rendered = render(&[api_url_entry()], GENERATED, false, false);
+        assert!(!rendered.contains("# format"), "{rendered}");
+        assert!(!rendered.contains(hints::FIELDS_HELP), "{rendered}");
+    }
+
+    #[test]
+    fn real_fields_get_no_hint() {
+        let mut e = api_url_entry();
+        e.spec.format = Some(Format::Url);
+        e.spec.secret = Some(true);
+        e.spec.description = Some("set".into());
+        let rendered = render(&[e], GENERATED, true, true);
+        assert!(!rendered.contains("# format ="), "{rendered}");
+        assert!(!rendered.contains("# secret ="), "{rendered}");
+        assert!(!rendered.contains("# description ="), "{rendered}");
+        assert!(rendered.contains("# environments = "), "{rendered}");
     }
 }

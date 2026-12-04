@@ -74,7 +74,12 @@ pub fn record(start: &Path, vars: &VarCollection) -> Result<Outcome> {
     };
     let text = text.expect("pending reads the config it would write");
 
+    let with_hints = super::hints::enabled(start);
     let mut block = String::new();
+    if with_hints && !super::hints::has_fields_help(&text) {
+        block.push('\n');
+        block.push_str(super::hints::FIELDS_HELP);
+    }
     for name in &new_names {
         let meta = &vars.vars[name];
         // The same inference and the same renderer `evnx spec init` uses, so a
@@ -88,7 +93,16 @@ pub fn record(start: &Path, vars: &VarCollection) -> Result<Outcome> {
             description: meta.description.clone(),
             ..Default::default()
         };
-        block.push_str(&super::render_entry(name, &spec, None));
+        let hints = super::hints::Hints {
+            description: None,
+            format: super::hints::suggested_format(name, &meta.example_value),
+        };
+        block.push_str(&super::render_entry(
+            name,
+            &spec,
+            None,
+            with_hints.then_some(&hints),
+        ));
     }
 
     let mut out = text;
@@ -373,7 +387,32 @@ mod tests {
         record(d.path(), &collection(&[("APP_PORT", "0", true)])).unwrap();
         let after = std::fs::read_to_string(d.path().join(".evnx.toml")).unwrap();
         assert!(after.contains("[vars.APP_PORT]"), "{after}");
-        assert!(!after.contains("format"), "{after}");
+        assert!(!after.contains("\nformat ="), "{after}");
+        // Offered as a commented hint that says why it is not a field.
+        assert!(after.contains("# format = \"port\""), "{after}");
+        assert!(
+            after.contains("left out: the sample value is not"),
+            "{after}"
+        );
+    }
+
+    #[test]
+    fn hints_follow_the_spec_setting_and_the_fields_block_is_written_once() {
+        let d = project(Some(
+            "[spec]\nhints = false\n\n[vars.EXISTING]\nrequired = true\n",
+        ));
+        record(d.path(), &collection(&[("API_URL", "", true)])).unwrap();
+        let after = std::fs::read_to_string(d.path().join(".evnx.toml")).unwrap();
+        assert!(!after.contains("# format"), "{after}");
+
+        let d = project(Some("[vars.EXISTING]\nrequired = true\n"));
+        record(d.path(), &collection(&[("API_URL", "", true)])).unwrap();
+        record(d.path(), &collection(&[("SMTP_PORT", "", true)])).unwrap();
+        let after = std::fs::read_to_string(d.path().join(".evnx.toml")).unwrap();
+        assert!(after.contains("# format = \"url\""), "{after}");
+        assert!(after.contains("# format = \"port\""), "{after}");
+        assert_eq!(after.matches("# Fields: required").count(), 1, "{after}");
+        crate::core::config::load_file(&d.path().join(".evnx.toml")).unwrap();
     }
 
     /// DEC-SP7: an inline `vars = { … }` is a spec too. It cannot be extended,

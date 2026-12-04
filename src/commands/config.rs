@@ -219,6 +219,7 @@ fn project_rows(cfg: &Config, file: Option<&Path>, text: Option<&str>) -> Vec<Se
             cfg.cloud.file.as_ref().map(|v| json!(v)),
             Value::Null,
         ),
+        pick("spec.hints", cfg.spec.hints.map(|v| json!(v)), json!(true)),
         // The contract: how many variables it declares, never what they say.
         pick(
             "vars",
