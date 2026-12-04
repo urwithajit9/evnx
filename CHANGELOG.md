@@ -92,8 +92,14 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **RUSTSEC-2026-0620** (curve25519-dalek 4.1.3, AVX-512 backend) is
   recorded in `.cargo/audit.toml`: that backend is compiled only by a nightly
   compiler, and every evnx release is built with stable, so no released binary
-  contains the affected code. The upgrade to curve25519-dalek 5 (with the
-  dalek 3.x crates and evnx-crypto) is planned separately.
+  contains the affected code.
+- **evnx-crypto 0.3** (ed25519-dalek 3, x25519-dalek 3, curve25519-dalek 5.1)
+  for cloud: the fixed curve25519-dalek. Keys, signatures and wraps are the
+  same bytes as before, so vaults written by 0.16.0 open, and 0.16.0 reads
+  what this version writes (a new test opens a vault written by 0.16.0's
+  evnx-crypto 0.2.1). Only `crypto_box` (the GitHub sealed box behind
+  `migrate`) still reaches curve25519-dalek 4.1.3, until it has a stable
+  release on version 5; the audit entry now names only that path.
 
 ---
 
