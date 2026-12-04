@@ -161,7 +161,7 @@ crypto_box = { version = "0.9",  features = ["std", "seal"],                    
 # reqwest is not repeated here: `cloud` reuses the optional dependency the migrate
 # feature already declares above, so there is one HTTP stack in the tree and one
 # set of TLS decisions to maintain.
-evnx-crypto = { version = "0.2.1", optional = true }
+evnx-crypto = { version = "0.3", optional = true }
 # SRP ephemerals and proofs are hex on the wire. Already in the build graph as a
 # dependency of evnx-crypto, so naming it here adds no crates.
 hex = { version = "0.4", optional = true }
@@ -243,9 +243,9 @@ serial_test        = "3.0"
 # versions in Cargo.lock, so a bump that changes an answer fails the build. All
 # four are already in the graph through evnx-crypto, so this adds no crates.
 chacha20poly1305   = "0.10"
-x25519-dalek       = "2"
+x25519-dalek       = "3"
 hkdf               = "0.12"
-ed25519-dalek      = "2"
+ed25519-dalek      = "3"
 # Validates `scan --format sarif` against the official SARIF 2.1.0 schema,
 # vendored in tests/schemas/ (T-SCAN-62, decided 2026-10-11). Default features
 # off: they fetch remote `$ref`s over HTTP, which a vendored schema never needs,
