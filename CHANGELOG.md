@@ -64,6 +64,14 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `[tool.poetry.group.*.dependencies]`, and Python names are compared as PyPI
   does (`Psycopg_Pool` is `psycopg-pool`). SQLAlchemy without a driver
   proposes no database and says so in one line.
+- **`evnx init --from-source` reads pydantic-settings classes.** A field of a
+  `class Settings(BaseSettings)` such as `database_url: str` is now proposed
+  as `DATABASE_URL` (it used to find nothing), with the `env_prefix` from
+  `model_config = SettingsConfigDict(...)` or `class Config` in front, an
+  `alias=` or `validation_alias=` used as written, and the name kept as
+  written under `case_sensitive=True`. A field with a default (`= None`,
+  `= False`, `Field(default=...)`) is proposed as optional. Methods, nested
+  classes, `ClassVar` and private `_fields` are skipped.
 - **`evnx init --from-source`** no longer proposes a prefix as a variable: a
   pydantic-settings `env_prefix="MYAPP_"` in a config file was listed as
   `MYAPP_`. A name ending in `_` is never proposed.

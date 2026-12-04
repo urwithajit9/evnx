@@ -816,6 +816,34 @@ fn from_source_appends_and_never_replaces() {
     );
 }
 
+/// G1: a pydantic-settings class is a list of variables. This project used to
+/// get "no environment variables found in the source".
+#[test]
+fn from_source_reads_a_pydantic_settings_class() {
+    let d = TempDir::new().unwrap();
+    std::fs::write(
+        d.path().join("main.py"),
+        "from pydantic_settings import BaseSettings, SettingsConfigDict\n\n\
+         class Settings(BaseSettings):\n    \
+             model_config = SettingsConfigDict(env_prefix=\"MYAPP_\")\n    \
+             database_url: str\n    \
+             debug: bool = False\n",
+    )
+    .unwrap();
+
+    cargo_bin_cmd!("evnx")
+        .args(["init", "--from-source", "--yes", "--dir"])
+        .arg(d.path())
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("no environment variables found").not());
+
+    let example = std::fs::read_to_string(d.path().join(".env.example")).unwrap();
+    assert!(example.contains("MYAPP_DATABASE_URL="), "{example}");
+    assert!(example.contains("MYAPP_DEBUG="), "{example}");
+    assert!(!example.contains("MYAPP_="), "{example}");
+}
+
 /// Running it twice must not duplicate anything.
 #[test]
 fn from_source_is_idempotent() {

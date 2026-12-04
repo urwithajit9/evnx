@@ -253,6 +253,21 @@ pub fn scan(root: &Path) -> Result<Scan> {
                 defaulted: false,
             });
         }
+
+        // pydantic-settings (G1): a `BaseSettings` field is a read of the
+        // variable pydantic derives from its name, wherever the class lives.
+        if path.extension().is_some_and(|e| e == "py") {
+            for f in pydantic_fields(&text) {
+                mentioned.insert(f.name.clone());
+                saw(&f.name, f.defaulted);
+                found.entry(f.name.clone()).or_insert(SourceVar {
+                    location: format!("{relative}:{}", f.line),
+                    name: f.name,
+                    context: "a pydantic-settings field".into(),
+                    defaulted: false,
+                });
+            }
+        }
     }
     for v in found.values_mut() {
         v.defaulted = all_defaulted.get(&v.name).copied().unwrap_or(false);
@@ -265,6 +280,267 @@ pub fn scan(root: &Path) -> Result<Scan> {
         symlinked_dirs_skipped: walk.symlinked_dirs_skipped,
         truncated: walk.truncated,
     })
+}
+
+/// A field a pydantic-settings class reads from the environment (G1).
+#[derive(Debug, PartialEq)]
+struct PyField {
+    name: String,
+    /// 1-based line of the field.
+    line: usize,
+    /// It has a default (`= None`, `= False`, `Field(default=…)`, …).
+    defaulted: bool,
+}
+
+/// The fields of each `class X(BaseSettings)` in a Python file, named as
+/// pydantic-settings looks them up: `env_prefix` (from `model_config =
+/// SettingsConfigDict(…)` or a nested `class Config`) plus the field name,
+/// upper-cased unless `case_sensitive=True`; an `alias=` or
+/// `validation_alias=` (or each string of an `AliasChoices(…)`) as written,
+/// without the prefix.
+///
+/// ⚠️ Line-based, not a Python parser, and so deliberately limited:
+/// - a class header must fit on one line; the base counts when its last
+///   dotted part is `BaseSettings`, a name it was imported `as`, or a settings
+///   class defined earlier in the same file (which also passes on its prefix);
+///   a settings class from another module is not recognised;
+/// - only statements at the class body's own indentation are read, so method
+///   bodies and nested classes other than `Config` are never fields;
+/// - prefix, alias and case sensitivity must be string or `True` literals;
+///   a value built at run time is not seen;
+/// - a nested model (`db: DbSettings`) is proposed as one variable, as
+///   pydantic reads it without `env_nested_delimiter`; the nested names are
+///   not.
+fn pydantic_fields(text: &str) -> Vec<PyField> {
+    if !text.contains("BaseSettings") {
+        return Vec::new();
+    }
+    let lines: Vec<&str> = text.lines().collect();
+    let indent = |l: &str| l.len() - l.trim_start().len();
+    let blank = |l: &str| {
+        let t = l.trim();
+        t.is_empty() || t.starts_with('#')
+    };
+
+    let mut bases: Vec<String> = vec!["BaseSettings".into()];
+    let import_as = Regex::new(r"\bBaseSettings\s+as\s+([A-Za-z_]\w*)").expect("valid");
+    bases.extend(import_as.captures_iter(text).map(|c| c[1].to_string()));
+    let header = Regex::new(r"^(\s*)class\s+([A-Za-z_]\w*)\s*\(([^)]*)\)\s*:").expect("valid");
+    let prefix_re =
+        Regex::new(r#"["']?\benv_prefix["']?\s*[=:]\s*(?:r|u)?["']([^"']*)["']"#).expect("valid");
+    let case_re = Regex::new(r#"["']?\bcase_sensitive["']?\s*[=:]\s*True\b"#).expect("valid");
+    let field_re = Regex::new(r"(?s)^([A-Za-z_]\w*)\s*:(.*)$").expect("valid");
+    let validation_alias =
+        Regex::new(r#"\bvalidation_alias\s*=\s*["']([^"']+)["']"#).expect("valid");
+    let alias = Regex::new(r#"\balias\s*=\s*["']([^"']+)["']"#).expect("valid");
+    let choices = Regex::new(r"\bvalidation_alias\s*=\s*AliasChoices\(([^)]*)\)").expect("valid");
+    let quoted = Regex::new(r#"["']([^"']+)["']"#).expect("valid");
+    let field_default = Regex::new(r"\bdefault(?:_factory)?\s*=").expect("valid");
+    let kwarg = Regex::new(r"^[A-Za-z_]\w*\s*=[^=]").expect("valid");
+    let env_name = Regex::new(r"^[A-Za-z_](?:[A-Za-z0-9_]*[A-Za-z0-9])?$").expect("valid");
+
+    // Per settings class: (env_prefix, case_sensitive), for subclasses.
+    let mut classes: BTreeMap<String, (String, bool)> = BTreeMap::new();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < lines.len() {
+        let Some(caps) = header.captures(lines[i]) else {
+            i += 1;
+            continue;
+        };
+        let class_indent = caps[1].len();
+        let parents: Vec<&str> = caps[3]
+            .split(',')
+            .map(|b| b.trim())
+            .filter(|b| !b.contains('='))
+            .map(|b| b.split('[').next().unwrap_or(b))
+            .map(|b| b.rsplit('.').next().unwrap_or(b).trim())
+            .collect();
+        let inherited = parents.iter().find_map(|p| classes.get(*p).cloned());
+        let is_settings =
+            inherited.is_some() || parents.iter().any(|p| bases.iter().any(|b| b == p));
+        let start = i + 1;
+        let mut end = start;
+        while end < lines.len() && (blank(lines[end]) || indent(lines[end]) > class_indent) {
+            end += 1;
+        }
+        i = start;
+        if !is_settings {
+            continue;
+        }
+        let Some(body_indent) = lines[start..end]
+            .iter()
+            .find(|l| !blank(l))
+            .map(|l| indent(l))
+        else {
+            continue;
+        };
+
+        // The body's own statements, each joined over its continuation lines.
+        let mut statements: Vec<(usize, String)> = Vec::new();
+        let mut j = start;
+        while j < end {
+            if blank(lines[j]) || indent(lines[j]) != body_indent {
+                j += 1;
+                continue;
+            }
+            let first = j;
+            let mut stmt = String::from(lines[j].trim());
+            let mut depth = bracket_depth(lines[j]);
+            j += 1;
+            while depth > 0 && j < end {
+                stmt.push('\n');
+                stmt.push_str(lines[j].trim());
+                depth += bracket_depth(lines[j]);
+                j += 1;
+            }
+            statements.push((first, stmt));
+        }
+
+        let (mut prefix, mut case_sensitive) = inherited.unwrap_or_default();
+        for (first, stmt) in &statements {
+            let config = if stmt.starts_with("model_config") {
+                stmt.clone()
+            } else if stmt.starts_with("class Config") {
+                // Its body sits deeper, up to the next body-level statement.
+                lines[first + 1..end]
+                    .iter()
+                    .take_while(|l| blank(l) || indent(l) > body_indent)
+                    .copied()
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            } else {
+                continue;
+            };
+            if let Some(c) = prefix_re.captures(&config) {
+                prefix = c[1].to_string();
+            }
+            if case_re.is_match(&config) {
+                case_sensitive = true;
+            }
+        }
+        classes.insert(caps[2].to_string(), (prefix.clone(), case_sensitive));
+
+        for (first, stmt) in &statements {
+            let Some(f) = field_re.captures(stmt) else {
+                continue;
+            };
+            let field = &f[1];
+            if field.starts_with('_') || field == "model_config" {
+                continue;
+            }
+            let (annotation, default) = split_default(&f[2]);
+            // `else:` or `try:` at body level is a block, not a field.
+            if annotation.trim().is_empty()
+                || annotation.trim_start().starts_with("ClassVar")
+                || annotation.contains("ClassVar[")
+            {
+                continue;
+            }
+            let defaulted = match default.map(str::trim) {
+                Some(d) => match d.strip_prefix("Field(") {
+                    Some(args) => {
+                        let args = args.trim_start();
+                        field_default.is_match(args)
+                            || !(args.starts_with("...")
+                                || args.starts_with(')')
+                                || kwarg.is_match(args))
+                    }
+                    None => true,
+                },
+                None => annotation
+                    .split("Field(")
+                    .skip(1)
+                    .any(|args| field_default.is_match(args)),
+            };
+            let names: Vec<String> = if let Some(c) = choices.captures(stmt) {
+                quoted
+                    .captures_iter(&c[1])
+                    .map(|q| q[1].to_string())
+                    .collect()
+            } else if let Some(c) = validation_alias
+                .captures(stmt)
+                .or_else(|| alias.captures(stmt))
+            {
+                vec![c[1].to_string()]
+            } else {
+                let name = format!("{prefix}{field}");
+                vec![if case_sensitive {
+                    name
+                } else {
+                    name.to_uppercase()
+                }]
+            };
+            for name in names.into_iter().filter(|n| env_name.is_match(n)) {
+                out.push(PyField {
+                    name,
+                    line: first + 1,
+                    defaulted,
+                });
+            }
+        }
+    }
+    out
+}
+
+/// How much a line opens brackets, net, outside strings and comments: a
+/// statement continues while its total is above zero.
+fn bracket_depth(line: &str) -> i32 {
+    let mut depth = 0;
+    let mut quote: Option<char> = None;
+    let mut escaped = false;
+    for ch in line.chars() {
+        match quote {
+            Some(q) => {
+                if escaped {
+                    escaped = false;
+                } else if ch == '\\' {
+                    escaped = true;
+                } else if ch == q {
+                    quote = None;
+                }
+            }
+            None => match ch {
+                '#' => break,
+                '"' | '\'' => quote = Some(ch),
+                '(' | '[' | '{' => depth += 1,
+                ')' | ']' | '}' => depth -= 1,
+                _ => {}
+            },
+        }
+    }
+    depth
+}
+
+/// An annotated field's `annotation = default`, split at the first `=` outside
+/// brackets and strings (not `==`, `<=`, `>=` or `!=`).
+fn split_default(rest: &str) -> (&str, Option<&str>) {
+    let bytes = rest.as_bytes();
+    let mut depth = 0i32;
+    let mut quote: Option<u8> = None;
+    for (n, &b) in bytes.iter().enumerate() {
+        match quote {
+            Some(q) => {
+                if b == q {
+                    quote = None;
+                }
+            }
+            None => match b {
+                b'"' | b'\'' => quote = Some(b),
+                b'(' | b'[' | b'{' => depth += 1,
+                b')' | b']' | b'}' => depth -= 1,
+                b'=' if depth == 0 => {
+                    let prev = n.checked_sub(1).map(|p| bytes[p]);
+                    let next = bytes.get(n + 1).copied();
+                    if !matches!(prev, Some(b'=' | b'<' | b'>' | b'!')) && next != Some(b'=') {
+                        return (&rest[..n], Some(&rest[n + 1..]));
+                    }
+                }
+                _ => {}
+            },
+        }
+    }
+    (rest, None)
 }
 
 /// A read found over a whole file rather than one line.
@@ -765,6 +1041,131 @@ mod tests {
             "proposed a prefix: {found:?}"
         );
         assert!(found.iter().any(|n| n == "STRIPE_API_KEY"), "{found:?}");
+    }
+
+    /// Name and defaulted, for each proposal.
+    fn found_with_default(scan: &Scan) -> Vec<(String, bool)> {
+        scan.found
+            .iter()
+            .map(|v| (v.name.clone(), v.defaulted))
+            .collect()
+    }
+
+    /// G1: pydantic-settings reads each field of a `BaseSettings` class from
+    /// the variable of the same name, upper-cased. The tester's project had
+    /// `database_url: str` and was told "no environment variables found".
+    #[test]
+    fn pydantic_settings_fields_are_read_in_any_python_file() {
+        for file in ["app/settings.py", "main.py"] {
+            let d = project(&[(
+                file,
+                "from pydantic_settings import BaseSettings\n\
+                 \n\
+                 class Settings(BaseSettings):\n    \
+                     database_url: str\n    \
+                     debug: bool = False\n\
+                 \n\
+                 settings = Settings()\n",
+            )]);
+            let found = found_with_default(&scan(d.path()).unwrap());
+            assert_eq!(
+                found,
+                [("DATABASE_URL".into(), false), ("DEBUG".into(), true)],
+                "{file}"
+            );
+        }
+    }
+
+    #[test]
+    fn pydantic_env_prefix_is_prepended_and_never_proposed_alone() {
+        for config in [
+            "    model_config = SettingsConfigDict(env_prefix=\"MYAPP_\", env_file=\".env\")\n",
+            "    model_config = SettingsConfigDict(\n        env_file=\".env\",\n        env_prefix='MYAPP_',\n    )\n",
+            "    class Config:\n        env_prefix = \"MYAPP_\"\n",
+        ] {
+            let d = project(&[(
+                "config.py",
+                &format!(
+                    "import pydantic_settings\n\n\
+                     class Settings(pydantic_settings.BaseSettings):\n\
+                     {config}    \
+                         redis_url: str\n    \
+                         port: int = 8000\n\n    \
+                         def dsn(self) -> str:\n        \
+                             local: str = \"x\"\n        \
+                             return self.redis_url\n"
+                ),
+            )]);
+            let found = found_with_default(&scan(d.path()).unwrap());
+            assert_eq!(
+                found,
+                [
+                    ("MYAPP_PORT".into(), true),
+                    ("MYAPP_REDIS_URL".into(), false)
+                ],
+                "{config}"
+            );
+        }
+    }
+
+    #[test]
+    fn pydantic_aliases_defaults_and_skipped_members() {
+        let d = project(&[(
+            "src/conf.py",
+            "from typing import ClassVar, Optional\n\
+             from pydantic import AliasChoices, Field\n\
+             from pydantic_settings import BaseSettings as Base, SettingsConfigDict\n\
+             \n\
+             class AppSettings(Base):\n    \
+                 model_config = SettingsConfigDict(env_prefix=\"APP_\")\n    \
+                 api_key: str = Field(..., alias=\"STRIPE_API_KEY\")\n    \
+                 token: str = Field(validation_alias=\"GitHub_Token\")\n    \
+                 sentry_dsn: Optional[str] = None\n    \
+                 workers: int = Field(default=4)\n    \
+                 tags: list[str] = Field(default_factory=list)\n    \
+                 region: str = Field(\n        \"eu\",\n        description=\"where\",\n    )\n    \
+                 VERSION: ClassVar[str] = \"1\"\n    \
+                 _cache: dict = {}\n\
+                 \n    \
+                 class Nested:\n        \
+                     inner: str\n\
+                 \n    \
+                 @property\n    \
+                 def url(self) -> str:\n        \
+                     return \"\"\n\
+                 \n\
+                 if TYPE_CHECKING:\n        \
+                     hidden: str\n    \
+                 else:\n        \
+                     pass\n\
+                 \n\
+                 class NotSettings:\n    \
+                     plain_field: str\n",
+        )]);
+        let found = found_with_default(&scan(d.path()).unwrap());
+        assert_eq!(
+            found,
+            [
+                ("APP_REGION".into(), true),
+                ("APP_SENTRY_DSN".into(), true),
+                ("APP_TAGS".into(), true),
+                ("APP_WORKERS".into(), true),
+                ("GitHub_Token".into(), false),
+                ("STRIPE_API_KEY".into(), false),
+            ]
+        );
+    }
+
+    #[test]
+    fn pydantic_case_sensitive_keeps_the_name_as_written() {
+        let d = project(&[(
+            "settings.py",
+            "class Settings(BaseSettings):\n    \
+                 model_config = SettingsConfigDict(case_sensitive=True, env_prefix=\"My_\")\n    \
+                 Database_Url: str\n",
+        )]);
+        let found = found_with_default(&scan(d.path()).unwrap());
+        assert_eq!(found, [("My_Database_Url".into(), false)]);
     }
 
     /// ⚠️ To call a variable unused is a stronger claim than "my precise pass
