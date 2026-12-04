@@ -384,7 +384,8 @@ pub struct Plan {
     /// `output` differs from the target.
     pub changed: bool,
     /// Keys out of reference order in the target, and where each goes. Keys
-    /// that only shifted because others moved are not listed.
+    /// that only shifted because others moved, and keys whose line does not
+    /// change, are not listed.
     pub moved: Vec<Moved>,
     /// Keys the reference has and the target does not. Still absent afterwards.
     pub missing: Vec<Missing>,
@@ -584,11 +585,13 @@ impl Reference {
             .copied()
             .filter(|k| self.keys.contains(*k))
             .collect();
-        let in_place = longest_increasing(&kept.iter().map(|k| to_line[*k]).collect::<Vec<_>>());
+        let to_lines: Vec<usize> = kept.iter().map(|k| to_line[*k]).collect();
+        let stays: Vec<bool> = kept.iter().map(|k| from_line(k) == to_line[*k]).collect();
+        let in_place = longest_increasing(&to_lines, &stays);
         let moved = kept
             .iter()
             .enumerate()
-            .filter(|(i, _)| !in_place.contains(i))
+            .filter(|(i, _)| !in_place.contains(i) && !stays[*i])
             .map(|(_, k)| Moved {
                 key: k.to_string(),
                 from_line: from_line(k),
@@ -752,22 +755,27 @@ impl Out {
     }
 }
 
-/// Indices of one longest strictly increasing subsequence of `xs`, earliest
-/// first on ties: the keys that are already in reference order.
-fn longest_increasing(xs: &[usize]) -> HashSet<usize> {
+/// Indices of one longest strictly increasing subsequence of `xs`: the keys
+/// that are already in reference order. Among subsequences of that length it
+/// takes the one holding the most keys whose line does not change (`stays`),
+/// so a key that keeps its line is never reported in place of the one that
+/// really moves; remaining ties go to the earliest.
+fn longest_increasing(xs: &[usize], stays: &[bool]) -> HashSet<usize> {
     let n = xs.len();
-    let mut len = vec![1usize; n];
+    let own = |i: usize| (1usize, usize::from(stays[i]));
+    let mut best: Vec<(usize, usize)> = (0..n).map(own).collect();
     let mut prev = vec![usize::MAX; n];
     for i in 0..n {
         for j in 0..i {
-            if xs[j] < xs[i] && len[j] + 1 > len[i] {
-                len[i] = len[j] + 1;
+            let cand = (best[j].0 + 1, best[j].1 + own(i).1);
+            if xs[j] < xs[i] && cand > best[i] {
+                best[i] = cand;
                 prev[i] = j;
             }
         }
     }
     let mut out = HashSet::new();
-    let Some(mut i) = (0..n).max_by_key(|&i| (len[i], std::cmp::Reverse(i))) else {
+    let Some(mut i) = (0..n).max_by_key(|&i| (best[i], std::cmp::Reverse(i))) else {
         return out;
     };
     loop {
@@ -828,6 +836,31 @@ REDIS_URL=redis://dev
         assert!(p.missing.is_empty() && p.extra.is_empty());
         let moved: Vec<&str> = p.moved.iter().map(|m| m.key.as_str()).collect();
         assert_eq!(moved.len(), 2, "{moved:?}");
+    }
+
+    fn moves_of(p: &Plan) -> Vec<(String, usize, usize)> {
+        p.moved
+            .iter()
+            .map(|m| (m.key.clone(), m.from_line, m.to_line))
+            .collect()
+    }
+
+    #[test]
+    fn a_key_that_keeps_its_line_is_not_reported_as_moved() {
+        let p = align("HOST=\nPORT=\nDB=\n", "DB=x\nPORT=1\nHOST=h\n");
+        assert_eq!(p.output, "HOST=h\nPORT=1\nDB=x\n");
+        assert_eq!(
+            moves_of(&p),
+            vec![("DB".into(), 1, 3), ("HOST".into(), 3, 1)],
+        );
+    }
+
+    #[test]
+    fn a_swap_around_a_fixed_key_lists_only_the_swapped_keys() {
+        let p = align("A=\nPORT=\nB=\nC=\n", "B=1\nPORT=2\nA=3\nC=4\n");
+        assert_eq!(p.output, "A=3\nPORT=2\nB=1\nC=4\n");
+        assert_eq!(moves_of(&p), vec![("B".into(), 1, 3), ("A".into(), 3, 1)]);
+        assert!(p.moved.iter().all(|m| m.from_line != m.to_line));
     }
 
     #[test]
@@ -1090,8 +1123,11 @@ REDIS_URL=r
 
     #[test]
     fn longest_increasing_prefers_the_earliest() {
-        let s = longest_increasing(&[3, 1, 2]);
+        let s = longest_increasing(&[3, 1, 2], &[false; 3]);
         assert_eq!(s, HashSet::from([1, 2]));
-        assert!(longest_increasing(&[]).is_empty());
+        assert!(longest_increasing(&[], &[]).is_empty());
+        // Equal length: the run that keeps a key on its line wins.
+        let s = longest_increasing(&[3, 2, 1], &[false, true, false]);
+        assert_eq!(s, HashSet::from([1]));
     }
 }

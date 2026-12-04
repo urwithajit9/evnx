@@ -407,6 +407,27 @@ fn the_reference_under_another_name_is_refused() {
         .assert_contains("./.env and ./again.env are the same file");
 }
 
+#[test]
+fn the_report_lists_the_keys_that_move_and_not_one_that_keeps_its_line() {
+    let p = Project::new()
+        .example("HOST=\nPORT=\nDB=\n")
+        .file(".env", &format!("DB={MARK}\nPORT={MARK}\nHOST={MARK}\n"));
+    let out = align(&p, &["--check"]);
+    out.assert_code(1)
+        .assert_contains("moved  DB  line 1 → 3")
+        .assert_contains("moved  HOST  line 3 → 1");
+    assert!(!out.stdout.contains("PORT"), "{}", out.stdout);
+    let json = align(&p, &["--check", "--format", "json"]);
+    let v: serde_json::Value = serde_json::from_str(&json.stdout).unwrap();
+    let moved: Vec<_> = v["targets"][0]["moved"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["key"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(moved, ["DB", "HOST"]);
+}
+
 // ── Writing ──────────────────────────────────────────────────────────────────
 
 #[test]

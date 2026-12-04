@@ -38,6 +38,11 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`evnx align --help`** said a `.bak` that `.gitignore` does not cover is
   refused; in a git repository align adds `*.bak` to `.gitignore` and goes on,
   and the help now says so.
+- **`evnx align` reports the keys that really move.** With a template
+  `HOST, PORT, DB` and a file `DB, PORT, HOST`, the report said
+  `moved PORT line 2 → 2` and left DB out; it now lists DB and HOST and never
+  calls a key that keeps its line moved. The aligned file and `--check` were
+  already right.
 - **`evnx init --from-source`** no longer proposes a prefix as a variable: a
   pydantic-settings `env_prefix="MYAPP_"` in a config file was listed as
   `MYAPP_`. A name ending in `_` is never proposed.
