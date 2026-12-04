@@ -18,6 +18,19 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `evnx align --check --skip-without-env`, which writes nothing and fails the
   commit when `.env` is out of the template's order.
 
+### Changed
+
+- **`evnx validate` warns about a secret-like name under a browser prefix,
+  whatever its value.** `NEXT_PUBLIC_API_SECRET=changeme123` or
+  `PUBLIC_DB_PASSWORD=hunter2` used to pass because the value did not look
+  real; the variable still ships to the browser once the real value is set.
+  A name such as `*_SECRET`, `*_PASSWORD`, `*_TOKEN`, `*_KEY` or one holding
+  PRIVATE, under `NEXT_PUBLIC_`, `VITE_`, `PUBLIC_`, `REACT_APP_`,
+  `EXPO_PUBLIC_` and the other public prefixes, is now a warning
+  (`public_secret`) that names the prefix and the framework. Publishable,
+  public, anon and site keys are left alone. A real-looking secret value there
+  is still the error it was, reported once.
+
 ### Fixed
 
 - **`evnx set` fills a `# NAME=` placeholder where it stands.** `evnx align`
@@ -38,6 +51,27 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`evnx align --help`** said a `.bak` that `.gitignore` does not cover is
   refused; in a git repository align adds `*.bak` to `.gitignore` and goes on,
   and the help now says so.
+- **`evnx align` reports the keys that really move.** With a template
+  `HOST, PORT, DB` and a file `DB, PORT, HOST`, the report said
+  `moved PORT line 2 → 2` and left DB out; it now lists DB and HOST and never
+  calls a key that keeps its line moved. The aligned file and `--check` were
+  already right.
+- **`evnx init` detects PostgreSQL from psycopg 3** (`psycopg`,
+  `psycopg[binary]`, `psycopg-binary`, `psycopg-pool`) and MySQL from the
+  Python drivers `mysqlclient`, `pymysql`, `aiomysql` and `asyncmy`. In
+  `pyproject.toml` it now also reads `[project.optional-dependencies]`,
+  `[dependency-groups]` and Poetry's `dev-dependencies` and
+  `[tool.poetry.group.*.dependencies]`, and Python names are compared as PyPI
+  does (`Psycopg_Pool` is `psycopg-pool`). SQLAlchemy without a driver
+  proposes no database and says so in one line.
+- **`evnx init --from-source` reads pydantic-settings classes.** A field of a
+  `class Settings(BaseSettings)` such as `database_url: str` is now proposed
+  as `DATABASE_URL` (it used to find nothing), with the `env_prefix` from
+  `model_config = SettingsConfigDict(...)` or `class Config` in front, an
+  `alias=` or `validation_alias=` used as written, and the name kept as
+  written under `case_sensitive=True`. A field with a default (`= None`,
+  `= False`, `Field(default=...)`) is proposed as optional. Methods, nested
+  classes, `ClassVar` and private `_fields` are skipped.
 - **`evnx init --from-source`** no longer proposes a prefix as a variable: a
   pydantic-settings `env_prefix="MYAPP_"` in a config file was listed as
   `MYAPP_`. A name ending in `_` is never proposed.

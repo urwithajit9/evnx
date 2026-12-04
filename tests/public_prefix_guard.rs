@@ -107,3 +107,74 @@ fn public_secret_can_be_ignored() {
     )
     .assert_not_contains("public_secret");
 }
+
+fn public_secret_issues(env: &str) -> Vec<serde_json::Value> {
+    let example: String = env
+        .lines()
+        .map(|l| format!("{}=\n", l.split('=').next().unwrap()))
+        .collect();
+    let p = Project::new().env(env).example(&example);
+    let doc = json(&p, &["validate", "--format", "json"]);
+    doc["issues"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|i| i["type"] == "public_secret")
+        .cloned()
+        .collect()
+}
+
+#[test]
+fn validate_warns_on_a_secret_name_under_a_public_prefix_whatever_the_value() {
+    for (line, prefix, tool) in [
+        (
+            "NEXT_PUBLIC_API_SECRET=changeme123",
+            "NEXT_PUBLIC_",
+            "Next.js",
+        ),
+        ("VITE_STRIPE_SECRET_KEY=test", "VITE_", "Vite"),
+        (
+            "PUBLIC_DB_PASSWORD=hunter2",
+            "PUBLIC_",
+            "SvelteKit and Astro",
+        ),
+        ("REACT_APP_AUTH_TOKEN=", "REACT_APP_", "Create React App"),
+        ("EXPO_PUBLIC_PRIVATE_THING=qq9value", "EXPO_PUBLIC_", "Expo"),
+    ] {
+        let hits = public_secret_issues(&format!("{line}\n"));
+        assert_eq!(hits.len(), 1, "{line}: {hits:#?}");
+        assert_eq!(hits[0]["severity"], "warning", "{line}");
+        let msg = hits[0]["message"].as_str().unwrap();
+        assert!(
+            msg.contains(prefix) && msg.contains(tool) && msg.contains("browser bundle"),
+            "{msg}"
+        );
+        let value = line.split_once('=').unwrap().1;
+        assert!(value.is_empty() || !msg.contains(value), "{msg}");
+    }
+}
+
+#[test]
+fn a_public_name_that_is_not_secret_like_gets_no_warning() {
+    for line in [
+        "NEXT_PUBLIC_API_URL=https://x",
+        "VITE_STRIPE_PUBLISHABLE_KEY=pk_test_abc",
+        "PUBLIC_KEY=abc",
+        "NEXT_PUBLIC_SUPABASE_ANON_KEY=abc",
+    ] {
+        assert!(
+            public_secret_issues(&format!("{line}\n")).is_empty(),
+            "{line}"
+        );
+    }
+}
+
+#[test]
+fn a_real_looking_secret_under_a_public_prefix_is_one_error_not_also_a_warning() {
+    let hits = public_secret_issues(&format!("VITE_STRIPE_KEY={}\n", stripe_key()));
+    assert_eq!(hits.len(), 1, "{hits:#?}");
+    assert_eq!(hits[0]["severity"], "error");
+    let hits = public_secret_issues(&format!("VITE_STRIPE_SECRET_KEY={}\n", stripe_key()));
+    assert_eq!(hits.len(), 1, "{hits:#?}");
+    assert_eq!(hits[0]["severity"], "error");
+}

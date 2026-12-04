@@ -56,7 +56,8 @@ pub enum IssueType {
     /// environments legitimately differ, and the contract can say where.
     PartialPresence,
     /// A secret-shaped value under a browser-exposed prefix (`VITE_`,
-    /// `NEXT_PUBLIC_`, …): the bundler ships it to every visitor (F14-5). An error.
+    /// `NEXT_PUBLIC_`, …): the bundler ships it to every visitor (F14-5). An
+    /// error; a secret-like name there with any other value is a warning.
     PublicSecret,
 }
 
