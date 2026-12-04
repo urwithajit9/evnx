@@ -813,6 +813,11 @@ pub fn check_boolean_trap(env_vars: &Vars, env_path: &str, ignore: &HashSet<Stri
 /// judged on the **value** only (a provider key, a private key, a password in a
 /// URL): a public-by-design key such as an analytics id or a publishable key is
 /// not secret-shaped, and a name that merely says `KEY` is not enough to fail.
+///
+/// A **name** that looks secret under such a prefix (`NEXT_PUBLIC_API_SECRET`,
+/// `PUBLIC_DB_PASSWORD`) is a warning whatever the value, placeholders and weak
+/// values included: the variable is wired to ship to the browser, so the real
+/// value will too. A name that gets the error is not warned about as well.
 pub fn check_public_secrets(
     env_vars: &Vars,
     env_path: &str,
@@ -828,27 +833,66 @@ pub fn check_public_secrets(
             let (prefix, tool) = crate::core::secretscan::rules::public_prefix(name)?;
             let secret = crate::core::classify::is_secret_shaped(value)
                 || crate::core::classify::url_password(value).is_some();
-            if !secret || is_placeholder(name, value) {
+            if secret && !is_placeholder(name, value) {
+                return Some(Issue {
+                    severity: Severity::Error,
+                    issue_type: IssueType::PublicSecret,
+                    variable: name.clone(),
+                    message: format!(
+                        "{name} holds a secret under {prefix}, which {tool} ships in the \
+                         browser bundle — anyone who loads the site can read it"
+                    ),
+                    location: env_path.to_string(),
+                    suggestion: Some(
+                        "Rotate the value where it is issued, and read it on the server \
+                         under a name without the public prefix"
+                            .to_string(),
+                    ),
+                    auto_fixable: false,
+                });
+            }
+            if !secret_like_public_name(name, prefix) {
                 return None;
             }
             Some(Issue {
-                severity: Severity::Error,
+                severity: Severity::Warning,
                 issue_type: IssueType::PublicSecret,
                 variable: name.clone(),
                 message: format!(
-                    "{name} holds a secret under {prefix}, which {tool} ships in the \
-                     browser bundle — anyone who loads the site can read it"
+                    "{name} is named like a secret under {prefix}, which {tool} ships in \
+                     the browser bundle — whatever value it gets, anyone who loads the \
+                     site can read it"
                 ),
                 location: env_path.to_string(),
                 suggestion: Some(
-                    "Rotate the value where it is issued, and read it on the server \
-                     under a name without the public prefix"
+                    "Keep the secret on the server under a name without the public \
+                     prefix; a value meant to be public is better named without \
+                     SECRET, PASSWORD, PRIVATE, TOKEN or KEY"
                         .to_string(),
                 ),
                 auto_fixable: false,
             })
         })
         .collect()
+}
+
+/// The part of `name` after a browser-exposed `prefix` reads like a secret:
+/// validate's strict secret-name rule (`_SECRET`, `_KEY`, `_PASSWORD`,
+/// `_TOKEN`, …), or the words PASSWORD, SECRET, PRIVATE or TOKEN anywhere.
+/// Names that are public by design are left out: a publishable or public key
+/// (already ignored by the name rule), a Supabase anon key, a reCAPTCHA site
+/// key.
+fn secret_like_public_name(name: &str, prefix: &str) -> bool {
+    use crate::core::classify::{Strictness, is_secret_name};
+    let upper = name.to_uppercase();
+    let rest = upper.strip_prefix(prefix).unwrap_or(&upper);
+    if ["ANON_KEY", "SITE_KEY"].iter().any(|p| rest.ends_with(p)) {
+        return false;
+    }
+    is_secret_name(rest, Strictness::Strict)
+        || ["PASSWORD", "SECRET", "PRIVATE", "TOKEN"]
+            .iter()
+            .any(|w| rest.contains(w))
 }
 
 /// Check 5: Weak SECRET_KEY

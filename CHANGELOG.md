@@ -18,6 +18,19 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `evnx align --check --skip-without-env`, which writes nothing and fails the
   commit when `.env` is out of the template's order.
 
+### Changed
+
+- **`evnx validate` warns about a secret-like name under a browser prefix,
+  whatever its value.** `NEXT_PUBLIC_API_SECRET=changeme123` or
+  `PUBLIC_DB_PASSWORD=hunter2` used to pass because the value did not look
+  real; the variable still ships to the browser once the real value is set.
+  A name such as `*_SECRET`, `*_PASSWORD`, `*_TOKEN`, `*_KEY` or one holding
+  PRIVATE, under `NEXT_PUBLIC_`, `VITE_`, `PUBLIC_`, `REACT_APP_`,
+  `EXPO_PUBLIC_` and the other public prefixes, is now a warning
+  (`public_secret`) that names the prefix and the framework. Publishable,
+  public, anon and site keys are left alone. A real-looking secret value there
+  is still the error it was, reported once.
+
 ### Fixed
 
 - **`evnx set` fills a `# NAME=` placeholder where it stands.** `evnx align`
