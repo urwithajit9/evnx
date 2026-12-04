@@ -56,6 +56,14 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `moved PORT line 2 → 2` and left DB out; it now lists DB and HOST and never
   calls a key that keeps its line moved. The aligned file and `--check` were
   already right.
+- **`evnx init` detects PostgreSQL from psycopg 3** (`psycopg`,
+  `psycopg[binary]`, `psycopg-binary`, `psycopg-pool`) and MySQL from the
+  Python drivers `mysqlclient`, `pymysql`, `aiomysql` and `asyncmy`. In
+  `pyproject.toml` it now also reads `[project.optional-dependencies]`,
+  `[dependency-groups]` and Poetry's `dev-dependencies` and
+  `[tool.poetry.group.*.dependencies]`, and Python names are compared as PyPI
+  does (`Psycopg_Pool` is `psycopg-pool`). SQLAlchemy without a driver
+  proposes no database and says so in one line.
 - **`evnx init --from-source`** no longer proposes a prefix as a variable: a
   pydantic-settings `env_prefix="MYAPP_"` in a config file was listed as
   `MYAPP_`. A name ending in `_` is never proposed.

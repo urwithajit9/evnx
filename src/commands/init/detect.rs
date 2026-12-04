@@ -84,8 +84,17 @@ fn package_table() -> BTreeMap<&'static str, &'static str> {
         ("pg", "postgresql"),
         ("psycopg2", "postgresql"),
         ("psycopg2-binary", "postgresql"),
+        // psycopg 3: the package, its binary build and its pool.
+        ("psycopg", "postgresql"),
+        ("psycopg-binary", "postgresql"),
+        ("psycopg-pool", "postgresql"),
         ("asyncpg", "postgresql"),
         ("mysql2", "mysql_mariadb"),
+        // Python MySQL drivers, so SQLAlchemy over MySQL is not "no driver".
+        ("mysqlclient", "mysql_mariadb"),
+        ("pymysql", "mysql_mariadb"),
+        ("aiomysql", "mysql_mariadb"),
+        ("asyncmy", "mysql_mariadb"),
         // ── Rust: sqlx by feature (I-240), see `dependencies` ──
         ("sqlx (postgres)", "postgresql"),
         ("sqlx (mysql)", "mysql_mariadb"),
@@ -237,6 +246,25 @@ pub fn notes(root: &Path) -> Vec<String> {
             });
         }
     }
+    // SQLAlchemy names no database; its driver does. Without one of the
+    // drivers detection knows, say so rather than stay silent.
+    let deps = dependencies(root);
+    if deps.iter().any(|(d, _)| d == "sqlalchemy") {
+        let table = package_table();
+        let has_database = deps.iter().any(|(d, _)| {
+            matches!(
+                table.get(d.as_str()),
+                Some(&"postgresql" | &"mysql_mariadb")
+            )
+        });
+        if !has_database {
+            out.push(
+                "SQLAlchemy with no PostgreSQL or MySQL driver in the dependencies \
+                 (psycopg, asyncpg, pymysql…), so no database is proposed"
+                    .to_string(),
+            );
+        }
+    }
     out
 }
 
@@ -304,45 +332,50 @@ fn dependencies(root: &Path) -> Vec<(String, String)> {
             if line.is_empty() || line.starts_with('#') {
                 continue;
             }
-            let name = line
-                .split(['=', '>', '<', '~', '!', '[', ';', ' '])
-                .next()
-                .unwrap_or(line)
-                .trim()
-                .to_lowercase();
+            let name = python_name(line);
             if !name.is_empty() {
                 out.push((name, "requirements.txt".into()));
             }
         }
     }
 
-    // pyproject.toml — PEP 621 and Poetry both
+    // pyproject.toml — PEP 621 (dependencies, optional-dependencies), PEP 735
+    // dependency groups, and Poetry (dependencies, dev-dependencies, groups).
     if let Ok(text) = std::fs::read_to_string(root.join("pyproject.toml")) {
         if let Ok(doc) = toml::from_str::<toml::Value>(&text) {
-            if let Some(list) = doc
-                .get("project")
-                .and_then(|p| p.get("dependencies"))
-                .and_then(toml::Value::as_array)
-            {
-                for entry in list.iter().filter_map(toml::Value::as_str) {
-                    let name = entry
-                        .split(['=', '>', '<', '~', '!', '[', ';', ' '])
-                        .next()
-                        .unwrap_or(entry)
-                        .trim()
-                        .to_lowercase();
-                    out.push((name, "pyproject.toml".into()));
+            let mut lists: Vec<&toml::Value> = Vec::new();
+            let project = doc.get("project");
+            lists.extend(project.and_then(|p| p.get("dependencies")));
+            for table in [
+                project.and_then(|p| p.get("optional-dependencies")),
+                doc.get("dependency-groups"),
+            ] {
+                if let Some(t) = table.and_then(toml::Value::as_table) {
+                    lists.extend(t.values());
                 }
             }
-            if let Some(map) = doc
-                .get("tool")
-                .and_then(|t| t.get("poetry"))
-                .and_then(|p| p.get("dependencies"))
+            for list in lists.into_iter().filter_map(toml::Value::as_array) {
+                // A dependency group may hold `{include-group = "…"}`: not a
+                // name, and the group it names is read on its own.
+                for entry in list.iter().filter_map(toml::Value::as_str) {
+                    out.push((python_name(entry), "pyproject.toml".into()));
+                }
+            }
+
+            let poetry = doc.get("tool").and_then(|t| t.get("poetry"));
+            let mut tables: Vec<&toml::Value> = Vec::new();
+            tables.extend(poetry.and_then(|p| p.get("dependencies")));
+            tables.extend(poetry.and_then(|p| p.get("dev-dependencies")));
+            if let Some(groups) = poetry
+                .and_then(|p| p.get("group"))
                 .and_then(toml::Value::as_table)
             {
+                tables.extend(groups.values().filter_map(|g| g.get("dependencies")));
+            }
+            for map in tables.into_iter().filter_map(toml::Value::as_table) {
                 out.extend(
                     map.keys()
-                        .map(|k| (k.to_lowercase(), "pyproject.toml".into())),
+                        .map(|k| (python_name(k), "pyproject.toml".into())),
                 );
             }
         }
@@ -380,6 +413,19 @@ fn dependencies(root: &Path) -> Vec<(String, String)> {
     }
 
     out
+}
+
+/// A Python requirement's project name, normalised as PyPI compares them
+/// (PEP 503): lower case, `_` and `.` as `-`, without extras, version or marker.
+/// `Psycopg_Pool[x] >=3 ; python_version>"3"` is `psycopg-pool`.
+fn python_name(requirement: &str) -> String {
+    requirement
+        .split(['=', '>', '<', '~', '!', '[', ';', ' ', '@'])
+        .next()
+        .unwrap_or(requirement)
+        .trim()
+        .to_lowercase()
+        .replace(['_', '.'], "-")
 }
 
 /// Images under `services:` in a compose file.
@@ -571,6 +617,61 @@ mod tests {
         let found = ids(&detect(pyproject.path()).unwrap());
         assert!(found.iter().any(|c| c == "fastapi_flask"), "{found:?}");
         assert!(found.iter().any(|c| c == "redis"), "{found:?}");
+    }
+
+    /// psycopg 3 ships as `psycopg`, with `psycopg[binary]`, `psycopg-binary`
+    /// and `psycopg-pool` beside it; each means PostgreSQL.
+    #[test]
+    fn psycopg_3_is_postgresql() {
+        for line in [
+            "psycopg[binary]>=3.1",
+            "psycopg>=3.1",
+            "psycopg-binary==3.2",
+            "psycopg_pool",
+            "Psycopg-Pool ; python_version >= '3.9'",
+        ] {
+            let d = project(&[("requirements.txt", &format!("{line}\n"))]);
+            let found = ids(&detect(d.path()).unwrap());
+            assert!(found.iter().any(|c| c == "postgresql"), "{line}: {found:?}");
+        }
+    }
+
+    /// Optional dependencies, PEP 735 dependency groups and Poetry groups are
+    /// dependencies too: a driver listed only there was missed.
+    #[test]
+    fn pyproject_groups_and_extras_are_read() {
+        for pyproject in [
+            "[project]\nname = \"x\"\ndependencies = []\n[project.optional-dependencies]\ndb = [\"psycopg[binary]>=3.1\"]\n",
+            "[project]\nname = \"x\"\n[dependency-groups]\ndev = [\"pytest\", {include-group = \"db\"}]\ndb = [\"asyncpg\"]\n",
+            "[tool.poetry]\nname = \"x\"\n[tool.poetry.dependencies]\npython = \"^3.12\"\n[tool.poetry.group.db.dependencies]\npsycopg = { version = \"^3.1\", extras = [\"binary\"] }\n",
+        ] {
+            let d = project(&[("pyproject.toml", pyproject)]);
+            let found = detect(d.path()).unwrap();
+            let hit = found
+                .iter()
+                .find(|f| f.component == "postgresql")
+                .unwrap_or_else(|| panic!("{pyproject}: {:?}", ids(&found)));
+            assert_eq!(hit.evidence, "pyproject.toml");
+        }
+    }
+
+    /// SQLAlchemy names no database by itself: no database is proposed, and
+    /// a note says why. With a driver beside it, the driver decides.
+    #[test]
+    fn sqlalchemy_alone_proposes_no_database_and_says_why() {
+        let d = project(&[("requirements.txt", "SQLAlchemy[asyncio]>=2.0\n")]);
+        let found = ids(&detect(d.path()).unwrap());
+        assert!(!found.iter().any(|c| c == "postgresql"), "{found:?}");
+        let n = notes(d.path());
+        assert!(n.iter().any(|l| l.contains("SQLAlchemy")), "{n:?}");
+
+        let d = project(&[("requirements.txt", "sqlalchemy\npsycopg[binary]\n")]);
+        assert!(
+            ids(&detect(d.path()).unwrap())
+                .iter()
+                .any(|c| c == "postgresql")
+        );
+        assert!(notes(d.path()).is_empty(), "{:?}", notes(d.path()));
     }
 
     #[test]
