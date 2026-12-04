@@ -11,14 +11,29 @@ mod support;
 use support::{Project, run};
 
 /// The `[vars.NAME]` table for `name` in `text`, up to the next table.
-fn table<'a>(text: &'a str, name: &str) -> &'a str {
+/// One table without its commented-out hints (`# secret = true`), so they are
+/// not read as fields. Other comments (`# only in .env`) stay.
+fn table(text: &str, name: &str) -> String {
     let head = format!("[vars.{name}]");
     let start = text
         .find(&head)
         .unwrap_or_else(|| panic!("no {head} in:\n{text}"));
     let rest = &text[start + head.len()..];
     let end = rest.find("\n[").map(|i| i + 1).unwrap_or(rest.len());
-    &rest[..end]
+    rest[..end]
+        .lines()
+        .filter(|l| {
+            ![
+                "# description =",
+                "# format =",
+                "# secret =",
+                "# environments =",
+            ]
+            .iter()
+            .any(|hint| l.starts_with(hint))
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Names of the `[vars.*]` tables, in file order.

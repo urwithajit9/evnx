@@ -1763,6 +1763,10 @@ ignore_keys = ["BUILD_ID"]
 [backup]
 keep = 3                       # backups kept by `evnx backup` rotation; --keep wins
 
+[spec]
+hints = true                   # commented-out field suggestions under each [vars.NAME]
+                               # written by init, spec init and add; false: none
+
 [cloud]
 vault = "my-app/production"    # written by `evnx cloud link`
 

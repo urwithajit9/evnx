@@ -1,0 +1,131 @@
+//! The commented-out field suggestions under each `[vars.NAME]`, in the
+//! `sshd_config` style: every field the table does not set is listed, and a
+//! line someone uncomments does what its note says.
+
+mod support;
+
+use support::{Project, run};
+
+const TEMPLATE: &str = "# ── Database ──\n\
+                        # Postgres connection\n\
+                        DATABASE_URL=\n\
+                        # Port the API listens on\n\
+                        PORT=8000\n\
+                        APP_NAME=demo\n";
+
+fn table(text: &str, name: &str) -> String {
+    let head = format!("[vars.{name}]");
+    let start = text
+        .find(&head)
+        .unwrap_or_else(|| panic!("no {head} in:\n{text}"));
+    let rest = &text[start + head.len()..];
+    let end = rest.find("\n[").map(|i| i + 1).unwrap_or(rest.len());
+    rest[..end].to_string()
+}
+
+#[test]
+fn spec_init_suggests_description_format_secret_and_environments() {
+    let p = Project::new().dir(".git").example(TEMPLATE);
+    let out = run(p.path(), &["spec", "init", "--stdout"]);
+    out.assert_code(0);
+    let s = &out.stdout;
+    assert!(s.contains("# Fields: required, description, format"), "{s}");
+
+    let db = table(s, "DATABASE_URL");
+    assert!(
+        db.contains("# description = \"Postgres connection\"")
+            && db.contains("from the comment above it in .env.example"),
+        "{db}"
+    );
+    // A heading two lines up is not a description: only the line right above.
+    assert!(!db.contains("Database"), "{db}");
+    assert!(
+        db.contains("# format = \"url\"") && db.contains("the name ends in _URL"),
+        "{db}"
+    );
+    assert!(db.contains("# environments = [\"production\"]"), "{db}");
+
+    // A real field gets no hint.
+    let port = table(s, "PORT");
+    assert!(port.contains("\nformat = \"port\""), "{port}");
+    assert!(!port.contains("# format ="), "{port}");
+    assert!(
+        port.contains("# description = \"Port the API listens on\""),
+        "{port}"
+    );
+
+    // Nothing to suggest: a bare `# format =` with the kinds, never a guess.
+    let name = table(s, "APP_NAME");
+    assert!(name.contains("# format =  "), "{name}");
+    assert!(name.contains("# description = \"\""), "{name}");
+}
+
+#[test]
+fn no_hints_and_the_spec_setting_turn_them_off() {
+    let p = Project::new().dir(".git").example(TEMPLATE);
+    let out = run(p.path(), &["spec", "init", "--stdout", "--no-hints"]);
+    out.assert_code(0);
+    assert!(!out.stdout.contains("# format"), "{}", out.stdout);
+    assert!(!out.stdout.contains("# Fields:"), "{}", out.stdout);
+
+    let p = Project::new()
+        .dir(".git")
+        .example(TEMPLATE)
+        .toml("[spec]\nhints = false\n");
+    run(p.path(), &["spec", "init"]).assert_code(0);
+    let t = p.read(".evnx.toml");
+    assert!(t.contains("[vars.DATABASE_URL]"), "{t}");
+    assert!(!t.contains("# format"), "{t}");
+}
+
+#[test]
+fn the_written_file_validates_and_merge_adds_the_fields_block_only_once() {
+    let p = Project::new()
+        .dir(".git")
+        .example("API_URL=\n")
+        .env("API_URL=https://api.acme.io\n");
+    run(p.path(), &["spec", "init"]).assert_code(0);
+    run(p.path(), &["validate"]).assert_code(0);
+
+    std::fs::write(p.path().join(".env.example"), "API_URL=\nSMTP_PORT=\n").unwrap();
+    std::fs::write(
+        p.path().join(".env"),
+        "API_URL=https://api.acme.io\nSMTP_PORT=587\n",
+    )
+    .unwrap();
+    run(p.path(), &["spec", "init", "--merge"]).assert_code(0);
+    let t = p.read(".evnx.toml");
+    assert_eq!(t.matches("# Fields: required").count(), 1, "{t}");
+    assert!(t.contains("[vars.SMTP_PORT]"), "{t}");
+}
+
+#[test]
+fn spec_check_notes_suggested_fields_still_commented_out() {
+    let p = Project::new()
+        .dir(".git")
+        .example("# Where the API lives\nAPI_URL=\nAPP_NAME=demo\n")
+        .toml("[vars.API_URL]\nrequired = true\n\n[vars.APP_NAME]\nrequired = false\n");
+    let out = run(p.path(), &["spec", "check"]);
+    out.assert_code(0);
+    assert!(
+        out.stdout
+            .contains("1 variable has a suggested field still commented out (-v lists them)"),
+        "{}",
+        out.stdout
+    );
+
+    let out = run(p.path(), &["spec", "check", "-v"]);
+    out.assert_code(0);
+    assert!(
+        out.stdout.contains("API_URL (format, description)"),
+        "{}",
+        out.stdout
+    );
+    // APP_NAME has nothing to suggest, so it is never listed.
+    assert!(!out.stdout.contains("APP_NAME ("), "{}", out.stdout);
+
+    let out = run(p.path(), &["spec", "check", "--format", "json"]);
+    out.assert_code(0);
+    let doc: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
+    assert_eq!(doc["suggested"][0]["name"], "API_URL");
+}

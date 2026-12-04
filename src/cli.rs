@@ -4663,6 +4663,16 @@ pub enum SpecAction {
         #[arg(long, conflicts_with = "stdout")]
         merge: bool,
 
+        /// Write only the inferred fields, without the commented-out
+        /// suggestions under each variable.
+        ///
+        /// By default every table lists the fields it does not set, commented
+        /// out, as `sshd_config` does: `# format = "url"`, `# secret = true`.
+        /// Uncomment one to make it so. `[spec] hints = false` in `.evnx.toml`
+        /// turns them off for `init`, `spec init` and `add`.
+        #[arg(long)]
+        no_hints: bool,
+
         /// Removed (I-178): it appended a second `[vars]` that TOML refuses.
         /// Kept hidden so the error can point at `--merge`.
         #[arg(long, hide = true)]

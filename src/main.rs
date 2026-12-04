@@ -1329,6 +1329,7 @@ fn run() -> Result<Verdict, EvnxError> {
                 files: file_args,
                 stdout,
                 merge,
+                no_hints,
                 force,
             } => {
                 let flags = file_args.flags();
@@ -1366,7 +1367,10 @@ fn run() -> Result<Verdict, EvnxError> {
                         })
                     }
                 };
-                commands::spec::run(source, stdout, merge, force, cli.verbose).map(clean)
+                // `[spec] hints = false` or `--no-hints`.
+                let with_hints = !no_hints && cfg.spec.hints != Some(false);
+                commands::spec::run(source, stdout, merge, force, with_hints, cli.verbose)
+                    .map(clean)
             }
             SpecAction::Check {
                 files: file_args,
@@ -1396,7 +1400,14 @@ fn run() -> Result<Verdict, EvnxError> {
                 )?;
                 let named = (flags.env.is_some() || flags.env_name.is_some())
                     && !(skip_without_env && !Path::new(&files.env).exists());
-                commands::spec::check(&cfg.vars, &files.template, &files.env, named, json)
+                commands::spec::check(
+                    &cfg.vars,
+                    &files.template,
+                    &files.env,
+                    named,
+                    json,
+                    cli.verbose,
+                )
             }
         },
 
