@@ -17,13 +17,15 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Field suggestions in the variable contract:** `spec init`, `init` and
   `add` now list, under each `[vars.NAME]`, the fields the table does not set,
   commented out, as `sshd_config` does: `# description = "…"` from the
-  comment right above the line in `.env.example`, `# format = "url"` when the
+  comment right above the line in `.env.example` (not evnx's own
+  `(required)` marker; a UTF-8 BOM is skipped), `# format = "url"` when the
   name or a sample points to one, `# secret = true`, and
   `# environments = ["production"]`. Uncomment a line to make it so; each one
   either does what its note says or (`# format =` with nothing to suggest)
   fails to parse. A short block above the first table lists the fields once.
-  `spec check` adds one line when a suggested field is still commented out
-  (`-v` names them; the exit code does not change). Off with
+  `spec check` adds one line when the contract still has such a line with a
+  value commented out under a table (`-v` names them; the exit code does not
+  change). A contract with hints off, or written by hand, gets no such line. Off with
   `[spec] hints = false` in `.evnx.toml`, or `spec init --no-hints`.
 - **A pre-commit hook for `align`:** `evnx-align` runs
   `evnx align --check --skip-without-env`, which writes nothing and fails the

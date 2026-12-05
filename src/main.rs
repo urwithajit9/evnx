@@ -1401,8 +1401,16 @@ fn run() -> Result<Verdict, EvnxError> {
                 )?;
                 let named = (flags.env.is_some() || flags.env_name.is_some())
                     && !(skip_without_env && !Path::new(&files.env).exists());
+                let contract = if cfg.spec.hints == Some(false) {
+                    None
+                } else {
+                    config_source
+                        .as_deref()
+                        .and_then(|p| std::fs::read_to_string(p).ok())
+                };
                 commands::spec::check(
                     &cfg.vars,
+                    contract.as_deref(),
                     &files.template,
                     &files.env,
                     named,

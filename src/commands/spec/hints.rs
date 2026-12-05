@@ -116,6 +116,7 @@ fn by_name(name: &str) -> Option<(Format, String)> {
 /// description: one line, right above, not part of a longer comment block,
 /// not a section heading and not a commented-out assignment.
 pub(crate) fn template_comments(text: &str) -> HashMap<String, String> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let lines: Vec<&str> = text.lines().map(str::trim).collect();
     let mut out = HashMap::new();
     for (i, line) in lines.iter().enumerate() {
@@ -137,12 +138,62 @@ pub(crate) fn template_comments(text: &str) -> HashMap<String, String> {
             continue;
         }
         let text = above.trim_start_matches('#').trim();
+        // evnx's own `(required)` marker is not a description.
+        let text = text.strip_suffix("(required)").map_or(text, str::trim_end);
         if text.is_empty() || is_heading(text) || assignment_name(text).is_some() {
             continue;
         }
         out.insert(name.to_string(), text.to_string());
     }
     out
+}
+
+/// The suggestions a contract still has commented out, per `[vars.NAME]`:
+/// a `# description = "…"` or `# format = "…"` line with a value, under that
+/// table. Only these count for `spec check`'s note, so a contract written by
+/// hand, or with hints off, is never asked to uncomment what it does not have.
+pub(crate) fn pending(contract: &str) -> HashMap<String, Vec<&'static str>> {
+    let mut out: HashMap<String, Vec<&'static str>> = HashMap::new();
+    let mut table: Option<String> = None;
+    for line in contract.lines().map(str::trim) {
+        if line.starts_with('[') {
+            table = vars_table(line);
+            continue;
+        }
+        let Some(name) = &table else { continue };
+        let Some(rest) = line.strip_prefix('#') else {
+            continue;
+        };
+        let Some((key, value)) = rest.split_once('=') else {
+            continue;
+        };
+        let field = match key.trim() {
+            "description" => "description",
+            "format" => "format",
+            _ => continue,
+        };
+        let value = value.trim_start();
+        let has_value = value
+            .strip_prefix('"')
+            .is_some_and(|v| !v.is_empty() && !v.starts_with('"'));
+        if has_value {
+            let fields = out.entry(name.clone()).or_default();
+            if !fields.contains(&field) {
+                fields.push(field);
+            }
+        }
+    }
+    out
+}
+
+/// `[vars.NAME]` or `[vars."dotted.name"]`: the name.
+fn vars_table(line: &str) -> Option<String> {
+    let inner = line.strip_prefix("[vars.")?;
+    let inner = inner[..inner.rfind(']')?].trim();
+    match inner.strip_prefix('"') {
+        Some(q) => Some(q.strip_suffix('"')?.replace("\\\"", "\"")),
+        None => Some(inner.to_string()),
+    }
 }
 
 /// `NAME=…` or `export NAME=…`: the name.
@@ -243,6 +294,24 @@ mod tests {
         );
         assert_eq!(c["DATABASE_URL"], "Postgres connection");
         assert_eq!(c["PORT"], "Port the API listens on");
+    }
+
+    #[test]
+    fn a_byte_order_mark_does_not_hide_the_first_comment() {
+        let c = template_comments("\u{feff}# Main DB\nDATABASE_URL=postgres://localhost/db\n");
+        assert_eq!(c["DATABASE_URL"], "Main DB");
+    }
+
+    #[test]
+    fn pending_counts_only_commented_lines_with_a_value_under_their_table() {
+        let p = pending(
+            "# description = \"top\"\n\
+             [vars.A]\nrequired = true\n# description = \"The A\"\n# format = \"url\"  # why\n\
+             [vars.\"b.c\"]\n# description = \"\"\n# format =                 # url | int\n\
+             [spec]\n# format = \"url\"\n",
+        );
+        assert_eq!(p.len(), 1, "{p:?}");
+        assert_eq!(p["A"], vec!["description", "format"]);
     }
 
     #[test]
