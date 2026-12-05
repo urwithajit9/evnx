@@ -8,6 +8,15 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.16.1] - 2026-12-06
+
+A patch release that makes 0.16 steadier: fixes from a review of every command
+(env-file writes, `scan` baselines and fingerprints, `run` signals, help text that
+matched behaviour), the evnx-crypto 0.3 upgrade, and small opt-in additions
+(`--skip-without-env`, the `evnx-align` hook, `[spec] hints`). No default changed,
+so 0.16.x scripts and CI keep working; that is why this is a patch (see
+docs/RELEASING.md, "During stabilisation").
+
 ### Added
 
 - **`evnx validate --skip-without-env`** and **`evnx align --skip-without-env`**:
