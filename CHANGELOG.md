@@ -57,6 +57,8 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **`evnx platform` with no Vercel token exits 10** ("not signed in"), as
+  its help says. It exited 2.
 - **`evnx get` no longer says it "stopped before making changes".** It never
   changes anything. A secret read without `--reveal` (still exit 4) now ends
   with "evnx did not print the value", and so does a name on a line evnx

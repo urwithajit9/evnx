@@ -715,7 +715,7 @@ fn no_token_names_both_ways_and_there_is_no_token_flag() {
         ],
         None,
     );
-    out.assert_code(2);
+    out.assert_code(10);
     out.assert_contains("VERCEL_TOKEN");
     out.assert_contains("--token-file");
     // And the flag really is absent.
@@ -2794,4 +2794,21 @@ fn wp12_prune_dry_run_is_not_stopped() {
     let p = prune_project();
     let out = run(&p, &v.url(), &push_args(&["--prune", "--dry-run"]));
     out.assert_code(0);
+}
+
+/// No token is "not signed in": exit 10, as the platform help says.
+#[test]
+fn no_token_exits_10() {
+    for args in [diff_args(&[]), pull_args(&["--dry-run"])] {
+        let out = run_with(
+            diff_project().path(),
+            &args,
+            &[
+                ("VERCEL_TOKEN", ""),
+                ("EVNX_VERCEL_API_URL", "http://127.0.0.1:9"),
+            ],
+            None,
+        );
+        out.assert_code(10).assert_contains("no Vercel token");
+    }
 }
