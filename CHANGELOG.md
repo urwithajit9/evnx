@@ -57,6 +57,9 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **`evnx sync -q` prints nothing on a successful write.** It printed the
+  "Variables to Add", "Only in …" and "Missing Variables" boxes. Under
+  `--check` they still print, since there they are the finding.
 - **`evnx run -q` keeps the warning about proxy and certificate variables.**
   `-q` hides notices, and its help says warnings still print.
 - **`evnx platform` with no Vercel token exits 10** ("not signed in"), as

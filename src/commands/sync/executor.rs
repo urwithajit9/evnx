@@ -379,9 +379,10 @@ pub(super) fn no_prompt_reason() -> Option<&'static str> {
     }
 }
 
-/// A box on stdout, unless stdout is the JSON document.
+/// A box on stdout, unless stdout is the JSON document, or `-q` asks for
+/// nothing on success (a write; under `--check` the box is the finding).
 fn boxed(ctx: &SyncCtx, title: &str, message: &str) {
-    if !ctx.json {
+    if !ctx.json && !(ui::is_quiet() && !ctx.check) {
         ui::print_box(title, message);
     }
 }
