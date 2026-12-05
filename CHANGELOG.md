@@ -88,6 +88,10 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`evnx init --from-source`** no longer proposes a prefix as a variable: a
   pydantic-settings `env_prefix="MYAPP_"` in a config file was listed as
   `MYAPP_`. A name ending in `_` is never proposed.
+- **`evnx remove` keeps the neighbouring comments in `.evnx.toml`.**
+  Removing a variable took the suggestion lines of the table above it, left
+  its own under that table, and, for the first variable, deleted the comment
+  block at the top of the file. Now only the removed table's own lines go.
 
 ### Security
 
