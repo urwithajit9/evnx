@@ -57,6 +57,11 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **`evnx run` with masking exits when the command does.** A background
+  process the command started (`sh -c 'server &'`) kept the output pipes open,
+  and evnx waited for it after the command had exited or been stopped by a
+  forwarded SIGTERM, so a cancelled CI job kept running. evnx now copies what
+  the command wrote and exits with its status.
 - **`--skip-without-env --format json` prints a JSON document.** `validate`,
   `align`, `diff`, `doctor` and `sync --check` printed nothing on stdout when
   they skipped, so a `jq` step got empty input. They now print
