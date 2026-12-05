@@ -736,14 +736,29 @@ pub fn check_environments(
 }
 
 /// Check 3: Placeholder values
-pub fn check_placeholders(env_vars: &Vars, env_path: &str, ignore: &HashSet<String>) -> Vec<Issue> {
+///
+/// An empty value of a variable the contract does not require here
+/// (`required = false`, or `environments` without this one) is unset, not a
+/// placeholder: there is nothing to replace.
+pub fn check_placeholders(
+    env_vars: &Vars,
+    spec: &crate::core::spec::Spec,
+    env_label: Option<&str>,
+    env_path: &str,
+    ignore: &HashSet<String>,
+) -> Vec<Issue> {
     if ignore.contains(IssueType::PlaceholderValue.as_str()) {
         return Vec::new();
     }
+    let optional = |k: &str| {
+        spec.get(k)
+            .is_some_and(|v| !v.is_required() || !v.applies_to(env_label))
+    };
 
     env_vars
         .iter()
         .map(|(k, v)| (k, v.expose()))
+        .filter(|(k, v)| !(v.is_empty() && optional(k)))
         .filter(|(k, v)| is_placeholder(k, v))
         .map(|(key, _value): (&String, &str)| {
             let suggestion = match key.as_str() {

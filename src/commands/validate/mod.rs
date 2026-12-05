@@ -357,7 +357,13 @@ pub fn validate(input: &Input, config: &ValidationConfig) -> Outcome {
             &config.ignore_issues,
         ));
 
-        issues.extend(check_placeholders(vars, env_path, &config.ignore_issues));
+        issues.extend(check_placeholders(
+            vars,
+            spec,
+            env_label,
+            env_path,
+            &config.ignore_issues,
+        ));
 
         issues.extend(check_boolean_trap(vars, env_path, &config.ignore_issues));
 

@@ -114,6 +114,11 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`evnx sync` keeps a CRLF file CRLF.** The lines it added to a file with
   Windows line endings ended in LF, and `evnx align` then refused the file
   for its mixed line endings.
+- **`evnx validate` no longer calls an empty optional variable a
+  placeholder.** `OPT=` with `required = false` in `.evnx.toml` (as
+  `init --from-source` writes for a field with a default) failed with
+  "OPT looks like a placeholder". An empty value is still a placeholder for a
+  variable that is required, or that has no contract.
 
 ### Security
 
