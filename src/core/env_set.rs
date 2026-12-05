@@ -262,7 +262,18 @@ pub fn fill_placeholder_line(body: &str, name: &str, line: &str) -> Option<Strin
 /// `body` with its one `# NAME=` line (an empty, commented-out assignment of
 /// this exact name) replaced by the assignment; `None` when there is no such
 /// line, or more than one, so the caller appends as before.
+///
+/// Only a line the parser reads as a full-line comment counts: a `# NAME=`
+/// line inside another variable's quoted multiline value is part of that
+/// value and is never touched. A file with a line the parser cannot read is
+/// not guessed at either.
 fn fill_placeholder(body: &str, name: &str, value: &str) -> Option<(String, String, usize)> {
+    let doc = document(body);
+    if !doc.is_clean() {
+        return None;
+    }
+    let comment_lines: std::collections::HashSet<usize> =
+        doc.comments.iter().map(|c| c.line).collect();
     let is_placeholder = |l: &str| {
         let t = l.trim_end_matches(['\n', '\r']).trim();
         let Some(rest) = t.strip_prefix('#') else {
@@ -276,7 +287,10 @@ fn fill_placeholder(body: &str, name: &str, value: &str) -> Option<(String, Stri
             .is_some_and(|v| v.trim().is_empty())
     };
     let lines: Vec<&str> = body.split_inclusive('\n').collect();
-    let mut hits = lines.iter().enumerate().filter(|(_, l)| is_placeholder(l));
+    let mut hits = lines
+        .iter()
+        .enumerate()
+        .filter(|(i, l)| comment_lines.contains(&(i + 1)) && is_placeholder(l));
     let (i, _) = hits.next()?;
     if hits.next().is_some() {
         return None;
@@ -474,6 +488,21 @@ mod tests {
         let out = fill_placeholder_line("A=1\n#  K =\nB=2\n", "K", "K=v").unwrap();
         assert_eq!(out, "A=1\nK=v\nB=2\n");
         assert!(fill_placeholder_line("A=1\n", "K", "K=v").is_none());
+    }
+
+    #[test]
+    fn a_placeholder_like_line_inside_a_multiline_value_is_never_filled() {
+        let body = "CERT=\"line1\n# TOKEN=\nline3\"\nA=1\n";
+        assert!(fill_placeholder_line(body, "TOKEN", "TOKEN=abc").is_none());
+        // `set` appends instead of refusing.
+        let e = set(body, "TOKEN", "zzz", ".env").unwrap();
+        assert_eq!(e.text, format!("{body}TOKEN=zzz\n"));
+        // A real placeholder next to one inside a value is still the only one.
+        let body = "CERT=\"a\n# TOKEN=\nb\"\n# TOKEN=\n";
+        let out = fill_placeholder_line(body, "TOKEN", "TOKEN=v").unwrap();
+        assert_eq!(out, "CERT=\"a\n# TOKEN=\nb\"\nTOKEN=v\n");
+        // A file the parser cannot read is not guessed at.
+        assert!(fill_placeholder_line("A=\"open\n# K=\n", "K", "K=v").is_none());
     }
 
     #[test]

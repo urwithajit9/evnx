@@ -48,7 +48,9 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   writes `# KEY=` for a name the file lacks; `evnx set KEY=…` used to append
   a new line and leave the placeholder, so a second `align` was needed. Only
   an empty, commented-out assignment of that exact name is filled, and only
-  when there is one; otherwise the value is appended as before. (`set --fill`
+  when there is one; otherwise the value is appended as before. A `# KEY=`
+  line inside another variable's quoted multiline value belongs to that value
+  and is never filled. (`set --fill`
   uses the same writer.) `evnx sync --direction reverse` does the same: a name
   with a placeholder is filled in place, and only the others go under
   `# Added by evnx sync` (the heading is left out when nothing is appended).
