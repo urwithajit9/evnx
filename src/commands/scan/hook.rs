@@ -420,13 +420,32 @@ pub fn status(cwd: &Path, kind: Kind) -> Result<()> {
             );
         }
     }
+    // The other hook, in one line, so `status` after `install --pre-push`
+    // does not read as "nothing is installed" (QA2-16).
+    let other = match kind {
+        Kind::PreCommit => Kind::PrePush,
+        Kind::PrePush => Kind::PreCommit,
+    };
+    if let Ok(other_path) = hook_path(cwd, other) {
+        let text = std::fs::read_to_string(&other_path).unwrap_or_default();
+        if without_block(&text).1 {
+            println!(
+                "also installed: {} (`evnx scan hook status{}` for its details)",
+                other_path.display(),
+                other.flag()
+            );
+        }
+    }
     let off = Command::new("git")
         .args(["config", "--bool", "hooks.evnx-scan"])
         .current_dir(cwd)
         .output()
         .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).trim() == "false");
     if off {
-        println!("turned off: git config hooks.evnx-scan is false");
+        println!(
+            "turned off: git config hooks.evnx-scan is false (this turns off the \
+             pre-commit and the pre-push hook)"
+        );
     }
     Ok(())
 }

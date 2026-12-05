@@ -207,6 +207,17 @@ pub fn local_rewrite(cwd: &Path, commit: &str) -> String {
     }
 }
 
+/// Whether the repository has a commit: `HEAD` names one.
+pub fn has_commits(cwd: &Path) -> bool {
+    Command::new("git")
+        .args(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"])
+        .current_dir(cwd)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
 /// The commit `HEAD` names, in full.
 pub fn head(cwd: &Path) -> Result<String> {
     let out = Command::new("git")

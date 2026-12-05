@@ -264,9 +264,17 @@ fn run() -> Result<Verdict, EvnxError> {
         // I-060: `-q` is findings only — except, for `scan`, the line saying a
         // committed config weakens the scan. Every override is a `[scan]` or
         // `[vars] secret` setting, so for any other command it stays hidden.
-        let quiet =
-            cli.quiet && !(matches!(cli.command, Commands::Scan { .. }) && !overrides.is_empty());
-        evnx::utils::ui::config_banner(source, &overrides, quiet);
+        // QA2-10: under `-q` it is a warning, since `-q` prints nothing on
+        // success but warnings, rather than the dimmed `config` line.
+        if cli.quiet && matches!(cli.command, Commands::Scan { .. }) && !overrides.is_empty() {
+            evnx::utils::ui::warning(format!(
+                "{} weakens this scan: {}",
+                evnx::utils::ui::short_path(source),
+                overrides.join(", ")
+            ));
+        } else {
+            evnx::utils::ui::config_banner(source, &overrides, cli.quiet);
+        }
     }
     // Shown under `-q` for `scan`, like the overrides line above: a misspelt
     // `severty` is a setting that did not apply (D10).

@@ -3616,14 +3616,15 @@ pub struct ScanArgs {
     ///
     /// This narrows the scan. Below the folder scanned, `.git`,
     /// `node_modules`, `target`, `dist`, `build`, `.next`, `.nuxt`,
-    /// `.turbo`, `__pycache__`, Python virtualenvs (a
+    /// `.turbo`, `__pycache__`, `.mypy_cache`, `.pytest_cache`, `.ruff_cache`,
+    /// `.tox`, Python virtualenvs (a
     /// `venv` or `.venv` holding `pyvenv.cfg`) and dependency `vendor`
     /// folders (beside `go.mod`, `composer.json` or `Gemfile`, or holding
     /// `modules.txt`) are skipped, unless git tracks files inside them, and
-    /// so is the `.env.example` family; `--include-dir` walks a skipped
-    /// folder. A file named on the command
-    /// line is read regardless.
-    #[arg(long, default_value = ".env.example")]
+    /// so is the `.env.example` family (`.env.sample`, `.env.template`
+    /// too), whether `--exclude` is given or not; `--include-dir` walks a
+    /// skipped folder. A file named on the command line is read regardless.
+    #[arg(long, default_value = ".env.example", hide_default_value = true)]
     pub exclude: Vec<String>,
 
     /// Skip walked files larger than this: `500K`, `5MB`, `2MiB`.
@@ -4458,6 +4459,9 @@ pub enum ScanAction {
     },
     /// A git `pre-commit` hook that runs `evnx scan --staged`, or a `pre-push`
     /// hook that scans the commits being pushed.
+    ///
+    /// Using pre-commit or prek? Add the `evnx-scan` hook id (or
+    /// `evnx-scan-push`) to `.pre-commit-config.yaml` instead.
     Hook {
         #[command(subcommand)]
         command: HookCommand,

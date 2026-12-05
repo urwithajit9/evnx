@@ -57,3 +57,14 @@ pub fn staged(cwd: &Path, pathspecs: &[String], max_bytes: u64) -> Result<Vec<St
         })
         .collect())
 }
+
+/// Whether `pathspec` (relative to `cwd`) matches anything in the index.
+pub fn in_index(cwd: &Path, pathspec: &str) -> bool {
+    Command::new("git")
+        .args(["ls-files", "--error-unmatch", "--", pathspec])
+        .current_dir(cwd)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
+}

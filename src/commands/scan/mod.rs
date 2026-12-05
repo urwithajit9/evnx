@@ -270,6 +270,23 @@ fn history_scan(
             eprintln!("  · {line}");
         }
     };
+    // A repository with no commit yet has no history (QA2-7): clean, as
+    // `--staged` with nothing staged, not git's "ambiguous argument 'HEAD'".
+    if !matches!(range, history::Range::Spec(_)) {
+        let cwd = std::env::current_dir()?;
+        git_blobs::toplevel(&cwd, "--history")?;
+        if !history::has_commits(&cwd) {
+            if matches!(format, OutputFormat::Pretty) {
+                ui::print_header(
+                    "evnx scan",
+                    Some(&format!("Checking history: {}", range.label())),
+                );
+                ui::success("no commits yet, nothing scanned");
+                return Ok(false);
+            }
+            return runner.scan_history(Vec::new(), range, format).map(|r| r.0);
+        }
+    }
     let tracked = *range == history::Range::Head && opts.paths.iter().all(|p| p == ".");
     if !tracked {
         let entries = runner.history_entries(opts.paths.clone(), range)?;

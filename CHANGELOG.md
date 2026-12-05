@@ -174,6 +174,28 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   it a live key.** A body too short to be a key is reported with medium
   confidence and "looks like a key header; the body is too short to be a
   key". Severity is unchanged.
+- **`evnx scan --staged <path>`** with a path that does not exist and that git
+  does not know exits 2, as a walk does; it used to say "nothing staged" and
+  exit 0, so a typo passed a gate.
+- **`evnx scan --history`** in a repository with no commit yet says "no
+  commits yet, nothing scanned" and exits 0, instead of git's "ambiguous
+  argument 'HEAD'" and exit 2. The `scanning` line names a file changed in
+  several commits once.
+- **`evnx scan -q`** no longer prints the dimmed `config` line. When a
+  committed `.evnx.toml` weakens the scan, that is said as a warning.
+- **`evnx scan hook status`** mentions the other hook when it is installed
+  (`also installed: …/pre-push`), and says that `hooks.evnx-scan false` turns
+  off both hooks. `evnx scan hook --help` points pre-commit and prek users at
+  the `evnx-scan` hook id.
+- **`evnx scan` next steps for a staged env file** no longer say "leave it
+  git-ignored" about a file git does not ignore; they say to make sure
+  `.gitignore` covers it.
+- **`evnx scan --help`:** `--exclude` no longer shows
+  `[default: .env.example]`, which read as if passing `--exclude` stopped
+  skipping the template; the `.env.example` family is always skipped.
+- **`evnx scan` folder walks skip `.mypy_cache`, `.pytest_cache`,
+  `.ruff_cache` and `.tox`**, like `__pycache__` (unless git tracks files in
+  them). They hold tool output, and their files filled the `scanning` line.
 
 ### Security
 

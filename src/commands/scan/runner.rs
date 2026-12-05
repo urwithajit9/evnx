@@ -494,7 +494,7 @@ impl ScanRunner {
             anyhow::bail!(
                 "nothing was scanned — every file in the paths given was skipped or excluded.\n\n\
                  {why}Folder walks always skip .git, node_modules, target, dist, build, .next, \
-                 .nuxt, .turbo and __pycache__ below the folder scanned (unless git tracks files \
+                 .nuxt, .turbo, __pycache__, .mypy_cache, .pytest_cache, .ruff_cache and .tox below the folder scanned (unless git tracks files \
                  in them), \
                  Python virtualenvs, Go/PHP/Ruby vendor folders, \
                  the .env.example family, evnx's own files in .evnx/, and what --exclude or \
@@ -649,6 +649,13 @@ impl ScanRunner {
         let cwd = std::env::current_dir()?;
         let top = super::git_blobs::toplevel(&cwd, "--staged")?;
         let paths: Vec<String> = paths.into_iter().filter(|p| p != ".").collect();
+        // A mistyped path must not pass as "nothing staged" (QA2-6): one that
+        // is neither on disk nor known to the index is an error, as in a walk.
+        for p in &paths {
+            if !Path::new(p).exists() && !super::staged::in_index(&cwd, p) {
+                anyhow::bail!("cannot scan {p}: it does not exist and git does not know it");
+            }
+        }
         let named = named_in_repo(&cwd, &paths);
         let mut staged = super::staged::staged(&cwd, &paths, self.filter.max_bytes())?;
         staged.retain(|f| self.keep_project_file(&f.path, &named));
@@ -778,6 +785,10 @@ impl ScanRunner {
         }
         mark_on_remotes(&cwd, &mut results);
         let n = read.len();
+        // A file changed in several commits is read once per version and
+        // named once (QA2-14).
+        let mut named = std::collections::HashSet::new();
+        read.retain(|p| named.insert(p.clone()));
         self.finish(results, format, &read, false)
             .map(|found| (found, n))
     }

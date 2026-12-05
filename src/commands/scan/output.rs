@@ -984,7 +984,8 @@ fn git_steps(results: &ScanResults) -> Vec<String> {
             .partition(|p| super::walk::named_like_dotenv(std::path::Path::new(p)));
         if !env.is_empty() {
             steps.push(format!(
-                "Keep {} out of commits: values belong there, so leave {} git-ignored",
+                "Keep {} out of commits: values belong there, so make sure .gitignore \
+                 covers {}",
                 names(&env),
                 if env.len() == 1 { "it" } else { "them" }
             ));
