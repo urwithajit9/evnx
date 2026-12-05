@@ -458,6 +458,15 @@ fn get_expands_references_as_run_would() {
 }
 
 #[test]
+fn get_on_an_unreadable_line_does_not_talk_about_changes() {
+    let p = Project::new().env("A='open\n");
+    let out = run(p.path(), &["get", "A"]);
+    out.assert_code(2)
+        .assert_not_contains("before making changes")
+        .assert_contains("evnx did not print the value (exit 2)");
+}
+
+#[test]
 fn get_reads_the_last_of_two_assignments() {
     let p = Project::new().env("A=1\nA=2\n");
     assert_eq!(run(p.path(), &["get", "A"]).stdout, "2\n");
@@ -468,6 +477,10 @@ fn get_a_secret_is_exit_4_without_reveal_even_piped() {
     let p = project();
     let out = run(p.path(), &["get", "API_TOKEN"]);
     out.assert_code(4).assert_contains("--reveal");
+    // `get` changes nothing, so it does not say it stopped before changes.
+    out.assert_not_contains("before making changes")
+        .assert_not_contains("No verdict")
+        .assert_contains("evnx did not print the value (exit 4)");
     assert_eq!(out.stdout, "");
     assert!(!out.all().contains(OLD), "{}", out.all());
     // stdout is captured by the harness, so this is the piped case.

@@ -253,6 +253,24 @@ impl std::fmt::Display for Footed {
 
 impl std::error::Error for Footed {}
 
+/// `get` withheld a value it was asked to print (a secret without
+/// `--reveal`): exit 4, as a confirmation nobody gave. Its footer says what did
+/// not happen, since `get` never changes anything.
+#[derive(Debug)]
+pub struct Withheld(pub String);
+
+impl std::fmt::Display for Withheld {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Withheld {}
+
+/// The footer of a [`Withheld`] value.
+pub const WITHHELD_LINE: &str =
+    "evnx did not print the value (exit 4). Run one of the commands above.";
+
 /// A [`Footed`] error.
 pub fn footed(message: Option<String>, footer: impl Into<String>) -> anyhow::Error {
     anyhow::Error::new(Footed {

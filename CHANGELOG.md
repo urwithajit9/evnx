@@ -57,6 +57,10 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **`evnx get` no longer says it "stopped before making changes".** It never
+  changes anything. A secret read without `--reveal` (still exit 4) now ends
+  with "evnx did not print the value", and so does a name on a line evnx
+  cannot read (still exit 2).
 - **`evnx run` with masking exits when the command does.** A background
   process the command started (`sh -c 'server &'`) kept the output pipes open,
   and evnx waited for it after the command had exited or been stopped by a
