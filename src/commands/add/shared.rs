@@ -287,7 +287,8 @@ pub fn plan_with(
     let mut names: Vec<&String> = requested.vars.keys().collect();
     names.sort_unstable();
     for name in names {
-        let meta = &requested.vars[name];
+        let mut meta = &requested.vars[name];
+        let from_template;
         match example.as_ref().and_then(|m| m.get(name)) {
             None => {
                 plan.to_example.vars.insert(name.clone(), meta.clone());
@@ -303,7 +304,14 @@ pub fn plan_with(
                     existing_value: crate::core::mask::mask(name, existing.expose()),
                     new_value: crate::core::mask::mask(name, &meta.example_value),
                 });
-                continue; // not into .env either
+                // The template keeps its value, and `.env` gets the name
+                // with that value, as a `.env` made from the template would.
+                // It used to reach neither file, and `validate` then failed.
+                from_template = crate::schema::models::VarMetadata {
+                    example_value: existing.expose().to_string(),
+                    ..meta.clone()
+                };
+                meta = &from_template;
             }
         }
         if let Some(env) = &env {

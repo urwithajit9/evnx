@@ -124,6 +124,11 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `existing` and `new` fields printed both values in full, a URL's password
   included. They are now masked as `evnx validate` masks them
   (`postgres://user:***@host/db`, `***` for a secret).
+- **`evnx add` no longer drops a name the template has with another value.**
+  The template keeps its value, as before, but the name now also reaches
+  `.env` (with the template's value, or filling a `# NAME=` placeholder
+  there). It used to reach neither file, the summary said "already present",
+  and `evnx validate` then reported it missing.
 
 ### Security
 

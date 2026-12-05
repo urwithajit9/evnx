@@ -1201,7 +1201,8 @@ fn json_reports_added_skipped_and_conflicts() {
         assert_eq!(doc["skipped"], serde_json::json!(["DB_PORT"]));
         assert_eq!(doc["conflicts"][0]["name"], "DATABASE_URL");
         assert_eq!(doc["conflicts"][0]["existing"], "postgres://mine");
-        assert_eq!(doc["env_added"].as_array().unwrap().len(), 4);
+        // Since 0.16.1 the conflicting DATABASE_URL reaches .env too.
+        assert_eq!(doc["env_added"].as_array().unwrap().len(), 5);
         assert_eq!(doc["env_created"], false);
         // Nothing from .env ever appears: its DB_PORT value is "1".
         assert!(!out.stdout.contains("\"1\""), "{}", out.stdout);
@@ -1604,4 +1605,32 @@ fn a_conflicting_template_value_is_masked() {
         assert!(!all.contains("hunter22"), "{all}");
         assert!(!all.contains("s3cretpw"), "{all}");
     }
+}
+
+/// A name the template has with another value is kept there as it is, and
+/// still reaches `.env` (with the template's value), or fills its `# NAME=`
+/// placeholder there; it used to land in neither file.
+#[test]
+fn a_conflicting_name_still_reaches_the_env_file() {
+    let p = Project::new()
+        .example("REDIS_URL=redis://cache:6379\nC=3\n")
+        .env("C=3\n")
+        .private(".env");
+    run(p.path(), &["add", "service", "redis", "--yes"]).assert_code(0);
+    assert_eq!(p.count_lines(".env.example", "REDIS_URL="), 1);
+    assert_eq!(p.count_lines(".env", "REDIS_URL=redis://cache:6379"), 1);
+    let v = run(p.path(), &["validate"]);
+    assert!(!v.stdout.contains("REDIS_URL"), "{}", v.stdout);
+
+    let p = Project::new()
+        .example("REDIS_URL=redis://cache:6379\nC=3\n")
+        .env("# REDIS_URL=\nC=3\n")
+        .private(".env");
+    run(p.path(), &["add", "service", "redis", "--yes"]).assert_code(0);
+    assert!(
+        p.read(".env")
+            .starts_with("REDIS_URL=redis://cache:6379\nC=3\n"),
+        "{}",
+        p.read(".env")
+    );
 }
