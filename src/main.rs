@@ -501,7 +501,11 @@ fn run() -> Result<Verdict, EvnxError> {
             // `--skip-without-env`: a fresh clone has no `.env`; a hook says so
             // and passes instead of exiting 2 (G4).
             if skip_without_env && flags.env != Some("-") && !Path::new(&files.env).exists() {
-                evnx::core::verdict::skipped(&format!("{} does not exist", label(&files.env)));
+                let json = output.resolved() == evnx::cli::args::ValidateFormat::Json;
+                evnx::core::verdict::skipped_as(
+                    &format!("{} does not exist", label(&files.env)),
+                    json.then_some(1),
+                )?;
                 return Ok(Verdict::Clean);
             }
             commands::validate::run(commands::validate::Options {
@@ -1120,11 +1124,19 @@ fn run() -> Result<Verdict, EvnxError> {
                 let (here, gone): (Vec<_>, Vec<_>) = targets
                     .into_iter()
                     .partition(|t| Path::new(&t.env).exists());
-                for t in &gone {
-                    evnx::core::verdict::skipped(&format!("{} does not exist", label(&t.env)));
-                }
+                let gone: Vec<String> = gone
+                    .iter()
+                    .map(|t| format!("{} does not exist", label(&t.env)))
+                    .collect();
                 if here.is_empty() {
+                    // With nothing left to align, the skip is the whole answer:
+                    // with `--format json`, one document that says so.
+                    let json = output.resolved() == evnx::cli::args::Format::Json;
+                    evnx::core::verdict::skipped_as(&gone.join(", "), json.then_some(1))?;
                     return Ok(Verdict::Clean);
+                }
+                for what in &gone {
+                    evnx::core::verdict::skipped(what);
                 }
                 targets = here;
             }

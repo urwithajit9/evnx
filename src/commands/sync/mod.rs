@@ -129,7 +129,7 @@ pub fn run(options: SyncOptions) -> Result<Verdict> {
             return check_without_env(&paths, &spec, skip_without_env, format == "json");
         }
         if skip_without_env {
-            say_skipped(&paths);
+            say_skipped(&paths, format == "json")?;
             return Ok(Verdict::Clean);
         }
     }
@@ -334,12 +334,15 @@ fn report_of(ctx: &executor::SyncCtx, drift: &executor::Drift) -> SyncReport {
 // ─────────────────────────────────────────────────────────────
 
 /// The skip's one line, on stderr: a skipped check must not read as a pass.
-fn say_skipped(paths: &executor::SyncPaths) {
-    crate::core::verdict::skipped(&format!(
-        "{} not found and no required [vars] to check {} against",
-        paths.env_str(),
-        paths.example_str()
-    ));
+fn say_skipped(paths: &executor::SyncPaths, json: bool) -> Result<()> {
+    crate::core::verdict::skipped_as(
+        &format!(
+            "{} not found and no required [vars] to check {} against",
+            paths.env_str(),
+            paths.example_str()
+        ),
+        json.then_some(1),
+    )
 }
 
 /// Forward `--check` with no `.env`.
@@ -381,7 +384,7 @@ fn check_without_env(
 
     if required == 0 {
         if skip_without_env {
-            say_skipped(paths);
+            say_skipped(paths, json)?;
             return Ok(Verdict::Clean);
         }
         anyhow::bail!(

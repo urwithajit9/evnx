@@ -60,3 +60,40 @@ fn the_validate_and_align_hooks_pass_a_fresh_clone() {
         assert!(out.stderr.contains("skipped"), "{id}: {}", out.stderr);
     }
 }
+
+/// With `--format json` a skip is still a JSON document on stdout, with the
+/// `run` header, so a `jq` step gets something to read.
+#[test]
+fn a_skip_prints_a_json_document_with_format_json() {
+    for args in [
+        &["validate", "--skip-without-env", "--format", "json"][..],
+        &["align", "--check", "--skip-without-env", "--format", "json"][..],
+        &["diff", "--skip-without-env", "--format", "json"][..],
+        &["sync", "--check", "--skip-without-env", "--format", "json"][..],
+        &["doctor", "--skip-without-env", "--format", "json"][..],
+    ] {
+        let out = run(fresh_clone().path(), args);
+        out.assert_code(0);
+        let doc: serde_json::Value = serde_json::from_str(&out.stdout)
+            .unwrap_or_else(|e| panic!("{args:?}: {e}: {:?}", out.stdout));
+        assert_eq!(doc["run"]["tool"], "evnx", "{args:?}: {doc}");
+        assert_eq!(doc["skipped"], true, "{args:?}: {doc}");
+        assert!(doc["reason"].as_str().unwrap().contains("env"), "{doc}");
+    }
+}
+
+/// `-q` prints nothing on success, the skip line included.
+#[test]
+fn quiet_hides_the_skip_line() {
+    for args in [
+        &["validate", "--skip-without-env", "-q"][..],
+        &["align", "--check", "--skip-without-env", "-q"][..],
+        &["diff", "--skip-without-env", "-q"][..],
+        &["sync", "--check", "--skip-without-env", "-q"][..],
+    ] {
+        let out = run(fresh_clone().path(), args);
+        out.assert_code(0);
+        assert_eq!(out.stdout, "", "{args:?}");
+        assert_eq!(out.stderr, "", "{args:?}");
+    }
+}

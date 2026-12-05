@@ -57,6 +57,11 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **`--skip-without-env --format json` prints a JSON document.** `validate`,
+  `align`, `diff`, `doctor` and `sync --check` printed nothing on stdout when
+  they skipped, so a `jq` step got empty input. They now print
+  `{"run": …, "skipped": true, "reason": "…"}`. `-q` hides the skip line, as
+  it hides every other line on success.
 - **`evnx set` fills a `# NAME=` placeholder where it stands.** `evnx align`
   writes `# KEY=` for a name the file lacks; `evnx set KEY=…` used to append
   a new line and leave the placeholder, so a second `align` was needed. Only

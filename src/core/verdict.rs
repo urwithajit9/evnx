@@ -60,9 +60,27 @@ impl Verdict {
 /// `what` says why, e.g. `.env not found`. For pre-commit hooks on a fresh
 /// clone (`sync --skip-without-env`, `diff --skip-without-env`), where exit 2
 /// would block every new contributor's first commit. A skip is said, never
-/// silent: a clean exit that checked nothing must not read like a pass.
+/// silent: a clean exit that checked nothing must not read like a pass —
+/// except under `-q`, which prints nothing on success.
 pub fn skipped(what: &str) {
-    eprintln!("· {what} — nothing to check, skipped");
+    if !crate::utils::ui::is_quiet() {
+        eprintln!("· {what} — nothing to check, skipped");
+    }
+}
+
+/// [`skipped`], and with `--format json` (`json` is the output's schema
+/// version) a document on stdout as well: `{"run": …, "skipped": true,
+/// "reason": what}`, so a `jq` step reads a skip instead of empty input.
+pub fn skipped_as(what: &str, json: Option<u32>) -> anyhow::Result<()> {
+    skipped(what);
+    match json {
+        Some(schema) => crate::core::json::emit(
+            &serde_json::json!({ "skipped": true, "reason": what }),
+            schema,
+            None,
+        ),
+        None => Ok(()),
+    }
 }
 
 /// How far a command got before it failed. Only the wording differs.
