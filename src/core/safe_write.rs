@@ -73,6 +73,17 @@ pub fn write_with_mode(path: impl AsRef<Path>, bytes: &[u8], mode: u32) -> Resul
     write(path.as_ref(), bytes, Mode::Always(mode), false)
 }
 
+/// Stop when `path` exists and is read-only: the mode is the user's choice,
+/// and a write through a rename would ignore it. Every command that edits an
+/// env file in place (`set`, `remove`, `add`, `align`, `validate --fix`,
+/// `sync`) asks this before it writes anything, so they all refuse alike.
+pub fn refuse_read_only(path: impl AsRef<Path>, label: &str) -> Result<()> {
+    if std::fs::metadata(path.as_ref()).is_ok_and(|m| m.permissions().readonly()) {
+        bail!("{label} is read-only, so nothing was changed");
+    }
+    Ok(())
+}
+
 /// Keep `content` — what `path` holds before an in-place edit — beside it as
 /// `<path>.bak`. Returns the backup's path.
 ///
@@ -298,6 +309,9 @@ pub fn replace_all(
     }
     // A run that held the lock before us may have finished since we read: stop
     // before taking a backup of a file that is no longer what we planned from.
+    for f in files {
+        refuse_read_only(f.path, f.label)?;
+    }
     for f in files {
         if !matches!(std::fs::read(f.path), Ok(now) if now == f.original) {
             bail!("{} changed while evnx was running", f.label);

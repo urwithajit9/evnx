@@ -57,6 +57,7 @@ impl VarChange {
 /// already reported before the run, and a second warning after the write said
 /// the same thing in other words (I-276).
 fn write_env(path: &Path, content: &str) -> Result<()> {
+    crate::core::safe_write::refuse_read_only(path, &target_label(path))?;
     let written = crate::core::safe_write::write_private(path, content.as_bytes())
         .with_context(|| format!("Failed to write {}", path.display()))?;
     crate::core::safe_write::report_link(&written);
@@ -69,6 +70,7 @@ fn write_env(path: &Path, content: &str) -> Result<()> {
 /// ⚠️ Renaming a temp file over `.env.example` replaced a symlink with a plain
 /// file, breaking monorepo and stow setups that link the template (I-122).
 fn write_template(path: &Path, content: &str) -> Result<()> {
+    crate::core::safe_write::refuse_read_only(path, &target_label(path))?;
     let written = crate::core::safe_write::write_shared(path, content.as_bytes())
         .with_context(|| format!("Failed to write {}", path.display()))?;
     crate::core::safe_write::report(&written);

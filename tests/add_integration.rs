@@ -1285,8 +1285,8 @@ fn a_read_only_env_stops_the_run_before_any_write() {
     }
     let out = run(p.path(), &["add", "service", "redis", "--yes"]);
     // N-14b (fixed in 0.10.2, AD-A): the error names the file.
-    out.assert_code(2)
-        .assert_contains("Failed to write ./.env: Permission denied");
+    // Since 0.16.1 the mode is checked first, as `set` and `remove` do.
+    out.assert_code(2).assert_contains(".env is read-only");
     assert_eq!(p.count_lines(".env.example", "REDIS_URL="), 0);
     assert_eq!(p.count_lines(".env", "REDIS_URL="), 0);
 }

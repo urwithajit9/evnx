@@ -102,6 +102,11 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `# (required - must be set)` on a line of its own where the template says
   `# … (required)`. `evnx align` on a `.env` written that way by an older
   `init` now replaces those lines with the template's instead of keeping both.
+- **A read-only env file is refused by every command that edits it.**
+  `evnx align`, `evnx validate --fix` and `evnx sync` replaced a file whose
+  mode had no write bit, while `set`, `remove` and `add` refused it. All of
+  them now stop with "… is read-only, so nothing was changed" (exit 2) before
+  writing anything.
 
 ### Security
 

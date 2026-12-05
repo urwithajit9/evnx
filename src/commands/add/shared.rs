@@ -582,6 +582,7 @@ pub(crate) fn append_block(path: &Path, existing: &str, addition: &str) -> Resul
 
 /// Fail now, naming the file, if `path` cannot be written later.
 fn check_writable(path: &Path, dir: &Path) -> Result<()> {
+    crate::core::safe_write::refuse_read_only(path, &crate::utils::fs::display_portable(path))?;
     if path.exists() {
         fs::OpenOptions::new()
             .append(true)

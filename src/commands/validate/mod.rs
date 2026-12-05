@@ -800,6 +800,11 @@ pub fn run(opts: Options) -> Result<Verdict> {
         surroundings,
     };
 
+    // A read-only file is the user's choice: `--fix` refuses it before any
+    // fix is worked out, as `set` and `remove` do.
+    if config.fix && !stdin && input_format != InputFormat::Json {
+        crate::core::safe_write::refuse_read_only(&env_path, &env_path)?;
+    }
     let pb = config.fix.then(|| ui::spinner("Applying auto-fixes..."));
     let Outcome { mut result, write } = validate(&input, &config);
     if stdin || input_format == InputFormat::Json {
