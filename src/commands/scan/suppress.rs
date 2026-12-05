@@ -247,6 +247,59 @@ impl Baseline {
     }
 }
 
+impl Baseline {
+    /// As [`Baseline::rewrite`], but an accepted entry this run did not
+    /// report stays when `keep` says the run could not have seen it (a file
+    /// outside the paths scanned, a finding under the `--severity` floor):
+    /// a narrower run adds to the baseline rather than replacing it (QA2-2).
+    pub fn merge(
+        &self,
+        current: &[(String, String, String)],
+        today: &str,
+        reason: Option<&str>,
+        rules_digest: Option<&str>,
+        keep: impl Fn(&Entry) -> bool,
+    ) -> (Baseline, Change) {
+        let mut next = self.rewrite(current, today, reason, rules_digest);
+        let mut kept = 0;
+        for e in &self.findings {
+            if !next.contains(&e.fingerprint) && keep(e) {
+                next.findings.push(e.clone());
+                kept += 1;
+            }
+        }
+        next.findings.sort_by(|a, b| {
+            (&a.file, &a.rule, &a.fingerprint).cmp(&(&b.file, &b.rule, &b.fingerprint))
+        });
+        let change = Change {
+            reported: current.len(),
+            added: next
+                .findings
+                .iter()
+                .filter(|e| !self.contains(&e.fingerprint))
+                .count(),
+            removed: self
+                .findings
+                .iter()
+                .filter(|e| !next.contains(&e.fingerprint))
+                .count(),
+            kept,
+        };
+        (next, change)
+    }
+}
+
+/// What `--update-baseline` changed, for the line it prints.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Change {
+    /// Findings this run reported (new and known), repeats included.
+    pub reported: usize,
+    pub added: usize,
+    pub removed: usize,
+    /// Entries this run did not report but could not have seen, kept.
+    pub kept: usize,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -416,6 +469,45 @@ mod tests {
         )
         .unwrap();
         assert_eq!(back.findings[0].reason, None);
+    }
+
+    /// QA2-2: an entry the run could not see stays; one it could see and did
+    /// not report goes; the change is counted.
+    #[test]
+    fn a_merge_keeps_what_the_run_could_not_see() {
+        let e = |fp: &str, file: &str| Entry {
+            fingerprint: fp.into(),
+            rule: "jwt".into(),
+            file: file.into(),
+            added: "2026-01-01".into(),
+            reason: None,
+        };
+        let old = Baseline {
+            schema_version: 1,
+            rules_digest: None,
+            findings: vec![e("f1", "a.env"), e("f2", "b.env"), e("f3", "a.env")],
+        };
+        let cur = [
+            ("f1".to_string(), "jwt".to_string(), "a.env".to_string()),
+            ("f1".to_string(), "jwt".to_string(), "a.env".to_string()),
+            ("f4".to_string(), "jwt".to_string(), "a.env".to_string()),
+        ];
+        let (next, change) = old.merge(&cur, "d", None, None, |e| e.file != "a.env");
+        let fps: Vec<&str> = next
+            .findings
+            .iter()
+            .map(|e| e.fingerprint.as_str())
+            .collect();
+        assert_eq!(fps, ["f1", "f4", "f2"]);
+        assert_eq!(
+            change,
+            Change {
+                reported: 3,
+                added: 1,
+                removed: 1,
+                kept: 1
+            }
+        );
     }
 
     /// SCAN-RESCAN, D7: the digest is an optional field, so the file is still

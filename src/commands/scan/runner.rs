@@ -635,7 +635,7 @@ impl ScanRunner {
             self.scan_stdin(&mut results)?;
             read.push(Path::new(STDIN_LABEL).to_path_buf());
         }
-        self.finish(results, format, &read)
+        self.finish(results, format, &read, true)
     }
 
     /// `evnx scan --staged` (C9): the index blobs a commit would record, under
@@ -662,7 +662,7 @@ impl ScanRunner {
                 ui::success("nothing staged, nothing scanned");
                 return Ok(false);
             }
-            return self.finish(results, format, &[]);
+            return self.finish(results, format, &[], false);
         }
         // The same rule as a walk: a file some commit holds keeps the history
         // advice, one in no commit gets "unstage it". No answer from git
@@ -685,7 +685,7 @@ impl ScanRunner {
                 finding.in_commit = committed.as_ref().map(|c| c.contains(&file.path));
             }
         }
-        self.finish(results, format, &read)
+        self.finish(results, format, &read, false)
     }
 
     /// The blobs `--history` would read: the range's, less what `--exclude` and
@@ -733,7 +733,9 @@ impl ScanRunner {
                 ui::success("no files in that range, nothing scanned");
                 return Ok((false, 0));
             }
-            return self.finish(results, format, &[]).map(|found| (found, 0));
+            return self
+                .finish(results, format, &[], false)
+                .map(|found| (found, 0));
         }
         let total = entries.len();
         let started = std::time::Instant::now();
@@ -776,7 +778,8 @@ impl ScanRunner {
         }
         mark_on_remotes(&cwd, &mut results);
         let n = read.len();
-        self.finish(results, format, &read).map(|found| (found, n))
+        self.finish(results, format, &read, false)
+            .map(|found| (found, n))
     }
 
     /// Scan one blob that git handed over (`--staged`, `--history`) as the
@@ -833,13 +836,14 @@ impl ScanRunner {
         Ok(Some(first))
     }
 
-    /// Report `results`, or write them as the baseline: shared by a walk and
-    /// `--staged`.
+    /// Report `results`, or write them as the baseline: shared by a walk,
+    /// `--staged` and `--history`. `walk` says `read` names files on disk.
     fn finish(
         &self,
         mut results: ScanResults,
         format: OutputFormat,
         read: &[PathBuf],
+        walk: bool,
     ) -> Result<bool> {
         results.effective_config = Some(self.effective_config.clone());
         if self.evnx_own.load(std::sync::atomic::Ordering::Relaxed) > 0
@@ -876,11 +880,32 @@ impl ScanRunner {
                 })
                 .collect();
             let today = chrono::Local::now().format("%Y-%m-%d").to_string();
-            let next = self.baseline.rewrite(
+            // QA2-2: an entry this run did not report is dropped only when the
+            // run would have reported it: a walk that read its file with no
+            // `--severity`/`--confidence` floor, or a file that is gone. A
+            // narrower run (a path, a floor, `--staged`, `--history`) adds.
+            use crate::core::secretscan::Severity;
+            let floored =
+                self.min_severity != Severity::Low || self.min_confidence != Confidence::Low;
+            let seen: std::collections::HashSet<String> = read
+                .iter()
+                .map(|p| {
+                    self.project_name(p).unwrap_or_else(|| {
+                        let d = display_portable(p);
+                        d.strip_prefix("./").unwrap_or(&d).to_string()
+                    })
+                })
+                .collect();
+            let root = self.root.clone().unwrap_or_default();
+            let keep = |e: &super::suppress::Entry| {
+                !walk || floored || (!seen.contains(&e.file) && root.join(&e.file).exists())
+            };
+            let (next, change) = self.baseline.merge(
                 &current,
                 &today,
                 self.baseline_reason.as_deref(),
                 Some(self.effective_config.rules_digest.as_str()).filter(|d| !d.is_empty()),
+                keep,
             );
             if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
                 crate::core::safe_write::create_dirs(dir)?;
@@ -888,9 +913,9 @@ impl ScanRunner {
             let json = serde_json::to_string_pretty(&next)? + "\n";
             crate::core::safe_write::write_shared(path, json.as_bytes())?;
             ui::success(format!(
-                "wrote {} with {} finding(s); they are reported as known from now on",
-                display_portable(path),
-                next.findings.len()
+                "wrote {}: {}; they are reported as known from now on",
+                ui::short_path(path),
+                baseline_change(&change, next.findings.len())
             ));
             return Ok(false);
         }
@@ -1574,6 +1599,33 @@ fn named_in_repo(cwd: &Path, paths: &[String]) -> Vec<String> {
 
 /// `-----BEGIN RSA PRIVATE KEY-----` when `value` is exactly a PEM private-key
 /// header — what the Private Key rule matches — and `None` otherwise (I-051).
+/// The `--update-baseline` line: what the baseline holds and what changed,
+/// after `22 findings, 20 unique (2 duplicate fingerprints)` when one value
+/// sits on several lines (one fingerprint, one entry).
+fn baseline_change(c: &super::suppress::Change, entries: usize) -> String {
+    let unique = entries - c.kept;
+    let mut text = String::new();
+    if c.reported > unique {
+        text.push_str(&format!(
+            "{} findings, {unique} unique ({} duplicate fingerprint{}); ",
+            c.reported,
+            c.reported - unique,
+            if c.reported - unique == 1 { "" } else { "s" }
+        ));
+    }
+    text.push_str(&format!(
+        "{entries} entr{} ({} added, {} removed",
+        if entries == 1 { "y" } else { "ies" },
+        c.added,
+        c.removed
+    ));
+    if c.kept > 0 {
+        text.push_str(&format!(", {} kept from outside this run's scope", c.kept));
+    }
+    text.push(')');
+    text
+}
+
 fn pem_header(value: &str) -> Option<String> {
     let v = value.trim();
     (v.starts_with("-----BEGIN ")

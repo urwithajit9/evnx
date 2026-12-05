@@ -149,6 +149,15 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   names files from the project root (`app.yml`, not `../app.yml` or
   `./app.yml`); its fingerprints are unchanged for a scan run at the root.
   The `location` and `file` fields still show the path as typed.
+- **`evnx scan --update-baseline` on a narrower run no longer drops accepted
+  findings.** Run on one path, with `--severity` or `--confidence`, with
+  `--staged` or with `--history`, it replaced the whole baseline with what
+  that run saw, so the next full scan failed on findings already accepted. An
+  entry is now removed only when the run read its file with no severity or
+  confidence floor and did not find it, or when the file is gone; everything
+  else is kept. The line it prints says how many entries were added, removed
+  and kept, and, when one value sits on several lines, `3 findings, 2 unique
+  (1 duplicate fingerprint)`.
 
 ### Security
 

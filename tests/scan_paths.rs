@@ -45,7 +45,7 @@ fn repo() -> Option<TempDir> {
     Some(d)
 }
 
-/// (exit code, JSON or SARIF on stdout, stderr), run in `dir`.
+/// (exit code, JSON or SARIF on stdout, stdout and stderr), run in `dir`.
 fn scan(dir: &Path, args: &[&str]) -> (i32, serde_json::Value, String) {
     let out = cargo_bin_cmd!("evnx")
         .current_dir(dir)
@@ -59,7 +59,11 @@ fn scan(dir: &Path, args: &[&str]) -> (i32, serde_json::Value, String) {
     (
         out.status.code().unwrap_or(-1),
         serde_json::from_slice(&out.stdout).unwrap_or(serde_json::Value::Null),
-        String::from_utf8_lossy(&out.stderr).into_owned(),
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        ),
     )
 }
 
@@ -135,5 +139,54 @@ fn sarif_names_files_from_the_repository_root() {
             .split("::")
             .next(),
         Some("./app.yml")
+    );
+}
+
+#[test]
+fn a_narrower_update_baseline_keeps_what_it_did_not_look_at() {
+    let Some(d) = repo() else { return };
+    let (code, _, _) = scan(d.path(), &["--update-baseline"]);
+    assert_eq!(code, 0);
+    assert_eq!(baseline_files(d.path()), ["app.yml", "other.yml"]);
+    // One path: other.yml's entry stays.
+    let (code, _, err) = scan(d.path(), &["app.yml", "--update-baseline"]);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(baseline_files(d.path()), ["app.yml", "other.yml"]);
+    assert!(err.contains("0 added, 0 removed, 1 kept"), "{err}");
+    // A severity floor above both: nothing is dropped.
+    let (code, _, _) = scan(d.path(), &["--severity", "critical", "--update-baseline"]);
+    assert_eq!(code, 0);
+    assert_eq!(baseline_files(d.path()), ["app.yml", "other.yml"]);
+    // --staged with one clean file staged: nothing is dropped.
+    fs::write(d.path().join("clean.txt"), "hello\n").unwrap();
+    assert!(git(d.path(), &["add", "clean.txt"]));
+    let (code, _, _) = scan(d.path(), &["--staged", "--update-baseline"]);
+    assert_eq!(code, 0);
+    assert_eq!(baseline_files(d.path()), ["app.yml", "other.yml"]);
+    // The next full scan is clean.
+    let (code, _, _) = scan(d.path(), &[]);
+    assert_eq!(code, 0);
+    // A walk that read a file and no longer finds its key removes the entry,
+    // and so does a file that is gone.
+    fs::write(d.path().join("app.yml"), "key: none\n").unwrap();
+    fs::remove_file(d.path().join("other.yml")).unwrap();
+    let (code, _, err) = scan(d.path(), &["app.yml", "--update-baseline"]);
+    assert_eq!(code, 0);
+    assert!(baseline_files(d.path()).is_empty(), "{err}");
+    assert!(err.contains("2 removed"), "{err}");
+}
+
+#[test]
+fn update_baseline_counts_a_repeated_value_once_and_says_so() {
+    let Some(d) = repo() else { return };
+    let s = stripe();
+    fs::write(d.path().join("app.yml"), format!("key: {s}\nkey: {s}\n")).unwrap();
+    let (code, _, err) = scan(d.path(), &["--update-baseline"]);
+    assert_eq!(code, 0);
+    assert!(
+        err.contains(
+            "3 findings, 2 unique (1 duplicate fingerprint); 2 entries (2 added, 0 removed)"
+        ),
+        "{err}"
     );
 }

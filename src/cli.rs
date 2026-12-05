@@ -3703,6 +3703,11 @@ pub struct ScanArgs {
     /// Write this run's findings to the baseline (`--baseline`, or
     /// `.evnx/baseline.json`) and exit 0. Run it once to accept what a
     /// project already has; new findings fail from then on.
+    ///
+    /// An entry this run did not report is removed only when the run read
+    /// its file with no `--severity`/`--confidence` floor, or the file is
+    /// gone. A narrower run (some paths, a floor, `--staged`, `--history`)
+    /// adds to the baseline and keeps the rest.
     #[arg(long)]
     pub update_baseline: bool,
 
