@@ -957,3 +957,16 @@ re-encrypted and no password had to change.
 For existing installs: a CLI older than 0.14.0 that unlocks with a token calls
 `/auth/me`. It gets 403 on a server that has `AUTH_ME_SESSION_ONLY=true`, and
 needs 0.14.0 and a key bundle. A signed-in session works with any version.
+
+## 13. evnx-crypto 0.3
+
+`evnx-crypto` 0.3.0 moves to ed25519-dalek 3 and x25519-dalek 3 on
+curve25519-dalek 5.1 (MSRV 1.87). No function changed its signature, and the
+wire format is the same byte for byte: the blob and its AAD, the wrap formats,
+the Argon2 parameters and domain tags, the HKDF `info` strings, the SRP verifier
+and the sealed private key are written exactly as 0.2.1 writes them. RFC 8032
+and RFC 7748 known-answer tests in the crate pin the curve operations, and the
+ML-KEM derivation has its own known-answer test. A CLI on 0.3 reads every vault
+and signs in to every account a CLI on 0.2.1 made, and the other way round; no
+vault is re-encrypted and no password changes. The server is not affected: it
+stores these values opaque and uses the crate in its tests only.

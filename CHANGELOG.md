@@ -33,6 +33,10 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **JSON stability rule, written down:** an added optional key never raises
+  `schema_version`; removing or renaming a key, or changing its type, does
+  (`docs/STABILITY.md`). During 0.16.x a patch may add small opt-in flags and
+  settings that change no existing default (`docs/RELEASING.md`).
 - **`evnx validate` warns about a secret-like name under a browser prefix,
   whatever its value.** `NEXT_PUBLIC_API_SECRET=changeme123` or
   `PUBLIC_DB_PASSWORD=hunter2` used to pass because the value did not look
