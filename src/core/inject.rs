@@ -451,22 +451,21 @@ fn launch(
     // forwarded SIGTERM. Once the child has exited, the copies drain what is
     // already there and stop at the first quiet moment.
     #[cfg(unix)]
-    {
-        let exited = std::sync::atomic::AtomicBool::new(false);
-        return std::thread::scope(|scope| {
-            if let Some(out) = out {
-                let from = UntilChildExits::new(out, &exited);
-                scope.spawn(move || masker.copy(from, std::io::stdout()));
-            }
-            if let Some(err) = err {
-                let from = UntilChildExits::new(err, &exited);
-                scope.spawn(move || masker.copy(from, std::io::stderr()));
-            }
-            let status = forwarder.wait(&mut child);
-            exited.store(true, std::sync::atomic::Ordering::SeqCst);
-            status
-        });
-    }
+    let exited = std::sync::atomic::AtomicBool::new(false);
+    #[cfg(unix)]
+    return std::thread::scope(|scope| {
+        if let Some(out) = out {
+            let from = UntilChildExits::new(out, &exited);
+            scope.spawn(move || masker.copy(from, std::io::stdout()));
+        }
+        if let Some(err) = err {
+            let from = UntilChildExits::new(err, &exited);
+            scope.spawn(move || masker.copy(from, std::io::stderr()));
+        }
+        let status = forwarder.wait(&mut child);
+        exited.store(true, std::sync::atomic::Ordering::SeqCst);
+        status
+    });
     #[cfg(not(unix))]
     {
         std::thread::scope(|scope| {
