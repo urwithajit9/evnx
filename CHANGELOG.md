@@ -101,7 +101,8 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `model_config = SettingsConfigDict(...)` or `class Config` in front, an
   `alias=` or `validation_alias=` used as written, and the name kept as
   written under `case_sensitive=True`. A field with a default (`= None`,
-  `= False`, `Field(default=...)`) is proposed as optional. Methods, nested
+  `= False`, `Field(default=...)`) is proposed as optional, and so is each
+  name of an `AliasChoices("A", "B")`, since pydantic needs only one. Methods, nested
   classes, `ClassVar` and private `_fields` are skipped.
 - **`evnx init --from-source`** no longer proposes a prefix as a variable: a
   pydantic-settings `env_prefix="MYAPP_"` in a config file was listed as
@@ -216,6 +217,8 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   them). They hold tool output, and their files filled the `scanning` line.
 - **`evnx commands --json`** marks `scan rules add` and `scan rules update`
   as `local-with-network`: both download a rule pack over https.
+  `MYAPP_`. A name ending in `_` is never proposed, whatever reads it
+  (`process.env.MYAPP_`, `os.getenv("CFG_")`).
 
 ### Security
 
