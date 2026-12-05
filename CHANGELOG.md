@@ -111,6 +111,9 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `evnx set` does, and record it for `evnx history`. `evnx undo` used to go
   back to the copy from an earlier `set`, dropping every name added since;
   it now reverts only the last change.
+- **`evnx sync` keeps a CRLF file CRLF.** The lines it added to a file with
+  Windows line endings ended in LF, and `evnx align` then refused the file
+  for its mixed line endings.
 
 ### Security
 

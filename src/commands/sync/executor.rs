@@ -60,6 +60,7 @@ fn write_env(path: &Path, content: &str) -> Result<()> {
     crate::core::safe_write::refuse_read_only(path, &target_label(path))?;
     // As `set` does: an existing file is kept as `.bak`, so `undo` reverts
     // this change and only this one.
+    let content = in_line_endings_of(path, content);
     if let Ok(old) = fs::read(path)
         && old != content.as_bytes()
     {
@@ -78,10 +79,33 @@ fn write_env(path: &Path, content: &str) -> Result<()> {
 /// file, breaking monorepo and stow setups that link the template (I-122).
 fn write_template(path: &Path, content: &str) -> Result<()> {
     crate::core::safe_write::refuse_read_only(path, &target_label(path))?;
+    let content = in_line_endings_of(path, content);
     let written = crate::core::safe_write::write_shared(path, content.as_bytes())
         .with_context(|| format!("Failed to write {}", path.display()))?;
     crate::core::safe_write::report(&written);
     Ok(())
+}
+
+/// `content` in the line endings of the file at `path`: when every line there
+/// ends in CRLF, the LF lines sync added become CRLF too (as `set`, `add` and
+/// `align` keep them). Anything else is written as given.
+fn in_line_endings_of<'a>(path: &Path, content: &'a str) -> std::borrow::Cow<'a, str> {
+    let crlf = fs::read_to_string(path).is_ok_and(|old| {
+        old.contains("\r\n") && old.matches('\n').count() == old.matches("\r\n").count()
+    });
+    if !crlf {
+        return content.into();
+    }
+    let mut out = String::with_capacity(content.len() + 16);
+    let mut prev = '\0';
+    for c in content.chars() {
+        if c == '\n' && prev != '\r' {
+            out.push('\r');
+        }
+        out.push(c);
+        prev = c;
+    }
+    out.into()
 }
 
 /// The two files a sync run operates on.

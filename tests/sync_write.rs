@@ -244,3 +244,32 @@ fn t_preview_names_a_symlinks_target() {
         .assert_code(0)
         .assert_contains("shared/real.example");
 }
+
+/// Lines sync appends follow the file's own line endings, as `set`, `add`
+/// and `align` do; LF lines in a CRLF file made `align` refuse it.
+#[test]
+fn appended_lines_keep_a_crlf_file_crlf() {
+    let p = Project::new()
+        .example("A=\r\nB=x\r\n")
+        .env("A=1\r\n")
+        .private(".env");
+    run(p.path(), &["sync", "--direction", "reverse", "--yes"]).assert_code(0);
+    let env = p.read(".env");
+    assert!(env.contains("B="), "{env:?}");
+    assert!(
+        !env.replace("\r\n", "").contains('\n'),
+        "LF in CRLF: {env:?}"
+    );
+    // Readable by align (exit 2 was "mixed line endings"); the
+    // "# Added by evnx sync" note is a layout difference, exit 1.
+    run(p.path(), &["align", "--check"]).assert_code(1);
+
+    let p = Project::new()
+        .example("A=\r\n")
+        .env("A=1\nB=2\n")
+        .private(".env");
+    run(p.path(), &["sync", "--yes"]).assert_code(0);
+    let ex = p.read(".env.example");
+    assert!(ex.contains("B="), "{ex:?}");
+    assert!(!ex.replace("\r\n", "").contains('\n'), "LF in CRLF: {ex:?}");
+}
