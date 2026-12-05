@@ -1347,28 +1347,29 @@ impl ScanRunner {
             line_text,
         );
         let here = display_portable(path);
-        if let Some(m) = super::suppress::allowing(lines, line, &finding.rule_id) {
+        if let Some((at, m)) = super::suppress::allowing(lines, line, &finding.rule_id) {
+            // One warning per marker, on the marker's own line, however many
+            // findings it covers.
+            let mut warn = |text: String| {
+                if !results.log.iter().any(|(_, t)| *t == text) {
+                    results.log.push((true, text));
+                }
+            };
             if let Some(code) = m
                 .reason_code
                 .as_deref()
                 .filter(|c| !super::suppress::is_known_reason(c))
             {
-                results.log.push((
-                    true,
-                    format!(
-                        "{here}:{line}: evnx:allow {}: {}",
-                        finding.rule_id,
-                        super::suppress::unknown_reason_warning(code)
-                    ),
+                warn(format!(
+                    "{here}:{at}: evnx:allow {}: {}",
+                    finding.rule_id,
+                    super::suppress::unknown_reason_warning(code)
                 ));
             }
             if m.reason.is_none() && m.reason_code.is_none() {
-                results.log.push((
-                    true,
-                    format!(
-                        "{here}:{line}: evnx:allow {} has no reason; say why after it",
-                        finding.rule_id
-                    ),
+                warn(format!(
+                    "{here}:{at}: evnx:allow {} has no reason; say why after it",
+                    finding.rule_id
                 ));
             }
             finding.status = super::models::Status::Allowed;
@@ -1378,12 +1379,8 @@ impl ScanRunner {
             return;
         }
         // A marker here that allows nothing: bare, or for another rule.
-        for n in [line, line.saturating_sub(1)]
-            .into_iter()
-            .filter(|&n| n >= 1)
-        {
-            if let Some(m) = lines.get(n - 1).and_then(|l| super::suppress::marker_in(l)) {
-                match m.rule {
+        for (n, m) in super::suppress::markers_reaching(lines, line) {
+            match m.rule {
                     None => results.log.push((
                         true,
                         format!(
@@ -1399,7 +1396,6 @@ impl ScanRunner {
                         ),
                     )),
                 }
-            }
         }
         if let Some(entry) = self.baseline.get(&finding.fingerprint) {
             finding.reason_code = entry.reason.clone();

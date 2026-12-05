@@ -106,15 +106,38 @@ pub fn marker_in(line: &str) -> Option<Marker> {
     })
 }
 
-/// The marker that allows `rule_id` on 1-based `line`: on that line or the one
-/// above (S8).
-pub fn allowing(lines: &[&str], line: usize, rule_id: &str) -> Option<Marker> {
-    [line, line.saturating_sub(1)]
+/// Whether the marker on `line` stands on a line of its own: only blanks and
+/// comment characters before `evnx:allow`. Only such a marker reaches the
+/// next line; one at the end of a line of code covers that line alone.
+fn marker_stands_alone(line: &str) -> bool {
+    line.split_once("evnx:allow")
+        .is_some_and(|(before, _)| !before.chars().any(|c| c.is_alphanumeric() || c == '='))
+}
+
+/// The markers that reach 1-based `line`, with the line each sits on: the
+/// one on that line, and one on a line of its own just above (S8).
+pub fn markers_reaching(lines: &[&str], line: usize) -> Vec<(usize, Marker)> {
+    let here = line
+        .checked_sub(1)
+        .and_then(|i| lines.get(i))
+        .and_then(|l| marker_in(l))
+        .map(|m| (line, m));
+    let above = line
+        .checked_sub(2)
+        .and_then(|i| lines.get(i))
+        .filter(|l| marker_stands_alone(l))
+        .and_then(|l| marker_in(l))
+        .map(|m| (line - 1, m));
+    [here, above].into_iter().flatten().collect()
+}
+
+/// The marker that allows `rule_id` on 1-based `line`: on that line, or on
+/// a line of its own just above (S8).
+/// Also the line the marker sits on.
+pub fn allowing(lines: &[&str], line: usize, rule_id: &str) -> Option<(usize, Marker)> {
+    markers_reaching(lines, line)
         .into_iter()
-        .filter(|&n| n >= 1)
-        .filter_map(|n| lines.get(n - 1))
-        .filter_map(|l| marker_in(l))
-        .find(|m| m.rule.as_deref() == Some(rule_id))
+        .find(|(_, m)| m.rule.as_deref() == Some(rule_id))
 }
 
 /// `.evnx/baseline.json` (S9).
@@ -265,6 +288,24 @@ mod tests {
         assert!(allowing(&lines, 1, "jwt").is_some());
         assert!(allowing(&lines, 3, "jwt").is_none());
         assert!(allowing(&lines, 2, "github-token").is_none());
+    }
+
+    /// QA2-1: a marker after code covers its own line only, so a second key
+    /// on the next line is still reported.
+    #[test]
+    fn a_marker_after_code_does_not_reach_the_next_line() {
+        let lines = [
+            "TEST_KEY=x # evnx:allow jwt reason=used-in-tests",
+            "PROD_KEY=y",
+            "  // evnx:allow jwt",
+            "Z=z",
+            "<!-- evnx:allow jwt -->",
+            "W=w",
+        ];
+        assert!(allowing(&lines, 1, "jwt").is_some());
+        assert!(allowing(&lines, 2, "jwt").is_none());
+        assert!(allowing(&lines, 4, "jwt").is_some());
+        assert!(allowing(&lines, 6, "jwt").is_some());
     }
 
     #[test]

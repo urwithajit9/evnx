@@ -134,6 +134,11 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   end, below `URL=http://${HOST}/x`) left a file that `get`, `run` and
   `validate` could not read, and `align --check` passed it. `align` now
   refuses such a move (exit 2), names both keys, and writes nothing.
+- **`evnx scan`: an `evnx:allow` marker at the end of a line covers that line
+  only.** It used to silence the same rule on the next line too, so a second,
+  real key right below a test key was not reported. A marker on a line of its
+  own still covers the line below it. A marker's warning (no reason, unknown
+  reason code) is printed once, with the marker's own line number.
 
 ### Security
 
