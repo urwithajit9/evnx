@@ -92,6 +92,10 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Removing a variable took the suggestion lines of the table above it, left
   its own under that table, and, for the first variable, deleted the comment
   block at the top of the file. Now only the removed table's own lines go.
+- **`evnx validate --fix` fills a `# NAME=` placeholder where it stands**, as
+  `set`, `sync --direction reverse` and `add` do, instead of appending the
+  name at the end and leaving the placeholder (which `align --check` then
+  reported).
 
 ### Security
 
