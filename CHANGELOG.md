@@ -41,6 +41,10 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (`public_secret`) that names the prefix and the framework. Publishable,
   public, anon and site keys are left alone. A real-looking secret value there
   is still the error it was, reported once.
+- **`evnx commands --json`** lists each argument's other `--long` spellings in
+  a new `long_aliases` key (`vault revoke --with`, `vault share --user`, the
+  hidden `--password-file`), so a checker built on it accepts them. `schema`
+  stays 1: an added optional key does not raise it (see `docs/STABILITY.md`).
 
 ### Fixed
 

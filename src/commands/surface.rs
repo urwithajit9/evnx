@@ -146,6 +146,10 @@ struct ArgNode {
     /// stable handle for them.
     id: String,
     long: Option<String>,
+    /// Other `--long` spellings clap accepts for this flag, hidden ones
+    /// included (`vault revoke --with` for `--user`). Empty when none. Added
+    /// in 0.16.1 under schema 1: an added optional key does not raise it.
+    long_aliases: Vec<String>,
     short: Option<char>,
     help: Option<String>,
     value_name: Option<String>,
@@ -185,6 +189,12 @@ fn arg_node(arg: &clap::Arg) -> ArgNode {
     ArgNode {
         id: arg.get_id().to_string(),
         long: arg.get_long().map(str::to_string),
+        long_aliases: arg
+            .get_all_aliases()
+            .unwrap_or_default()
+            .into_iter()
+            .map(str::to_string)
+            .collect(),
         short: arg.get_short(),
         help: arg.get_help().map(|h| h.to_string()),
         // ⚠️ Only when a value is actually taken. Clap derives a value name for
@@ -637,6 +647,7 @@ mod tests {
             "\"features\"",
             "\"commands\"",
             "\"path\"",
+            "\"long_aliases\"",
         ] {
             assert!(json.contains(key), "missing {key} in the payload");
         }
