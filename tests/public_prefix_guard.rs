@@ -119,7 +119,7 @@ fn public_secret_issues(env: &str) -> Vec<serde_json::Value> {
         .as_array()
         .unwrap()
         .iter()
-        .filter(|i| i["type"] == "public_secret")
+        .filter(|i| i["type"] == "public_secret" || i["type"] == "public_secret_name")
         .cloned()
         .collect()
 }
@@ -136,7 +136,7 @@ fn validate_warns_on_a_secret_name_under_a_public_prefix_whatever_the_value() {
         (
             "PUBLIC_DB_PASSWORD=hunter2",
             "PUBLIC_",
-            "SvelteKit and Astro",
+            "SvelteKit or Astro",
         ),
         ("REACT_APP_AUTH_TOKEN=", "REACT_APP_", "Create React App"),
         ("EXPO_PUBLIC_PRIVATE_THING=qq9value", "EXPO_PUBLIC_", "Expo"),
@@ -177,4 +177,80 @@ fn a_real_looking_secret_under_a_public_prefix_is_one_error_not_also_a_warning()
     let hits = public_secret_issues(&format!("VITE_STRIPE_SECRET_KEY={}\n", stripe_key()));
     assert_eq!(hits.len(), 1, "{hits:#?}");
     assert_eq!(hits[0]["severity"], "error");
+}
+
+/// The name warning has its own type, so turning it off leaves the error for a
+/// real-looking secret value in place.
+#[test]
+fn ignoring_the_name_warning_keeps_the_value_error() {
+    let p = Project::new()
+        .env(&format!(
+            "NEXT_PUBLIC_STRIPE_SECRET_KEY={}\nVITE_API_SECRET=changeme123\n",
+            stripe_key()
+        ))
+        .example("NEXT_PUBLIC_STRIPE_SECRET_KEY=\nVITE_API_SECRET=\n");
+    let doc = json(&p, &["validate", "--format", "json"]);
+    let types: Vec<(String, String)> = doc["issues"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|i| i["type"].as_str().unwrap().starts_with("public_secret"))
+        .map(|i| {
+            (
+                i["type"].as_str().unwrap().to_string(),
+                i["severity"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect();
+    assert!(
+        types.contains(&("public_secret".into(), "error".into()))
+            && types.contains(&("public_secret_name".into(), "warning".into())),
+        "{types:?}"
+    );
+    let doc = json(
+        &p,
+        &[
+            "validate",
+            "--ignore",
+            "public_secret_name",
+            "--format",
+            "json",
+        ],
+    );
+    let issues = doc["issues"].as_array().unwrap();
+    assert!(
+        issues.iter().any(|i| i["type"] == "public_secret"),
+        "{issues:#?}"
+    );
+    assert!(
+        !issues.iter().any(|i| i["type"] == "public_secret_name"),
+        "{issues:#?}"
+    );
+    let doc = json(
+        &p,
+        &["validate", "--ignore", "public_secret", "--format", "json"],
+    );
+    let issues = doc["issues"].as_array().unwrap();
+    assert!(
+        issues.iter().any(|i| i["type"] == "public_secret_name")
+            && !issues.iter().any(|i| i["type"] == "public_secret"),
+        "{issues:#?}"
+    );
+}
+
+/// A URL, an endpoint or a switch named after a token is not a secret.
+#[test]
+fn a_url_or_a_switch_named_after_a_secret_word_gets_no_warning() {
+    for line in [
+        "REACT_APP_TOKEN_URL=https://auth.example.com/token",
+        "VITE_OIDC_TOKEN_ENDPOINT=https://auth.example.com/token",
+        "NEXT_PUBLIC_SECRET_MANAGER_URI=https://x",
+        "EXPO_PUBLIC_PRIVATE_MODE=false",
+        "VITE_TOKEN_REFRESH_ENABLED=true",
+    ] {
+        assert!(
+            public_secret_issues(&format!("{line}\n")).is_empty(),
+            "{line}"
+        );
+    }
 }

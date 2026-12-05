@@ -57,13 +57,18 @@ pub enum IssueType {
     PartialPresence,
     /// A secret-shaped value under a browser-exposed prefix (`VITE_`,
     /// `NEXT_PUBLIC_`, …): the bundler ships it to every visitor (F14-5). An
-    /// error; a secret-like name there with any other value is a warning.
+    /// error; a secret-like name there with any other value is
+    /// [`PublicSecretName`](Self::PublicSecretName).
     PublicSecret,
+    /// A secret-like name under a browser-exposed prefix, whatever its value.
+    /// A warning, and a type of its own so that turning it off leaves the
+    /// error for a real secret value in place.
+    PublicSecretName,
 }
 
 impl IssueType {
     /// Every type, in the order `--ignore`'s error lists them.
-    pub const ALL: [IssueType; 22] = [
+    pub const ALL: [IssueType; 23] = [
         IssueType::MissingVariable,
         IssueType::ExtraVariable,
         IssueType::PlaceholderValue,
@@ -86,6 +91,7 @@ impl IssueType {
         IssueType::NotShellName,
         IssueType::PartialPresence,
         IssueType::PublicSecret,
+        IssueType::PublicSecretName,
     ];
 
     pub fn as_str(&self) -> &'static str {
@@ -112,6 +118,7 @@ impl IssueType {
             IssueType::NotShellName => "not_shell_name",
             IssueType::PartialPresence => "partial_presence",
             IssueType::PublicSecret => "public_secret",
+            IssueType::PublicSecretName => "public_secret_name",
         }
     }
 }

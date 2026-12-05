@@ -459,7 +459,7 @@ cat staged.env | evnx validate --env -    # v0.12.0+: stdin, nothing written to 
 evnx parse --format json --values | evnx validate --env - --input-format json   # v0.12.0+
 ```
 
-Detects: missing required variables, placeholder values (`YOUR_KEY_HERE`, `CHANGE_ME`), the boolean string trap (`DEBUG="False"` is truthy in most runtimes), weak secret keys, duplicate keys, `localhost` in a project with Docker files, an env file `.gitignore` does not cover (a warning) or git already tracks (an error), and malformed URLs, ports and emails (warnings; `--no-formats` turns them off). Warnings alone exit 0 unless `--fail-on warning`.
+Detects: missing required variables, placeholder values (`YOUR_KEY_HERE`, `CHANGE_ME`), the boolean string trap (`DEBUG="False"` is truthy in most runtimes), weak secret keys, duplicate keys, `localhost` in a project with Docker files, an env file `.gitignore` does not cover (a warning) or git already tracks (an error), a secret value under a browser prefix such as `NEXT_PUBLIC_` or `VITE_` (`public_secret`, an error) or a secret-like name there (`public_secret_name`, a warning; `--ignore public_secret_name` turns off only the warning), and malformed URLs, ports and emails (warnings; `--no-formats` turns them off). Warnings alone exit 0 unless `--fail-on warning`.
 
 A file that does not parse lists every problem in it at once (v0.12.0+). `--fix` is
 refused for stdin and JSON input: there is no file to rewrite.

@@ -45,6 +45,13 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   a new `long_aliases` key (`vault revoke --with`, `vault share --user`, the
   hidden `--password-file`), so a checker built on it accepts them. `schema`
   stays 1: an added optional key does not raise it (see `docs/STABILITY.md`).
+  (`public_secret_name`) that names the prefix and the framework. It has its
+  own type, so `--ignore public_secret_name` turns it off and leaves the
+  `public_secret` error for a real-looking secret value in place. Publishable,
+  public, anon and site keys are left alone, and so are names that end in
+  `_URL`, `_URI`, `_ENDPOINT`, `_MODE` or `_ENABLED` (`REACT_APP_TOKEN_URL`,
+  `EXPO_PUBLIC_PRIVATE_MODE`). A real-looking secret value there is still the
+  error it was, reported once.
 
 ### Fixed
 
