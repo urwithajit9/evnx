@@ -306,3 +306,13 @@ fn t_d120_the_hook_skips_a_fresh_clone_and_says_what_fails() {
         .unwrap_or_default();
     assert!(description.contains("warnings"), "{description}");
 }
+
+/// `--yes` is accepted with `--fix`, as on every other command that writes.
+#[test]
+fn doctor_fix_accepts_yes() {
+    let p = Project::new().env("A=1\n").example("A=\n");
+    let out = run(p.path(), &["doctor", "--fix", "--yes"]);
+    out.assert_not_contains("unexpected argument");
+    assert_ne!(out.code, Some(2), "{}", out.stderr);
+    run(p.path(), &["doctor", "--yes"]).assert_code(2);
+}

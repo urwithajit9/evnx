@@ -459,7 +459,7 @@ fn print_banner() {
     // search for `print_box`, which is what made the claim easy to make twice.
     ui::print_header(
         "evnx migrate",
-        Some("convert writes a file; migrate talks to a provider"),
+        Some("prints a provider's own commands, or uploads to GitHub"),
     );
 }
 

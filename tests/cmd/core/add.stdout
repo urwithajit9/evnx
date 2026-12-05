@@ -1,8 +1,14 @@
 Add environment variables to existing .env files.
 
-Subcommands: • service (or infra): Add vars for any catalogue id (e.g., postgresql, vercel) • framework: Add vars for a framework (e.g., django) • blueprint: Add vars from a stack blueprint • custom: Interactive custom variable addition
+Subcommands:
+  service (or infra)  variables for any catalogue id (postgresql, vercel)
+  framework           variables for a framework (django)
+  blueprint           variables from a stack blueprint
+  custom              your own variables, as arguments or one prompt at a time
+  import              many variables from one file (.env, JSON, YAML, INI, …)
 
-Backing out of a menu or a custom question (Esc) ends the run with nothing written. Without a terminal, --yes is required for the write.
+Backing out of a menu or a custom question (Esc) ends the run with
+nothing written. Without a terminal, --yes is required for the write.
 
 Usage: evnx add [OPTIONS] [COMMAND]
 

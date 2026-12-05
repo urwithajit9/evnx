@@ -745,3 +745,13 @@ fn the_missing_env_hint_keeps_the_names() {
         "{stderr}"
     );
 }
+
+/// A name only the template has: the run says where it is, and does not ask
+/// "Did you mean X?" for the same X.
+#[test]
+fn a_name_only_out_of_scope_is_not_suggested_as_itself() {
+    let p = Project::new().example("X=1\n").env("Y=1\n");
+    let out = run(p.path(), &["remove", "X", "--yes"]);
+    out.assert_contains("It is in ./.env.example")
+        .assert_not_contains("Did you mean X?");
+}

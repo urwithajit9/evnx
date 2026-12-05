@@ -6,7 +6,7 @@ printf '%s' 'demo app' | vercel env add APP_NAME production --project prj_1 --ye
 printf '%s' '$5' | vercel env add PRICE production --project prj_1 --yes
 [stderr]
 
-  evnx migrate  convert writes a file; migrate talks to a provider
+  evnx migrate  prints a provider's own commands, or uploads to GitHub
 
 
 ✓ Loaded 8 secrets from .env
@@ -38,7 +38,7 @@ railway variable set --project p-1 --environment production \
   PRICE='$5'
 [stderr]
 
-  evnx migrate  convert writes a file; migrate talks to a provider
+  evnx migrate  prints a provider's own commands, or uploads to GitHub
 
 
 ✓ Loaded 8 secrets from .env
@@ -79,7 +79,7 @@ printf '%s' 'demo app' | upsert_secret app-name
 printf '%s' '$5' | upsert_secret price
 [stderr]
 
-  evnx migrate  convert writes a file; migrate talks to a provider
+  evnx migrate  prints a provider's own commands, or uploads to GitHub
 
 
 ✓ Loaded 8 secrets from .env
@@ -117,7 +117,7 @@ $ evnx migrate --to infisical --project p
 ✓ Loaded 8 secrets from .env
 [stderr]
 
-  evnx migrate  convert writes a file; migrate talks to a provider
+  evnx migrate  prints a provider's own commands, or uploads to GitHub
 
 Error: these values cannot be passed to `infisical secrets set` as they are:
   EMPTY: empty — infisical rejects an empty value

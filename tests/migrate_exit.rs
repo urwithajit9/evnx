@@ -217,6 +217,13 @@ fn t_i109_yes_does_not_overwrite_existing_secrets() {
     assert!(out.stderr.contains("GOOD_ONE"), "{}", out.stderr);
     assert!(out.stderr.contains("--overwrite"), "{}", out.stderr);
     assert!(out.stderr.contains("--skip-existing"), "{}", out.stderr);
+    // A refusal before any change, not "no verdict" after "Nothing was uploaded".
+    assert!(!out.stderr.contains("No verdict"), "{}", out.stderr);
+    assert!(
+        out.stderr.contains("stopped before making changes"),
+        "{}",
+        out.stderr
+    );
     good.assert();
     bad.assert();
 }

@@ -677,7 +677,7 @@ evnx sync --check --direction forward
 | `-n`, `--dry-run` | Preview; writes nothing, never prompts, exits 0 |
 | `--check` | Exit 0 in sync, 1 out of sync (the message names the command that fixes each side), 2 no verdict. Implies `--dry-run` |
 | `--format json`, `--json` | In every mode: the `--check` report (`missing`, plus `template_only` when no `--direction` is given). A run that writes, or with `--dry-run` would write, adds `added`: the names added, sorted. A run that would ask needs `--yes` or `--dry-run` |
-| `-y`, `--yes` | Skip the prompts and add placeholder values. With no terminal, or `CI` set, sync does this anyway and says so. With `--prune`: remove without asking (no terminal and no `--yes` is exit 2) |
+| `-y`, `--yes` | Skip the prompts and add placeholder values. With no terminal, or `CI` set, sync does this anyway and says so. With `--prune`: remove without asking (no terminal and no `--yes` is exit 4) |
 | `--env`, `--env-name`, `--example` | The pair to compare (default `.env` and `.env.example`) |
 | `--template-config FILE` | JSON placeholder rules: `patterns`, `default`, `allow_actual` (real values for configuration such as `LOG_LEVEL`; a credential is refused). An unknown key is an error |
 | `--naming-policy warn\|error\|ignore` | Names that are not `UPPER_SNAKE_CASE`; `error` stops with exit 2 |

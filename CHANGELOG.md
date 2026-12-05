@@ -57,6 +57,33 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Help that did not match what the command does:** `evnx set --help` said
+  nothing outside the file is touched (in a git repository it adds `*.bak` to
+  `.gitignore`) and did not say a `# NAME=` placeholder is filled in place;
+  `sync --prune` without a terminal and without `--yes` exits 4, not 2 (help
+  and README); `platform push --help` called `--prune` "coming"; `add --help`
+  ran its subcommand list into one paragraph and left out `import`, and
+  `add custom --help` / `add import --help` ran their examples together;
+  `railway` is marked experimental in every `--to` list; `cloud run --help`
+  now says every vault key is injected on top of the inherited environment,
+  and points to `--include`; `cloud` and `platform` no longer end with a period
+  in `evnx commands`.
+- **`evnx doctor --fix --yes`** is accepted, as on every other command that
+  writes (`doctor --fix` asks nothing).
+- **`evnx spec init -n` / `--dry-run`** print the contract and write nothing,
+  as `--stdout` does.
+- **`evnx remove X`** no longer asks "Did you mean X?" when X is only in a file
+  out of scope; the line that says where it is stays.
+- **`evnx platform diff` says `create`** for a key only the local file has, the
+  word `platform push` uses (`--format json` keeps `"add"`).
+- **`evnx migrate --to github`:** a run stopped because secrets already exist
+  (without `--overwrite` or `--skip-existing`), or because GitHub listed too
+  many, now ends with "evnx stopped before making changes" instead of "No
+  verdict". The migrate banner says what it does: it prints a provider's own
+  commands, or uploads to GitHub.
+- **`evnx auth login` without a terminal** says to pass `--email` and
+  `--password-stdin` (or use a token in CI) instead of "IO error: not a
+  terminal".
 - **`evnx sync -q` prints nothing on a successful write.** It printed the
   "Variables to Add", "Only in …" and "Missing Variables" boxes. Under
   `--check` they still print, since there they are the finding.

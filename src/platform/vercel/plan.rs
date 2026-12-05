@@ -262,6 +262,15 @@ impl Action {
         }
     }
 
+    /// The word in the table and the summary: `create` for a key only the
+    /// file has, the verb `platform push` uses. JSON keeps [`word`](Self::word).
+    fn shown(self) -> &'static str {
+        match self {
+            Action::Add => "create",
+            other => other.word(),
+        }
+    }
+
     fn symbol(self) -> &'static str {
         match self {
             Action::Add => "+",
@@ -443,18 +452,18 @@ pub fn render(plan: &Plan) -> String {
             r.action.symbol(),
             r.key,
             r.kind.word(),
-            r.action.word(),
+            r.action.shown(),
             note
         );
     }
     out
 }
 
-/// `1 add · 2 update · 1 unchanged · values never shown`
+/// `1 create · 2 update · 1 unchanged · values never shown`
 pub fn summary(c: Counts) -> String {
     let mut parts = Vec::new();
     for (n, w) in [
-        (c.add, "add"),
+        (c.add, "create"),
         (c.update, "update"),
         (c.unchanged, "unchanged"),
         (c.present, "present (not compared)"),

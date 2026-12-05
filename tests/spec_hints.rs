@@ -201,3 +201,20 @@ fn the_required_marker_is_not_a_description() {
         out.stdout
     );
 }
+
+/// `spec init -n` / `--dry-run` print the block, as `--stdout` does, and write
+/// nothing.
+#[test]
+fn spec_init_dry_run_is_stdout() {
+    for flag in ["-n", "--dry-run"] {
+        let p = Project::new().dir(".git").example("A_URL=\n");
+        let out = run(p.path(), &["spec", "init", flag]);
+        out.assert_code(0);
+        assert!(
+            out.stdout.contains("[vars.A_URL]"),
+            "{flag}: {}",
+            out.stdout
+        );
+        assert!(!p.path().join(".evnx.toml").exists(), "{flag}");
+    }
+}

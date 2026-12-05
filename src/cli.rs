@@ -76,6 +76,10 @@ pub enum AddTarget {
     /// (`*_SECRET`, `*_TOKEN`, `*_KEY`, `*_PASSWORD`, `*_PWD`, …) and there is a
     /// terminal, its value is asked for without echo instead. A value given as
     /// an argument lands in your shell history.
+    #[command(
+        verbatim_doc_comment,
+        about = "Add your own variables: as arguments, or one prompt at a time"
+    )]
     Custom {
         /// Variables, as `NAME=value` or `NAME`. None: ask one at a time.
         #[arg(value_name = "NAME[=VALUE]")]
@@ -132,6 +136,10 @@ pub enum AddTarget {
     ///   evnx add import k8s-secret.yaml --yes
     ///   evnx add import compose.yaml --section web --env-name staging
     ///   cat settings.ini | evnx add import - --from ini --only 'DB_*'
+    #[command(
+        verbatim_doc_comment,
+        about = "Add many variables from one file: .env, .properties, INI, JSON, YAML, CSV or web.config"
+    )]
     Import {
         /// The file to read, or `-` for standard input.
         #[arg(value_name = "FILE|-")]
@@ -347,9 +355,9 @@ pub struct SyncArgs {
     /// preview.
     ///
     ///   0  pruned, nothing to prune, or a dry run
-    ///   2  refused (no terminal without --yes, no environment file, a file it
-    ///      cannot read, changed while running)
-    ///   4  you answered no
+    ///   2  refused (no environment file, a file it cannot read, changed
+    ///      while running)
+    ///   4  you answered no, or no terminal without --yes
     #[arg(
         long,
         verbatim_doc_comment,
@@ -483,7 +491,7 @@ pub struct MigrateOptions {
 
     // ── Destination ───────────────────────────────────────────────────────────
     /// Destination system: github | aws-secrets-manager | doppler | infisical |
-    /// gcp-secret-manager | azure-keyvault | vercel | heroku | railway
+    /// gcp-secret-manager | azure-keyvault | vercel | heroku | railway (experimental)
     ///
     /// The names `convert --to` takes work too: aws and aws-secrets for
     /// aws-secrets-manager, gcp and gcp-secrets for gcp-secret-manager, azure
@@ -672,7 +680,7 @@ Examples:
   evnx platform diff --to vercel --strict                a Secret on both sides counts as a difference
   evnx platform diff --to vercel --project prj_123 --team team_456 --token-file ~/.vercel-token
 
-Legend: + add (local only)   ~ update (on both sides)   = unchanged
+Legend: + create (local only)   ~ update (on both sides)   = unchanged
         = present (a Secret on both sides: write-only, not compared; a difference only with --strict)
         ! remote only (Vercel has it, the file does not)   ! type differs (not changed)
 
@@ -728,7 +736,7 @@ Full guide: https://docs.evnx.dev/cli/commands/platform")]
   evnx platform push --to vercel --type secret               new keys become secrets (public prefixes stay config)
 
 Legend: + create   ~ update   = unchanged   - skipped (empty value)
-        ! type differs (not changed)   ! remote only (kept; deleting is --prune, coming)
+        ! type differs (not changed)   ! remote only (kept unless --prune)
 
 Full guide: https://docs.evnx.dev/cli/commands/platform")]
     Push(PlatformPushArgs),
@@ -1947,6 +1955,11 @@ pub enum CloudCommands {
     /// nothing appears in `ps` — values travel in the environment block, never
     /// in the argument vector.
     ///
+    /// Every key in the vault is injected, on top of the environment evnx
+    /// itself was started with (which the command also inherits, minus evnx's
+    /// own `EVNX_*` settings). To hand the command only what it needs, name it
+    /// with `--include` (and `--exclude`).
+    ///
     /// This removes the plaintext file, not the master password. The vault
     /// key is wrapped under your master key, so decryption needs it wherever
     /// this runs; in CI, feed it with --password-stdin.
@@ -2355,7 +2368,7 @@ pub enum CloudCommands {
         ///
         /// Supported: json, yaml, shell, aws-secrets, gcp-secrets,
         /// azure-keyvault, github, docker-compose, kubernetes,
-        /// terraform, doppler, heroku, vercel, railway
+        /// terraform, doppler, heroku, vercel, railway (experimental)
         #[arg(long, value_enum, value_name = "FORMAT")]
         to: Option<args::ConvertTarget>,
 
@@ -2503,17 +2516,22 @@ pub enum Commands {
     /// Add environment variables to existing .env files.
     ///
     /// Subcommands:
-    /// • service (or infra): Add vars for any catalogue id (e.g., postgresql, vercel)
-    /// • framework: Add vars for a framework (e.g., django)
-    /// • blueprint: Add vars from a stack blueprint
-    /// • custom: Interactive custom variable addition
+    ///   service (or infra)  variables for any catalogue id (postgresql, vercel)
+    ///   framework           variables for a framework (django)
+    ///   blueprint           variables from a stack blueprint
+    ///   custom              your own variables, as arguments or one prompt at a time
+    ///   import              many variables from one file (.env, JSON, YAML, INI, …)
     ///
     /// Backing out of a menu or a custom question (Esc) ends the run with
     /// nothing written. Without a terminal, --yes is required for the write.
     // ⚠️ Not `args_conflicts_with_subcommands`: that also refuses every flag
     // written before the subcommand (`evnx add --path api service redis`),
     // which has always worked. `--list` with a subcommand is refused in `run`.
-    #[command(after_help = docs::ADD.after_help, arg_required_else_help = true)]
+    #[command(
+        after_help = docs::ADD.after_help,
+        arg_required_else_help = true,
+        verbatim_doc_comment
+    )]
     #[command(mut_arg("dir", |a| a.global(true).help("Output path (default: current directory)")))]
     #[command(mut_arg("yes", |a| a.global(true)))]
     #[command(mut_arg("dry_run", |a| a.global(true).help("Show what would be added, skipped and kept; write nothing. Needs no terminal.")))]
@@ -2541,10 +2559,11 @@ pub enum Commands {
     /// Set one variable in the env file, in place.
     ///
     /// Only that line changes: its position, comments, `export` prefix and
-    /// quoting stay. A name that is not in the file is added at the end. The
-    /// file is written atomically, keeps its mode, and is kept as a `.bak`
-    /// copy first. Nothing else is touched: no template, contract or
-    /// .gitignore.
+    /// quoting stay. A name that is not in the file fills its `# NAME=`
+    /// placeholder (the one `evnx align` writes) in place, or is added at the
+    /// end. The file is written atomically, keeps its mode, and is kept as a
+    /// `.bak` copy first; in a git repository `*.bak` is added to `.gitignore`
+    /// when it is not covered. No template or contract is touched.
     ///
     /// Without a value, it is read from standard input when that is piped, and
     /// asked for when there is a terminal. A name that looks secret
@@ -2682,7 +2701,7 @@ Examples:
   # Interactive mode (opens the format selector)
   evnx convert
 
-convert writes a file; migrate talks to a provider.
+convert writes a file; migrate prints a provider's own commands, or uploads to GitHub.
 
 Supported formats:
   Generic:        json, yaml, shell, dotenv
@@ -2745,7 +2764,7 @@ Examples:
 Destinations:
   Prints commands: aws-secrets-manager (--secret-name), gcp-secret-manager (--project),
                    azure-keyvault (--vault-name), heroku (--heroku-app), vercel,
-                   doppler, infisical, railway
+                   doppler, infisical, railway (experimental)
   Uploads:         github (--repo; GITHUB_TOKEN)
 
 TLS (GitHub upload): evnx trusts its bundled root certificates plus any in the PEM bundle
@@ -2923,7 +2942,13 @@ Full guide: https://docs.evnx.dev/cli/commands/migrate
     /// certificate is an error, exit 13.
     // `verbatim_doc_comment` keeps the line breaks of the paragraph above.
     #[cfg(feature = "cloud")]
-    #[command(verbatim_doc_comment, after_help = docs::CLOUD.after_help)]
+    // `about` without the period: `verbatim_doc_comment` would keep it, and no
+    // other line of `evnx commands` or `--help` ends with one.
+    #[command(
+        verbatim_doc_comment,
+        about = "Sync encrypted .env files with evnx cloud",
+        after_help = docs::CLOUD.after_help
+    )]
     Cloud {
         #[command(subcommand)]
         command: Box<CloudCommands>,
@@ -2951,7 +2976,11 @@ Full guide: https://docs.evnx.dev/cli/commands/migrate
     /// `push` finds a variable changed on Vercel). See the table below.
     // `verbatim_doc_comment` keeps the line breaks of the paragraph above.
     #[cfg(feature = "net")]
-    #[command(verbatim_doc_comment, after_help = docs::PLATFORM.after_help)]
+    #[command(
+        verbatim_doc_comment,
+        about = "Compare or sync .env with a hosting platform's variables (Vercel)",
+        after_help = docs::PLATFORM.after_help
+    )]
     Platform {
         #[command(subcommand)]
         command: Box<PlatformCommands>,
@@ -2984,6 +3013,11 @@ Full guide: https://docs.evnx.dev/cli/commands/migrate
         /// runs `validate --fix`.
         #[arg(long)]
         fix: bool,
+
+        /// Accepted with --fix, as on every other command that writes:
+        /// `doctor --fix` asks nothing, so there is nothing to confirm.
+        #[arg(short = 'y', long, requires = "fix")]
+        yes: bool,
 
         /// Also run `validate`, `sync --check` and `scan`, in one report.
         ///
@@ -3984,7 +4018,7 @@ pub struct ConvertArgs {
     ///
     /// Supported: json, yaml, shell, dotenv, aws-secrets, gcp-secrets,
     /// azure-keyvault, github, docker-compose, kubernetes,
-    /// terraform, doppler, heroku, vercel, railway
+    /// terraform, doppler, heroku, vercel, railway (experimental)
     #[arg(long, value_enum, value_name = "FORMAT", ignore_case = true)]
     pub to: Option<args::ConvertTarget>,
 
@@ -4661,8 +4695,10 @@ pub enum SpecAction {
         /// Print the generated block instead of writing it.
         ///
         /// Only TOML goes to stdout, so `> contract.toml` gives a file every
-        /// command can read; notes and warnings go to stderr.
-        #[arg(long)]
+        /// command can read; notes and warnings go to stderr. `-n` and
+        /// `--dry-run` are the same, as on the other commands: nothing is
+        /// written.
+        #[arg(long, short = 'n', visible_alias = "dry-run")]
         stdout: bool,
 
         /// Add only the variables `[vars]` does not declare yet.

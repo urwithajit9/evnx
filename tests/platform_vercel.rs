@@ -661,7 +661,8 @@ fn a_429_waits_for_the_reset_then_succeeds() {
     let p = Project::new().file(".env.development", "A=1\n");
     let out = run(&p, &s.url(), &diff_args(&[]));
     out.assert_code(1); // A is local only
-    out.assert_contains("1 add");
+    // The same verb as `platform push` (the JSON action stays "add").
+    out.assert_contains("1 create");
     limited.assert();
     ok.assert();
 }

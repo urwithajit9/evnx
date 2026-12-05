@@ -75,9 +75,9 @@ Options:
           preview.
           
             0  pruned, nothing to prune, or a dry run
-            2  refused (no terminal without --yes, no environment file, a file it
-               cannot read, changed while running)
-            4  you answered no
+            2  refused (no environment file, a file it cannot read, changed
+               while running)
+            4  you answered no, or no terminal without --yes
 
       --naming-policy <NAMING_POLICY>
           What to do with a name that is not UPPER_SNAKE_CASE.

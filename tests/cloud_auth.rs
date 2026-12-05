@@ -891,3 +891,22 @@ fn n14_5_help_and_the_unverified_hint_name_the_command() {
             .contains("evnx auth resend-verification")
     );
 }
+
+/// No terminal to ask for the email: say how to give it, not "IO error: not
+/// a terminal". Nothing is sent.
+#[test]
+fn login_without_a_terminal_names_email_and_password_stdin() {
+    let (server, mocks) = silent_server();
+    let p = Project::new();
+    let out = evnx(&p, &server.url(), None, &["auth", "login"]);
+    out.assert_code(2);
+    assert!(!out.stderr.contains("IO error"), "{}", out.stderr);
+    assert!(
+        out.stderr.contains("--email") && out.stderr.contains("--password-stdin"),
+        "{}",
+        out.stderr
+    );
+    for m in mocks {
+        m.assert();
+    }
+}

@@ -1306,6 +1306,7 @@ fn run() -> Result<Verdict, EvnxError> {
             path,
             dir,
             fix,
+            yes: _,
             all,
             strict,
             skip_without_env,
