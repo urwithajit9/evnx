@@ -3070,7 +3070,8 @@ Full guide: https://docs.evnx.dev/cli/commands/migrate
     /// List the copies evnx kept before changing a file: which file, which
     /// command, when.
     ///
-    /// `remove`, `validate --fix`, `diff --format patch --interactive`, `restore`, `cloud pull` and
+    /// `set`, `add`, `remove`, `align`, `sync`, `validate --fix`,
+    /// `diff --format patch --interactive`, `restore`, `cloud pull` and
     /// `platform pull` keep the file as it was in `<file>.bak` (one per file)
     /// and record it in `.evnx/backups.json`. Never shows a value.
     #[command(after_help = docs::HISTORY.after_help)]
