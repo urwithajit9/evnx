@@ -161,6 +161,19 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`evnx scan` reports a percent-encoded value that holds a key once.** A
   value such as `k%3Dsk_live_…%26x%3D1` was reported twice with the same
   fingerprint, once as written and once decoded.
+- **`evnx scan` next steps fit where the file is.** Outside a git repository
+  the scan no longer advises `git filter-repo` and a force push; it says to
+  remove the keys from the history of the repository the files live in, if
+  any. In a repository, a source file such as `app.yml` is no longer deleted
+  from all history: the advice is `git filter-repo --replace-text`, which
+  keeps the file and removes the key; env files and key files are still
+  removed whole. A repository with no remote is not told to force push.
+- **`evnx scan` finds a password in a URL with an empty user name**, such as
+  `redis://:PASSWORD@host:6379/0`, the usual way to write a Redis URL.
+- **`evnx scan` no longer calls a private-key header with a few bytes under
+  it a live key.** A body too short to be a key is reported with medium
+  confidence and "looks like a key header; the body is too short to be a
+  key". Severity is unchanged.
 
 ### Security
 

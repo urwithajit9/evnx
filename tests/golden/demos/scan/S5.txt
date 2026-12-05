@@ -32,8 +32,7 @@ $ evnx scan .
 
 Next steps:
   1. Revoke or rotate the keys above — assume they are compromised
-  2. Remove them from history: git filter-repo --path .env --invert-paths
-  3. Force push, after coordinating with everyone who has a clone
+  2. If these files are in a git repository elsewhere, remove the keys from its history there
   Docs: https://docs.evnx.dev/cli/commands/scan
 [exit 1]
 .env.example is excluded by default
@@ -69,8 +68,7 @@ $ evnx scan . --exclude nothing-matches
 
 Next steps:
   1. Revoke or rotate the keys above — assume they are compromised
-  2. Remove them from history: git filter-repo --path .env --invert-paths
-  3. Force push, after coordinating with everyone who has a clone
+  2. If these files are in a git repository elsewhere, remove the keys from its history there
   Docs: https://docs.evnx.dev/cli/commands/scan
 [exit 1]
   ok: custom --exclude replaces the default (exit 1)

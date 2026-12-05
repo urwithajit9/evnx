@@ -407,3 +407,50 @@ fn a_pass_suffix_is_a_password_name() {
         "{hits:?}"
     );
 }
+
+/// An 8-byte body under a private-key header is not a key: still reported,
+/// as a header, with medium confidence; a real-sized body stays high.
+#[test]
+fn a_private_key_header_with_a_tiny_body_is_medium() {
+    let header = format!("-----BEGIN {}-----", "PRIVATE KEY");
+    let end = format!("-----END {}-----", "PRIVATE KEY");
+    let d = TempDir::new().unwrap();
+    fs::write(
+        d.path().join("short.pem"),
+        format!("{header}\nabcdefgh\n{end}\n"),
+    )
+    .unwrap();
+    let body = "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7".repeat(3);
+    fs::write(
+        d.path().join("long.pem"),
+        format!("{header}\n{body}\n{end}\n"),
+    )
+    .unwrap();
+    let out = cargo_bin_cmd!("evnx")
+        .current_dir(d.path())
+        .env("NO_COLOR", "1")
+        .args(["scan", "--format", "json", "."])
+        .output()
+        .unwrap();
+    let doc: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let conf = |file: &str| {
+        doc["findings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["location"].as_str().unwrap().contains(file))
+            .map(|f| (f["confidence"].clone(), f["severity"].clone()))
+            .unwrap()
+    };
+    assert_eq!(conf("short.pem"), ("medium".into(), "critical".into()));
+    assert_eq!(conf("long.pem").0, "high");
+    let pretty = cargo_bin_cmd!("evnx")
+        .current_dir(d.path())
+        .env("NO_COLOR", "1")
+        .args(["scan", "short.pem"])
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&pretty.stdout);
+    assert!(text.contains("looks like a key header"), "{text}");
+    assert!(!text.contains("live key format"), "{text}");
+}

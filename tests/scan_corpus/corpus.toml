@@ -259,7 +259,10 @@ id = "pos-database-url-dotenv"
 family = "database"
 format = "dotenv"
 as = ".env"
-expect = [{ line = 1, rule = "connection-string-credentials" }]
+expect = [
+  { line = 1, rule = "connection-string-credentials" },
+  { line = 3, rule = "connection-string-credentials" },
+]
 
 [[case]]
 id = "pos-database-url-compose"

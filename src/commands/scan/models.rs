@@ -515,6 +515,10 @@ pub struct ScanResults {
     /// abc1234^`). Display only.
     #[serde(skip)]
     pub local_rewrite: Option<String>,
+    /// Inside a repository with no remote: nothing to force push. Display
+    /// only.
+    #[serde(skip)]
+    pub no_remote: bool,
 }
 
 /// The settings that decide what a scan can report: rules turned off, the
@@ -784,6 +788,7 @@ impl ScanResults {
             effective_config: None,
             skipped_dirs: Vec::new(),
             local_rewrite: None,
+            no_remote: false,
         }
     }
 

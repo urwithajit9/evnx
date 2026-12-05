@@ -255,14 +255,15 @@ severity = "critical"
 # The classes exclude `/`, `?` and `#`, so the userinfo cannot run past the
 # authority into a path (`https://host/users/me@example.com` is a URL, not a
 # credential). Requiring `:` before `@` means `postgresql://reader@host/db` is
-# a bare username, which is not a secret. No url: the place to rotate a database
-# password is the database.
+# a bare username, which is not a secret. The user may be empty:
+# `redis://:PASSWORD@host` is how Redis is usually written. No url: the place
+# to rotate a database password is the database.
 [[rules]]
 id = "connection-string-credentials"
 name = "Credentials in a connection string"
 provider = "Generic"
 category = "databases-backends"
-regex = '[a-zA-Z][a-zA-Z0-9+.\-]*://[^\s/?#@]+:[^\s/?#@]+@[^\s/?#]+'
+regex = '[a-zA-Z][a-zA-Z0-9+.\-]*://[^\s/?#@]*:[^\s/?#@]+@[^\s/?#]+'
 keywords = ["://"]
 confidence = "high"
 severity = "high"

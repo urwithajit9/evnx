@@ -846,6 +846,14 @@ impl ScanRunner {
         walk: bool,
     ) -> Result<bool> {
         results.effective_config = Some(self.effective_config.clone());
+        // Asked only when some finding is in a repository.
+        if results.findings.iter().any(|f| f.git.is_some()) {
+            results.no_remote = std::process::Command::new("git")
+                .arg("remote")
+                .stderr(std::process::Stdio::null())
+                .output()
+                .is_ok_and(|o| o.status.success() && o.stdout.iter().all(u8::is_ascii_whitespace));
+        }
         if self.evnx_own.load(std::sync::atomic::Ordering::Relaxed) > 0
             && matches!(format, OutputFormat::Pretty)
             && !ui::is_quiet()
@@ -1317,6 +1325,14 @@ impl ScanRunner {
             };
         }
 
+        // A PEM header with a few bytes under it is not a key (S13): still
+        // reported, but as a header, with medium confidence.
+        let short_key = pem_header(&detection.matched_value).is_some()
+            && pem_body_len(lines, line, &detection.matched_value).is_some_and(|n| n < 64);
+        if short_key {
+            detection.confidence = detection.confidence.min(Confidence::Medium);
+        }
+
         // Below the --severity threshold: not recorded at all.
         if detection.confidence < self.min_confidence || detection.severity < self.min_severity {
             return;
@@ -1341,7 +1357,12 @@ impl ScanRunner {
         let note = (detection.pattern == CONNECTION_STRING_RULE)
             .then(|| detection.matched_value.split_once("://"))
             .flatten()
-            .map(|(scheme, _)| format!("a password in a {scheme}:// URL, not a placeholder"));
+            .map(|(scheme, _)| format!("a password in a {scheme}:// URL, not a placeholder"))
+            .or_else(|| {
+                short_key.then(|| {
+                    "looks like a key header; the body is too short to be a key".to_string()
+                })
+            });
         // I-051: `----…----` said nothing. A PEM header is a label, not key
         // material, so it is shown whole — the body never reaches a detection.
         let preview = if detection.rule_id == PKCS12_ID {
@@ -1624,6 +1645,33 @@ fn baseline_change(c: &super::suppress::Change, entries: usize) -> String {
     }
     text.push(')');
     text
+}
+
+/// The number of base64 characters between the PEM header `header` on
+/// 1-based `line` and its `-----END` line; `None` with no end in sight.
+fn pem_body_len(lines: &[&str], line: usize, header: &str) -> Option<usize> {
+    let first = lines.get(line.checked_sub(1)?)?;
+    let after = first.split_once(header.trim()).map_or("", |(_, rest)| rest);
+    let mut n = 0;
+    for text in std::iter::once(after).chain(lines.iter().skip(line).take(200).copied()) {
+        let (body, end) = match text.split_once("-----END") {
+            Some((body, _)) => (body, true),
+            None => (text, false),
+        };
+        // `Proc-Type: 4,ENCRYPTED` and the like are headers, not key bytes;
+        // `\n` is an escaped newline in a one-line value.
+        if !body.contains(": ") {
+            n += body
+                .replace("\\n", "")
+                .chars()
+                .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '/' | '='))
+                .count();
+        }
+        if end {
+            return Some(n);
+        }
+    }
+    None
 }
 
 fn pem_header(value: &str) -> Option<String> {

@@ -340,12 +340,12 @@ fn staged_advice_follows_whether_the_file_is_in_a_commit() {
     assert_eq!(out.status.code(), Some(1));
     let text = String::from_utf8_lossy(&out.stdout);
     assert!(
-        text.contains("git filter-repo --path app.py --invert-paths"),
+        text.contains("history of app.py: git filter-repo --replace-text"),
         "{text}"
     );
     assert!(text.contains("git restore --staged new.py"), "{text}");
     assert!(!text.contains("--staged app.py"), "{text}");
-    assert!(!text.contains("--path new.py"), "{text}");
+    assert!(!text.contains("history of new.py"), "{text}");
 }
 
 // ── `scan hook status` reads .pre-commit-config.yaml ───────────────────────
