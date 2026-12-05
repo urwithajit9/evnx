@@ -207,12 +207,9 @@ pub fn check_names(env_vars: &Vars, allow: bool, source: &str, who: &str) -> Res
 
 /// Warn, by name only, when the variables about to be injected redirect
 /// network traffic or change which certificate authorities are trusted
-/// (`HTTPS_PROXY`, `SSL_CERT_FILE`, ...). The command still runs. Hidden by
-/// `-q` like the other notices; never prints a value (WP-11c).
+/// (`HTTPS_PROXY`, `SSL_CERT_FILE`, ...). The command still runs. A warning,
+/// so `-q` keeps it, as its help says; never prints a value (WP-11c).
 pub fn warn_sensitive_names(env_vars: &Vars) {
-    if crate::utils::ui::is_quiet() {
-        return;
-    }
     let names: Vec<&str> = env_vars
         .keys()
         .map(String::as_str)

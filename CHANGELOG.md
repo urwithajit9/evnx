@@ -57,6 +57,8 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **`evnx run -q` keeps the warning about proxy and certificate variables.**
+  `-q` hides notices, and its help says warnings still print.
 - **`evnx platform` with no Vercel token exits 10** ("not signed in"), as
   its help says. It exited 2.
 - **`evnx get` no longer says it "stopped before making changes".** It never

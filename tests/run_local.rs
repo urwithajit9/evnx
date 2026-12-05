@@ -183,12 +183,14 @@ fn u1_ca_name_warns_too() {
     assert!(!out.all().contains("/tmp/ca.pem"), "{}", out.all());
 }
 
+/// `-q` hides notices, not warnings: its help says warnings still print.
 #[test]
-fn u1_proxy_warning_hidden_by_quiet() {
+fn u1_proxy_warning_kept_under_quiet() {
     let p = Project::new().env("HTTPS_PROXY=http://proxy.local:3128\n");
     let out = run(p.path(), &["-q", "run", "--", "true"]);
     out.assert_code(0);
-    assert!(!out.stderr.contains("HTTPS_PROXY"), "{}", out.stderr);
+    assert!(out.stderr.contains("HTTPS_PROXY"), "{}", out.stderr);
+    assert!(!out.stderr.contains("proxy.local"), "{}", out.stderr);
 }
 
 #[test]
