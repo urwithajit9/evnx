@@ -70,7 +70,7 @@ pub fn handle(
     }
 
     let example_content = formatter::format_env_example(&vars, true)?;
-    let template_content = formatter::format_env_template(&vars)?;
+    let template_content = formatter::env_from_example(&example_content);
     write(
         target,
         &vars,
@@ -175,7 +175,7 @@ pub fn handle_detected(
                 .dimmed()
         ));
         let example_content = formatter::format_env_example(&vars, true)?;
-        let template_content = formatter::format_env_template(&vars)?;
+        let template_content = formatter::env_from_example(&example_content);
         return write(
             target,
             &vars,
@@ -260,7 +260,7 @@ pub fn handle_detected(
     }
 
     let example_content = formatter::format_env_example(&vars, true)?;
-    let template_content = formatter::format_env_template(&vars)?;
+    let template_content = formatter::env_from_example(&example_content);
     write(
         target,
         &vars,
@@ -514,7 +514,7 @@ pub fn handle_from_source(target: &Target, opts: WriteOptions, verbose: bool) ->
         super::shared::emit(planned.as_ref(), opts, root)?;
     } else {
         let example_content = formatter::format_env_example(&vars, true)?;
-        let template_content = formatter::format_env_template(&vars)?;
+        let template_content = formatter::env_from_example(&example_content);
         // No template yet, so nothing to ask about: this writes `.gitignore`
         // first and the template and `.env` after it (I-008).
         write(

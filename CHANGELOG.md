@@ -96,6 +96,12 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `set`, `sync --direction reverse` and `add` do, instead of appending the
   name at the end and leaving the placeholder (which `align --check` then
   reported).
+- **A fresh `evnx init` project passes `evnx align --check`** (and so the
+  `evnx-align` pre-commit hook). The `.env` that `init` writes now has the
+  template's comment lines under its own first line; it used to write
+  `# (required - must be set)` on a line of its own where the template says
+  `# … (required)`. `evnx align` on a `.env` written that way by an older
+  `init` now replaces those lines with the template's instead of keeping both.
 
 ### Security
 

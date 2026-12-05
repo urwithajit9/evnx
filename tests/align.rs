@@ -214,6 +214,19 @@ fn evnx_still_reports_a_missing_key_after_aligning() {
         .assert_contains("./.env  already aligned; 1 key with no value");
 }
 
+/// The `.env` a fresh `init` writes is aligned with its template, so the
+/// `evnx-align` pre-commit hook passes on the first commit.
+#[test]
+fn a_fresh_init_is_aligned() {
+    let p = Project::new().git();
+    run(p.path(), &["init", "--with", "django,postgresql", "--yes"]).assert_code(0);
+    align(&p, &["--check"]).assert_code(0);
+    let before = p.read(".env");
+    align(&p, &[]).assert_code(0);
+    assert_eq!(p.read(".env"), before);
+    assert!(!before.contains("(required - must be set)"), "{before}");
+}
+
 #[test]
 fn sync_fills_a_placeholder_where_it_stands() {
     let p = Project::new()
