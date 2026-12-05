@@ -1,6 +1,6 @@
 Move a .env into a secret manager: print the commands, or upload to GitHub.
 
-For eight destinations evnx prints the commands for you to run and contacts nothing; only github uploads (over the GitHub API). `convert` writes a file; `migrate` talks to a provider.
+For eight destinations evnx prints the commands for you to run and contacts nothing; only github uploads (over the GitHub API). `convert` writes a file; `migrate` prints a provider's own commands, or uploads to GitHub.
 
 Usage: evnx migrate [OPTIONS]
 

@@ -2667,7 +2667,7 @@ pub enum Commands {
     ///
     /// Supports 15 formats including JSON, YAML, cloud configs,
     /// CI/CD variables, and infrastructure-as-code. It writes a file or prints
-    /// one; `evnx migrate` talks to a provider instead.
+    /// one; `evnx migrate` is the command that deals with a provider.
     //
     // ⚠️ The examples live in `after_help` below, not here. clap strips the
     // markdown fence and collapses newlines in a doc comment, so a fenced block
@@ -2730,7 +2730,7 @@ Full guide: https://docs.evnx.dev/cli/commands/convert
     ///
     /// For eight destinations evnx prints the commands for you to run and
     /// contacts nothing; only github uploads (over the GitHub API).
-    /// `convert` writes a file; `migrate` talks to a provider.
+    /// `convert` writes a file; `migrate` prints a provider's own commands, or uploads to GitHub.
     // ⚠️ The first line said "Full migration workflow to secret managers", and
     // the banner "Generate destination commands" — true for eight of nine
     // (D-59). The examples were a `///` block, which clap folded into one line

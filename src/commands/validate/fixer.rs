@@ -320,7 +320,8 @@ pub fn write_fixed_file(
             continue;
         }
         if let Some(value) = env_vars.get(key) {
-            let line = format!("{key}={}", render_value(key, value.expose())?);
+            let rendered = render_value(key, value.expose())?;
+            let line = format!("{key}={rendered}");
             // A `# KEY=` placeholder (what `align` writes) is filled where it
             // stands, as `set`, `sync` and `add` do; otherwise appended.
             match crate::core::env_set::fill_placeholder_line(&output, key, &line) {

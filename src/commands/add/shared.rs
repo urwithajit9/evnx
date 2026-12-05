@@ -1066,7 +1066,8 @@ mod tests {
         )
         .unwrap();
         assert_eq!(names(&p.to_example), ["IN_ENV_ONLY", "NEW"]);
-        assert_eq!(names(&p.to_env), ["IN_EXAMPLE_ONLY", "NEW"]);
+        // DIFF: the template keeps its own value and `.env` still gets the name.
+        assert_eq!(names(&p.to_env), ["DIFF", "IN_EXAMPLE_ONLY", "NEW"]);
         assert_eq!(p.present, ["IN_EXAMPLE_ONLY", "SAME"]);
         assert_eq!(
             p.conflicts,
@@ -1076,7 +1077,7 @@ mod tests {
                 new_value: "theirs".into(),
             }]
         );
-        assert_eq!(p.env_only(), ["IN_EXAMPLE_ONLY"]);
+        assert_eq!(p.env_only(), ["DIFF", "IN_EXAMPLE_ONLY"]);
     }
 
     #[test]

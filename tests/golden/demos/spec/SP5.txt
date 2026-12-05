@@ -15,14 +15,11 @@ $ evnx add service redis --yes
   ok: REDIS_PASSWORD declared secret
 
 $ evnx validate
-  ✗  DB looks like a placeholder
-     ./.env
-
   ✗  REDIS_PASSWORD looks like a placeholder
      ./.env
      ·  fixable with --fix
 
-  2 errors
+  1 error
 
 Next steps:
   1. Review and fix the errors above
@@ -34,7 +31,7 @@ Next steps:
 
   evnx validate  Check environment configuration
 
-Validation failed: 2 errors
+Validation failed: 1 error
   Docs: https://docs.evnx.dev/cli/commands/validate
 [exit 1]
 validate reads the appended entries

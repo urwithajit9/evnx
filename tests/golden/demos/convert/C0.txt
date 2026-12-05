@@ -8,7 +8,7 @@ evnx <version>
 $ evnx convert --help
 Transform `.env` files into multiple output formats.
 
-Supports 15 formats including JSON, YAML, cloud configs, CI/CD variables, and infrastructure-as-code. It writes a file or prints one; `evnx migrate` talks to a provider instead.
+Supports 15 formats including JSON, YAML, cloud configs, CI/CD variables, and infrastructure-as-code. It writes a file or prints one; `evnx migrate` is the command that deals with a provider.
 
 Usage: evnx convert [OPTIONS]
 
