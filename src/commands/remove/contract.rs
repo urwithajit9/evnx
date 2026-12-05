@@ -79,12 +79,10 @@ fn move_decor_before_removing(doc: &mut DocumentMut, name: &str) {
     // The next table in the file, by position; else the file's tail.
     let mut next: Option<usize> = None;
     visit_tables(doc.as_table_mut(), &mut |t| {
-        if let Some(p) = t.position()
-            && p > pos
-            && !t.is_implicit()
-            && next.is_none_or(|n| p < n)
-        {
-            next = Some(p);
+        if let Some(p) = t.position() {
+            if p > pos && !t.is_implicit() && next.is_none_or(|n| p < n) {
+                next = Some(p);
+            }
         }
     });
     let join = |rest: &str| -> String {

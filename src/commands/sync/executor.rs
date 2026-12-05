@@ -61,10 +61,10 @@ fn write_env(path: &Path, content: &str) -> Result<()> {
     // As `set` does: an existing file is kept as `.bak`, so `undo` reverts
     // this change and only this one.
     let content = in_line_endings_of(path, content);
-    if let Ok(old) = fs::read(path)
-        && old != content.as_bytes()
-    {
-        crate::core::safe_write::backup(path, &old)?;
+    if let Ok(old) = fs::read(path) {
+        if old != content.as_bytes() {
+            crate::core::safe_write::backup(path, &old)?;
+        }
     }
     let written = crate::core::safe_write::write_private(path, content.as_bytes())
         .with_context(|| format!("Failed to write {}", path.display()))?;
