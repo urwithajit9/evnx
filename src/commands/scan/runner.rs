@@ -127,6 +127,9 @@ pub struct ScanRunner {
     /// How many of evnx's own files under `.evnx/` were left out
     /// ([`super::filters::is_evnx_own_file`]), for the one note that says so.
     evnx_own: std::sync::atomic::AtomicUsize,
+    /// The project root, canonical: walked files are named from here in
+    /// fingerprints and the baseline, whatever the path as typed.
+    root: Option<PathBuf>,
 }
 
 impl ScanRunner {
@@ -315,7 +318,28 @@ impl ScanRunner {
                 ..Default::default()
             },
             evnx_own: Default::default(),
+            root: None,
         }
+    }
+
+    /// Name walked files from `root` in fingerprints, the baseline and
+    /// SARIF, so `scan ..` from a subfolder matches `scan` at the root.
+    pub fn with_root(mut self, root: &Path) -> Self {
+        self.root = std::fs::canonicalize(root).ok();
+        self
+    }
+
+    /// `path` from the project root, if it is under it. The folder is
+    /// resolved, not the file, so a symlinked file keeps its own name.
+    fn project_name(&self, path: &Path) -> Option<String> {
+        let root = self.root.as_ref()?;
+        let parent = match path.parent() {
+            Some(p) if !p.as_os_str().is_empty() => p,
+            _ => Path::new("."),
+        };
+        let full = std::fs::canonicalize(parent).ok()?.join(path.file_name()?);
+        let rel = full.strip_prefix(root).ok()?;
+        Some(display_portable(rel))
     }
 
     /// Leave evnx's own files out of `paths` (from the repository root, as
@@ -541,6 +565,7 @@ impl ScanRunner {
             .zip(git.par_iter())
             .map(|(file, view)| {
                 let mut local = ScanResults::new(0);
+                local.project_name = self.project_name(file);
                 if self.verbose {
                     local.log.push((
                         false,
@@ -845,6 +870,7 @@ impl ScanRunner {
                         .commit
                         .as_ref()
                         .and(f.repo_path.clone())
+                        .or_else(|| f.project_file.clone())
                         .unwrap_or_else(|| super::output::file_of(&f.location).to_string());
                     (f.fingerprint.clone(), f.rule_id.clone(), file)
                 })
@@ -1340,11 +1366,23 @@ impl ScanRunner {
         } else {
             finding.variable.as_deref()
         };
+        // From the project root when a walk knows it (QA2-3); a staged or
+        // history path is already the repository's.
+        let project_file = results
+            .project_name
+            .clone()
+            .unwrap_or_else(|| display_portable(path));
         finding.fingerprint = super::suppress::fingerprint(
             &finding.rule_id,
-            &display_portable(path),
+            &project_file,
             fingerprint_name,
             line_text,
+        );
+        finding.project_file = Some(
+            project_file
+                .strip_prefix("./")
+                .unwrap_or(&project_file)
+                .to_string(),
         );
         let here = display_portable(path);
         if let Some((at, m)) = super::suppress::allowing(lines, line, &finding.rule_id) {

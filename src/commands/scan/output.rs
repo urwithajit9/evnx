@@ -1168,8 +1168,22 @@ fn sarif_document(results: &ScanResults) -> serde_json::Value {
         .map(|f| {
             let level = sarif_level(f.severity);
 
-            let (file, line) = split_location(&f.location);
+            let (typed, line) = split_location(&f.location);
             let id = &f.rule_id;
+            // The path from the project root, as SARIF expects, whatever the
+            // path as typed (QA2-3). The fingerprint keeps the `./` a walk
+            // from the root always gave, so alerts uploaded before keep their
+            // identity.
+            let file = f.project_file.as_deref().unwrap_or(typed);
+            let walked = f.project_file.is_some()
+                && f.commit.is_none()
+                && f.git != Some(super::models::GitState::Staged)
+                && typed != super::walk::STDIN_LABEL;
+            let key = if walked {
+                format!("./{file}")
+            } else {
+                file.to_string()
+            };
 
             // ⚠️ Without a fingerprint GitHub tracks an alert by its line
             // number, so inserting a line above a secret closes the old alert
@@ -1178,13 +1192,13 @@ fn sarif_document(results: &ScanResults) -> serde_json::Value {
             // the finding, and someone debugging why two alerts did not merge
             // should be able to see why.
             let fingerprint = match &f.variable {
-                Some(v) => format!("{file}::{v}::{id}"),
+                Some(v) => format!("{key}::{v}::{id}"),
                 None => {
                     let n = ordinals
-                        .entry((file.to_string(), id.to_string()))
+                        .entry((key.clone(), id.to_string()))
                         .or_insert(0);
                     *n += 1;
-                    format!("{file}::{id}::#{n}")
+                    format!("{key}::{id}::#{n}")
                 }
             };
 

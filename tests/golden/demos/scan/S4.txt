@@ -156,7 +156,7 @@ $ evnx scan . --format sarif --exit-zero
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "./.env"
+                  "uri": ".env"
                 },
                 "region": {
                   "startLine": 1
@@ -183,7 +183,7 @@ $ evnx scan . --format sarif --exit-zero
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "./.env"
+                  "uri": ".env"
                 },
                 "region": {
                   "startLine": 2
@@ -210,7 +210,7 @@ $ evnx scan . --format sarif --exit-zero
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "./.env"
+                  "uri": ".env"
                 },
                 "region": {
                   "startLine": 3
@@ -236,7 +236,7 @@ $ evnx scan . --format sarif --exit-zero
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "./.env"
+                  "uri": ".env"
                 },
                 "region": {
                   "startLine": 4

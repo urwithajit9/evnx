@@ -112,8 +112,10 @@ pub struct ScanOptions {
     pub reason: Option<String>,
     /// `--rules <file>`: rule files for this run only (C6).
     pub rule_files: Vec<String>,
-    /// The folder holding the `.evnx.toml` in force, else the current one:
-    /// where `.evnx/rules` and `.evnx/baseline.json` are (C5, C6).
+    /// The folder holding the `.evnx.toml` in force, else the repository's
+    /// top, else the current one ([`project_root`]): where `.evnx/rules` and
+    /// `.evnx/baseline.json` are (C5, C6), and what fingerprints name files
+    /// from.
     pub project_root: std::path::PathBuf,
     /// `pretty`, `json`, `sarif` or `github`.
     pub format: OutputFormat,
@@ -496,6 +498,7 @@ pub fn run(opts: ScanOptions) -> Result<Verdict, anyhow::Error> {
         .with_include_ignored(opts.include_ignored)
         .with_max_file_size(opts.max_file_size)
         .with_min_severity(min_severity)
+        .with_root(&opts.project_root)
         .with_baseline(
             baseline,
             opts.update_baseline.then(|| baseline_path.clone()),
@@ -530,6 +533,21 @@ pub fn run(opts: ScanOptions) -> Result<Verdict, anyhow::Error> {
     } else {
         Verdict::Clean
     })
+}
+
+/// Where a scan's project files live: the folder of the `.evnx.toml` in force,
+/// else the top of the git repository `here` is in, else `here` (QA2-3). So
+/// `cd sub && evnx scan ..` reads and writes the same baseline and rules as a
+/// scan at the root.
+pub fn project_root(
+    config: Option<&std::path::Path>,
+    here: &std::path::Path,
+) -> std::path::PathBuf {
+    config
+        .and_then(|p| p.parent())
+        .map(std::path::Path::to_path_buf)
+        .or_else(|| git_blobs::toplevel(here, "scan").ok())
+        .unwrap_or_else(|| here.to_path_buf())
 }
 
 #[cfg(test)]

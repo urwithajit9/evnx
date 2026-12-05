@@ -554,11 +554,8 @@ fn run() -> Result<Verdict, EvnxError> {
             match action {
                 Some(evnx::cli::ScanAction::Rules { command }) => {
                     use evnx::cli::RulesCommand;
-                    let project_root = config_source
-                        .as_deref()
-                        .and_then(|p| p.parent())
-                        .map(Path::to_path_buf)
-                        .unwrap_or_else(|| here.clone());
+                    let project_root =
+                        commands::scan::project_root(config_source.as_deref(), &here);
                     let configured = cfg.scan.patterns.clone().unwrap_or_default();
                     match command {
                         RulesCommand::List { category, output } => commands::scan::rules_cmd::list(
@@ -712,11 +709,7 @@ fn run() -> Result<Verdict, EvnxError> {
                         update_baseline,
                         reason,
                         rule_files,
-                        project_root: config_source
-                            .as_deref()
-                            .and_then(|p| p.parent())
-                            .map(Path::to_path_buf)
-                            .unwrap_or_else(|| here.clone()),
+                        project_root: commands::scan::project_root(config_source.as_deref(), &here),
                         format: match output.resolved() {
                             evnx::cli::args::ScanFormat::Pretty => {
                                 commands::scan::OutputFormat::Pretty

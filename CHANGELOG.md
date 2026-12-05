@@ -139,6 +139,16 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   real key right below a test key was not reported. A marker on a line of its
   own still covers the line below it. A marker's warning (no reason, unknown
   reason code) is printed once, with the marker's own line number.
+- **`evnx scan` names a file the same way however the path was typed.** A
+  baseline written at the root no longer reports every finding as new from
+  `cd sub && evnx scan ..` or with `--baseline ../.evnx/baseline.json`:
+  fingerprints and baseline entries name files from the project root. Without
+  a `.evnx.toml`, the default baseline and `.evnx/rules` are found at the top
+  of the git repository rather than in the current folder, so
+  `--update-baseline` from a subfolder updates the root's baseline. SARIF
+  names files from the project root (`app.yml`, not `../app.yml` or
+  `./app.yml`); its fingerprints are unchanged for a scan run at the root.
+  The `location` and `file` fields still show the path as typed.
 
 ### Security
 

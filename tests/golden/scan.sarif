@@ -26,7 +26,7 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "./.env"
+                  "uri": ".env"
                 },
                 "region": {
                   "startLine": 2

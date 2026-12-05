@@ -40,6 +40,7 @@
 //!     // What git says about the file, inside a repository (I-285).
 //!     git: None,
 //!     repo_path: None,
+//!     project_file: None,
 //!     in_commit: None,
 //!     on_remote: None,
 //!     note: None,
@@ -187,6 +188,12 @@ pub struct Finding {
     /// --path` (I-286). Display only.
     #[serde(skip)]
     pub repo_path: Option<String>,
+
+    /// The file's path from the project root, however the path was typed
+    /// (`scan ..`, `scan repo/`, from a subfolder): what the fingerprint, the
+    /// baseline and SARIF name. `None` where nothing is known.
+    #[serde(skip)]
+    pub project_file: Option<String>,
 
     /// Whether a commit holds the file (any branch or tag): `Some(false)` for
     /// a file that is staged and in no commit, which gets "unstage it", not a
@@ -407,6 +414,7 @@ impl Finding {
             public_prefix: None,
             git: None,
             repo_path: None,
+            project_file: None,
             in_commit: None,
             on_remote: None,
             note: None,
@@ -490,6 +498,10 @@ pub struct ScanResults {
     /// (RM-74), so stderr reads the same whatever the thread count.
     #[serde(skip)]
     pub log: Vec<(bool, String)>,
+    /// While a walk scans one file: its path from the project root, for the
+    /// findings' fingerprints. `None` keeps the path as given.
+    #[serde(skip)]
+    pub project_name: Option<String>,
     /// What the run was configured to leave out, so a clean result can be read
     /// for what it covers. `None` until the runner sets it.
     #[serde(default)]
@@ -768,6 +780,7 @@ impl ScanResults {
             medium_confidence: 0,
             low_confidence: 0,
             log: Vec::new(),
+            project_name: None,
             effective_config: None,
             skipped_dirs: Vec::new(),
             local_rewrite: None,
