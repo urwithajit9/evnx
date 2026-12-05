@@ -111,6 +111,10 @@ pub enum LayoutError {
         here: usize,
         reference: usize,
     },
+    /// The new order would put `var` below `key`, whose value uses `${var}`:
+    /// a reader that expands top to bottom (evnx, Docker Compose) could no
+    /// longer read `key`.
+    BreaksReference { key: String, var: String },
     /// The file is not UTF-8 text.
     NotUtf8,
     /// A self-check on the result failed. A bug in evnx, not in the file.
@@ -143,6 +147,12 @@ impl fmt::Display for LayoutError {
                 "line {line}: this comment also appears in the template, and this file has \
                  {here} copies of it to the template's {reference}, so which one is this file's \
                  own cannot be decided; edit or remove a copy"
+            ),
+            LayoutError::BreaksReference { key, var } => write!(
+                f,
+                "aligning would put {var} below {key}, whose value uses ${{{var}}}, so {key} \
+                 could no longer be read; put {var} above {key} in the template, or write the \
+                 value without it"
             ),
             LayoutError::NotUtf8 => write!(f, "not UTF-8 text"),
             LayoutError::Internal(what) => {
@@ -692,6 +702,36 @@ impl Reference {
             return fail("an assignment went missing");
         }
 
+        // A reference that read before still reads: moving an extra key below
+        // a template key that uses it breaks expansion (`${HOST}` assigned
+        // below), and the file would no longer load. Keys only in the error.
+        let expanding = Parser::default();
+        let broken = |text: &str| -> HashSet<(usize, String)> {
+            expanding
+                .parse_document(&strip(text))
+                .problems
+                .iter()
+                .filter_map(|p| match &p.error {
+                    ParseError::ForwardReference { var, .. }
+                    | ParseError::UndefinedVariable { var, .. } => Some((p.span.line, var.clone())),
+                    _ => None,
+                })
+                .collect()
+        };
+        let vars_before: HashSet<String> = broken(target).into_iter().map(|(_, v)| v).collect();
+        if let Some((line, var)) = broken(&plan.output)
+            .into_iter()
+            .filter(|(_, v)| !vars_before.contains(v))
+            .min()
+        {
+            let key = after
+                .entries
+                .iter()
+                .find(|e| e.span.line <= line && line <= e.span.end_line)
+                .map_or_else(String::new, |e| e.key.clone());
+            return Err(vec![LayoutError::BreaksReference { key, var }]);
+        }
+
         // No comment is lost: every text appears at least as often as before.
         let count = |doc: &super::parser::Document| {
             let mut m: HashMap<String, usize> = HashMap::new();
@@ -926,7 +966,7 @@ REDIS_URL=redis://dev
         let target = concat!(
             "REDIS_URL=\"redis://u:p@h:6379/0?a=b#frag\" # inline note\n",
             "DB_PORT='5432'\n",
-            "export DB_HOST=\"tab\\there \\\"q\\\" \\$NOT ${DB_PORT} $HOME\"\n",
+            "export DB_HOST=\"tab\\there \\\"q\\\" \\$NOT ${UNSET_NAME} $HOME\"\n",
         );
         let p = align(REF, target);
         for line in target.lines() {
@@ -1036,6 +1076,27 @@ REDIS_URL=r
         let p = align(REF, target);
         assert_eq!(p.output.matches("# === Database ===").count(), 1);
         assert_eq!(p.target_comments, 0);
+    }
+
+    /// An extra key that a template key's value uses would end up below it,
+    /// which no reader expanding top to bottom can read: refused.
+    #[test]
+    fn a_move_that_breaks_a_reference_is_refused() {
+        let e = errors("URL=\n", "HOST=db\nURL=http://${HOST}/x\n");
+        assert_eq!(
+            e,
+            [LayoutError::BreaksReference {
+                key: "URL".into(),
+                var: "HOST".into()
+            }]
+        );
+        // A file that was already broken that way is not made worse: aligned.
+        assert!(
+            Reference::parse("URL=\n")
+                .unwrap()
+                .align("URL=http://${HOST}/x\nHOST=db\n")
+                .is_ok()
+        );
     }
 
     /// The `.env` that `init` wrote before 0.16.1 split the template's

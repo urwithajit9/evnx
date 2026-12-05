@@ -129,6 +129,11 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `.env` (with the template's value, or filling a `# NAME=` placeholder
   there). It used to reach neither file, the summary said "already present",
   and `evnx validate` then reported it missing.
+- **`evnx align` no longer breaks a `${VAR}` reference.** Moving a key below
+  another key whose value uses it (for example an extra `HOST` moved to the
+  end, below `URL=http://${HOST}/x`) left a file that `get`, `run` and
+  `validate` could not read, and `align --check` passed it. `align` now
+  refuses such a move (exit 2), names both keys, and writes nothing.
 
 ### Security
 
