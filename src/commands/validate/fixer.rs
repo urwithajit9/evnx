@@ -320,10 +320,17 @@ pub fn write_fixed_file(
             continue;
         }
         if let Some(value) = env_vars.get(key) {
-            output.push_str(key);
-            output.push('=');
-            output.push_str(&render_value(key, value.expose())?);
-            output.push('\n');
+            let rendered = render_value(key, value.expose())?;
+            let line = format!("{key}={rendered}");
+            // A `# KEY=` placeholder (what `align` writes) is filled where it
+            // stands, as `set`, `sync` and `add` do; otherwise appended.
+            match crate::core::env_set::fill_placeholder_line(&output, key, &line) {
+                Some(filled) => output = filled,
+                None => {
+                    output.push_str(&line);
+                    output.push('\n');
+                }
+            }
         }
     }
 
@@ -409,6 +416,19 @@ mod tests {
     fn b1_a_fixed_multiline_entry_is_replaced_whole() {
         let out = fix("P=\"a\nb\"\nQ=1\n", &["P"], &[("P", "new")]);
         assert_eq!(out, "P=new\nQ=1\n");
+    }
+
+    /// A missing name with a `# NAME=` placeholder (what `align` writes) is
+    /// filled where it stands, as `set`, `sync` and `add` do; one without is
+    /// appended.
+    #[test]
+    fn a_placeholder_line_is_filled_in_place() {
+        let out = fix(
+            "# A=\nC=3\n# API_TOKEN=\n",
+            &["A", "API_TOKEN", "Z"],
+            &[("A", "1"), ("API_TOKEN", "tok"), ("Z", "z")],
+        );
+        assert_eq!(out, "A=1\nC=3\nAPI_TOKEN=tok\nZ=z\n");
     }
 
     /// `--fix` keeps a leading BOM when line 1 is not the line it repairs:

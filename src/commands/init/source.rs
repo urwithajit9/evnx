@@ -272,6 +272,9 @@ pub fn scan(root: &Path) -> Result<Scan> {
     for v in found.values_mut() {
         v.defaulted = all_defaulted.get(&v.name).copied().unwrap_or(false);
     }
+    // A name ending in `_` is a prefix being put together
+    // (`process.env.MYAPP_ + key`, an `env_prefix`), never a variable.
+    found.retain(|name, _| !name.ends_with('_'));
 
     Ok(Scan {
         found: found.into_values().collect(),
@@ -453,11 +456,16 @@ fn pydantic_fields(text: &str) -> Vec<PyField> {
                     .skip(1)
                     .any(|args| field_default.is_match(args)),
             };
+            // `AliasChoices("A", "B")`: pydantic takes whichever is set, so
+            // none of several choices is required on its own.
+            let mut either = false;
             let names: Vec<String> = if let Some(c) = choices.captures(stmt) {
-                quoted
+                let all: Vec<String> = quoted
                     .captures_iter(&c[1])
                     .map(|q| q[1].to_string())
-                    .collect()
+                    .collect();
+                either = all.len() > 1;
+                all
             } else if let Some(c) = validation_alias
                 .captures(stmt)
                 .or_else(|| alias.captures(stmt))
@@ -475,7 +483,7 @@ fn pydantic_fields(text: &str) -> Vec<PyField> {
                 out.push(PyField {
                     name,
                     line: first + 1,
-                    defaulted,
+                    defaulted: defaulted || either,
                 });
             }
         }
@@ -1041,6 +1049,45 @@ mod tests {
             "proposed a prefix: {found:?}"
         );
         assert!(found.iter().any(|n| n == "STRIPE_API_KEY"), "{found:?}");
+    }
+
+    /// A read of a name ending in `_` is a prefix being built, not a
+    /// variable: never proposed, whichever pattern found it.
+    #[test]
+    fn a_name_ending_in_an_underscore_is_never_proposed() {
+        let d = project(&[
+            (
+                "src/app.js",
+                "const v = process.env.MYAPP_ + process.env.REAL_ONE;\n",
+            ),
+            ("cfg.py", "import os\nx = os.getenv(\"CFG_\")\n"),
+        ]);
+        let found = names(&scan(d.path()).unwrap());
+        assert_eq!(found, ["REAL_ONE"], "{found:?}");
+    }
+
+    /// `AliasChoices("A", "B")`: pydantic reads whichever is set, so neither
+    /// is required on its own.
+    #[test]
+    fn alias_choices_are_each_optional() {
+        let d = project(&[(
+            "settings.py",
+            "from pydantic import AliasChoices, Field\n\
+             from pydantic_settings import BaseSettings\n\
+             \n\
+             class S(BaseSettings):\n    \
+                 other: str = Field(validation_alias=AliasChoices(\"OTHER_ONE\", \"OTHER_TWO\"))\n    \
+                 single: str = Field(validation_alias=AliasChoices(\"ONLY_ONE\"))\n",
+        )]);
+        let found = found_with_default(&scan(d.path()).unwrap());
+        assert_eq!(
+            found,
+            [
+                ("ONLY_ONE".into(), false),
+                ("OTHER_ONE".into(), true),
+                ("OTHER_TWO".into(), true),
+            ]
+        );
     }
 
     /// Name and defaulted, for each proposal.

@@ -119,7 +119,8 @@ struct CommandNode {
     /// What the command needs from the network: `local` (files only),
     /// `local-with-network` (local, and some modes reach GitHub, Vercel or the
     /// release list) or `account` (an evnx account and a connection). A
-    /// subcommand has its command's value. `null` for a command the table does
+    /// subcommand has its command's value unless `cli::groups::SUB_NETWORK`
+    /// names it (`scan rules add`/`update` download over https). `null` for a command the table does
     /// not name.
     network: Option<&'static str>,
     /// Spellings that no longer work here, and what replaced them.
@@ -145,6 +146,10 @@ struct ArgNode {
     /// stable handle for them.
     id: String,
     long: Option<String>,
+    /// Other `--long` spellings clap accepts for this flag, hidden ones
+    /// included (`vault revoke --with` for `--user`). Empty when none. Added
+    /// in 0.16.1 under schema 1: an added optional key does not raise it.
+    long_aliases: Vec<String>,
     short: Option<char>,
     help: Option<String>,
     value_name: Option<String>,
@@ -184,6 +189,12 @@ fn arg_node(arg: &clap::Arg) -> ArgNode {
     ArgNode {
         id: arg.get_id().to_string(),
         long: arg.get_long().map(str::to_string),
+        long_aliases: arg
+            .get_all_aliases()
+            .unwrap_or_default()
+            .into_iter()
+            .map(str::to_string)
+            .collect(),
         short: arg.get_short(),
         help: arg.get_help().map(|h| h.to_string()),
         // ⚠️ Only when a value is actually taken. Clap derives a value name for
@@ -249,7 +260,10 @@ fn walk(cmd: &Command, prefix: &[String], out: &mut Vec<CommandNode>) {
             } else {
                 None
             },
-            network: crate::cli::groups::lookup(&path[0]).map(|(_, n)| n.as_str()),
+            network: crate::cli::groups::network_of(
+                &path.iter().map(String::as_str).collect::<Vec<_>>(),
+            )
+            .map(|n| n.as_str()),
             removed: crate::cli::removed::REMOVED
                 .iter()
                 .filter(|r| r.path().iter().copied().eq(path.iter().map(String::as_str)))
@@ -633,6 +647,7 @@ mod tests {
             "\"features\"",
             "\"commands\"",
             "\"path\"",
+            "\"long_aliases\"",
         ] {
             assert!(json.contains(key), "missing {key} in the payload");
         }

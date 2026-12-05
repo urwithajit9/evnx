@@ -17,13 +17,15 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Field suggestions in the variable contract:** `spec init`, `init` and
   `add` now list, under each `[vars.NAME]`, the fields the table does not set,
   commented out, as `sshd_config` does: `# description = "…"` from the
-  comment right above the line in `.env.example`, `# format = "url"` when the
+  comment right above the line in `.env.example` (not evnx's own
+  `(required)` marker; a UTF-8 BOM is skipped), `# format = "url"` when the
   name or a sample points to one, `# secret = true`, and
   `# environments = ["production"]`. Uncomment a line to make it so; each one
   either does what its note says or (`# format =` with nothing to suggest)
   fails to parse. A short block above the first table lists the fields once.
-  `spec check` adds one line when a suggested field is still commented out
-  (`-v` names them; the exit code does not change). Off with
+  `spec check` adds one line when the contract still has such a line with a
+  value commented out under a table (`-v` names them; the exit code does not
+  change). A contract with hints off, or written by hand, gets no such line. Off with
   `[spec] hints = false` in `.evnx.toml`, or `spec init --no-hints`.
 - **A pre-commit hook for `align`:** `evnx-align` runs
   `evnx align --check --skip-without-env`, which writes nothing and fails the
@@ -31,6 +33,10 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **JSON stability rule, written down:** an added optional key never raises
+  `schema_version`; removing or renaming a key, or changing its type, does
+  (`docs/STABILITY.md`). During 0.16.x a patch may add small opt-in flags and
+  settings that change no existing default (`docs/RELEASING.md`).
 - **`evnx validate` warns about a secret-like name under a browser prefix,
   whatever its value.** `NEXT_PUBLIC_API_SECRET=changeme123` or
   `PUBLIC_DB_PASSWORD=hunter2` used to pass because the value did not look
@@ -41,14 +47,75 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (`public_secret`) that names the prefix and the framework. Publishable,
   public, anon and site keys are left alone. A real-looking secret value there
   is still the error it was, reported once.
+- **`evnx commands --json`** lists each argument's other `--long` spellings in
+  a new `long_aliases` key (`vault revoke --with`, `vault share --user`, the
+  hidden `--password-file`), so a checker built on it accepts them. `schema`
+  stays 1: an added optional key does not raise it (see `docs/STABILITY.md`).
+  (`public_secret_name`) that names the prefix and the framework. It has its
+  own type, so `--ignore public_secret_name` turns it off and leaves the
+  `public_secret` error for a real-looking secret value in place. Publishable,
+  public, anon and site keys are left alone, and so are names that end in
+  `_URL`, `_URI`, `_ENDPOINT`, `_MODE` or `_ENABLED` (`REACT_APP_TOKEN_URL`,
+  `EXPO_PUBLIC_PRIVATE_MODE`). A real-looking secret value there is still the
+  error it was, reported once.
 
 ### Fixed
 
+- **Help that did not match what the command does:** `evnx set --help` said
+  nothing outside the file is touched (in a git repository it adds `*.bak` to
+  `.gitignore`) and did not say a `# NAME=` placeholder is filled in place;
+  `sync --prune` without a terminal and without `--yes` exits 4, not 2 (help
+  and README); `platform push --help` called `--prune` "coming"; `add --help`
+  ran its subcommand list into one paragraph and left out `import`, and
+  `add custom --help` / `add import --help` ran their examples together;
+  `railway` is marked experimental in every `--to` list; `cloud run --help`
+  now says every vault key is injected on top of the inherited environment,
+  and points to `--include`; `cloud` and `platform` no longer end with a period
+  in `evnx commands`.
+- **`evnx doctor --fix --yes`** is accepted, as on every other command that
+  writes (`doctor --fix` asks nothing).
+- **`evnx spec init -n` / `--dry-run`** print the contract and write nothing,
+  as `--stdout` does.
+- **`evnx remove X`** no longer asks "Did you mean X?" when X is only in a file
+  out of scope; the line that says where it is stays.
+- **`evnx platform diff` says `create`** for a key only the local file has, the
+  word `platform push` uses (`--format json` keeps `"add"`).
+- **`evnx migrate --to github`:** a run stopped because secrets already exist
+  (without `--overwrite` or `--skip-existing`), or because GitHub listed too
+  many, now ends with "evnx stopped before making changes" instead of "No
+  verdict". The migrate banner says what it does: it prints a provider's own
+  commands, or uploads to GitHub.
+- **`evnx auth login` without a terminal** says to pass `--email` and
+  `--password-stdin` (or use a token in CI) instead of "IO error: not a
+  terminal".
+- **`evnx sync -q` prints nothing on a successful write.** It printed the
+  "Variables to Add", "Only in …" and "Missing Variables" boxes. Under
+  `--check` they still print, since there they are the finding.
+- **`evnx run -q` keeps the warning about proxy and certificate variables.**
+  `-q` hides notices, and its help says warnings still print.
+- **`evnx platform` with no Vercel token exits 10** ("not signed in"), as
+  its help says. It exited 2.
+- **`evnx get` no longer says it "stopped before making changes".** It never
+  changes anything. A secret read without `--reveal` (still exit 4) now ends
+  with "evnx did not print the value", and so does a name on a line evnx
+  cannot read (still exit 2).
+- **`evnx run` with masking exits when the command does.** A background
+  process the command started (`sh -c 'server &'`) kept the output pipes open,
+  and evnx waited for it after the command had exited or been stopped by a
+  forwarded SIGTERM, so a cancelled CI job kept running. evnx now copies what
+  the command wrote and exits with its status.
+- **`--skip-without-env --format json` prints a JSON document.** `validate`,
+  `align`, `diff`, `doctor` and `sync --check` printed nothing on stdout when
+  they skipped, so a `jq` step got empty input. They now print
+  `{"run": …, "skipped": true, "reason": "…"}`. `-q` hides the skip line, as
+  it hides every other line on success.
 - **`evnx set` fills a `# NAME=` placeholder where it stands.** `evnx align`
   writes `# KEY=` for a name the file lacks; `evnx set KEY=…` used to append
   a new line and leave the placeholder, so a second `align` was needed. Only
   an empty, commented-out assignment of that exact name is filled, and only
-  when there is one; otherwise the value is appended as before. (`set --fill`
+  when there is one; otherwise the value is appended as before. A `# KEY=`
+  line inside another variable's quoted multiline value belongs to that value
+  and is never filled. (`set --fill`
   uses the same writer.) `evnx sync --direction reverse` does the same: a name
   with a placeholder is filled in place, and only the others go under
   `# Added by evnx sync` (the heading is left out when nothing is appended).
@@ -81,11 +148,124 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `model_config = SettingsConfigDict(...)` or `class Config` in front, an
   `alias=` or `validation_alias=` used as written, and the name kept as
   written under `case_sensitive=True`. A field with a default (`= None`,
-  `= False`, `Field(default=...)`) is proposed as optional. Methods, nested
+  `= False`, `Field(default=...)`) is proposed as optional, and so is each
+  name of an `AliasChoices("A", "B")`, since pydantic needs only one. Methods, nested
   classes, `ClassVar` and private `_fields` are skipped.
 - **`evnx init --from-source`** no longer proposes a prefix as a variable: a
   pydantic-settings `env_prefix="MYAPP_"` in a config file was listed as
   `MYAPP_`. A name ending in `_` is never proposed.
+- **`evnx remove` keeps the neighbouring comments in `.evnx.toml`.**
+  Removing a variable took the suggestion lines of the table above it, left
+  its own under that table, and, for the first variable, deleted the comment
+  block at the top of the file. Now only the removed table's own lines go.
+- **`evnx validate --fix` fills a `# NAME=` placeholder where it stands**, as
+  `set`, `sync --direction reverse` and `add` do, instead of appending the
+  name at the end and leaving the placeholder (which `align --check` then
+  reported).
+- **A fresh `evnx init` project passes `evnx align --check`** (and so the
+  `evnx-align` pre-commit hook). The `.env` that `init` writes now has the
+  template's comment lines under its own first line; it used to write
+  `# (required - must be set)` on a line of its own where the template says
+  `# … (required)`. `evnx align` on a `.env` written that way by an older
+  `init` now replaces those lines with the template's instead of keeping both.
+- **A read-only env file is refused by every command that edits it.**
+  `evnx align`, `evnx validate --fix` and `evnx sync` replaced a file whose
+  mode had no write bit, while `set`, `remove` and `add` refused it. All of
+  them now stop with "… is read-only, so nothing was changed" (exit 2) before
+  writing anything.
+- **`evnx add` and `evnx sync` keep a `.bak` of the `.env` they change**, as
+  `evnx set` does, and record it for `evnx history`. `evnx undo` used to go
+  back to the copy from an earlier `set`, dropping every name added since;
+  it now reverts only the last change.
+- **`evnx sync` keeps a CRLF file CRLF.** The lines it added to a file with
+  Windows line endings ended in LF, and `evnx align` then refused the file
+  for its mixed line endings.
+- **`evnx validate` no longer calls an empty optional variable a
+  placeholder.** `OPT=` with `required = false` in `.evnx.toml` (as
+  `init --from-source` writes for a field with a default) failed with
+  "OPT looks like a placeholder". An empty value is still a placeholder for a
+  variable that is required, or that has no contract.
+- **`evnx add` masks the template values it reports.** When a name was
+  already in `.env.example` with another value, the message and the JSON
+  `existing` and `new` fields printed both values in full, a URL's password
+  included. They are now masked as `evnx validate` masks them
+  (`postgres://user:***@host/db`, `***` for a secret).
+- **`evnx add` no longer drops a name the template has with another value.**
+  The template keeps its value, as before, but the name now also reaches
+  `.env` (with the template's value, or filling a `# NAME=` placeholder
+  there). It used to reach neither file, the summary said "already present",
+  and `evnx validate` then reported it missing.
+- **`evnx align` no longer breaks a `${VAR}` reference.** Moving a key below
+  another key whose value uses it (for example an extra `HOST` moved to the
+  end, below `URL=http://${HOST}/x`) left a file that `get`, `run` and
+  `validate` could not read, and `align --check` passed it. `align` now
+  refuses such a move (exit 2), names both keys, and writes nothing.
+- **`evnx scan`: an `evnx:allow` marker at the end of a line covers that line
+  only.** It used to silence the same rule on the next line too, so a second,
+  real key right below a test key was not reported. A marker on a line of its
+  own still covers the line below it. A marker's warning (no reason, unknown
+  reason code) is printed once, with the marker's own line number.
+- **`evnx scan` names a file the same way however the path was typed.** A
+  baseline written at the root no longer reports every finding as new from
+  `cd sub && evnx scan ..` or with `--baseline ../.evnx/baseline.json`:
+  fingerprints and baseline entries name files from the project root. Without
+  a `.evnx.toml`, the default baseline and `.evnx/rules` are found at the top
+  of the git repository rather than in the current folder, so
+  `--update-baseline` from a subfolder updates the root's baseline. SARIF
+  names files from the project root (`app.yml`, not `../app.yml` or
+  `./app.yml`); its fingerprints are unchanged for a scan run at the root.
+  The `location` and `file` fields still show the path as typed.
+- **`evnx scan --update-baseline` on a narrower run no longer drops accepted
+  findings.** Run on one path, with `--severity` or `--confidence`, with
+  `--staged` or with `--history`, it replaced the whole baseline with what
+  that run saw, so the next full scan failed on findings already accepted. An
+  entry is now removed only when the run read its file with no severity or
+  confidence floor and did not find it, or when the file is gone; everything
+  else is kept. The line it prints says how many entries were added, removed
+  and kept, and, when one value sits on several lines, `3 findings, 2 unique
+  (1 duplicate fingerprint)`.
+- **`evnx scan` reports a percent-encoded value that holds a key once.** A
+  value such as `k%3Dsk_live_…%26x%3D1` was reported twice with the same
+  fingerprint, once as written and once decoded.
+- **`evnx scan` next steps fit where the file is.** Outside a git repository
+  the scan no longer advises `git filter-repo` and a force push; it says to
+  remove the keys from the history of the repository the files live in, if
+  any. In a repository, a source file such as `app.yml` is no longer deleted
+  from all history: the advice is `git filter-repo --replace-text`, which
+  keeps the file and removes the key; env files and key files are still
+  removed whole. A repository with no remote is not told to force push.
+- **`evnx scan` finds a password in a URL with an empty user name**, such as
+  `redis://:PASSWORD@host:6379/0`, the usual way to write a Redis URL.
+- **`evnx scan` no longer calls a private-key header with a few bytes under
+  it a live key.** A body too short to be a key is reported with medium
+  confidence and "looks like a key header; the body is too short to be a
+  key". Severity is unchanged.
+- **`evnx scan --staged <path>`** with a path that does not exist and that git
+  does not know exits 2, as a walk does; it used to say "nothing staged" and
+  exit 0, so a typo passed a gate.
+- **`evnx scan --history`** in a repository with no commit yet says "no
+  commits yet, nothing scanned" and exits 0, instead of git's "ambiguous
+  argument 'HEAD'" and exit 2. The `scanning` line names a file changed in
+  several commits once.
+- **`evnx scan -q`** no longer prints the dimmed `config` line. When a
+  committed `.evnx.toml` weakens the scan, that is said as a warning.
+- **`evnx scan hook status`** mentions the other hook when it is installed
+  (`also installed: …/pre-push`), and says that `hooks.evnx-scan false` turns
+  off both hooks. `evnx scan hook --help` points pre-commit and prek users at
+  the `evnx-scan` hook id.
+- **`evnx scan` next steps for a staged env file** no longer say "leave it
+  git-ignored" about a file git does not ignore; they say to make sure
+  `.gitignore` covers it.
+- **`evnx scan --help`:** `--exclude` no longer shows
+  `[default: .env.example]`, which read as if passing `--exclude` stopped
+  skipping the template; the `.env.example` family is always skipped.
+- **`evnx scan` folder walks skip `.mypy_cache`, `.pytest_cache`,
+  `.ruff_cache` and `.tox`**, like `__pycache__` (unless git tracks files in
+  them). They hold tool output, and their files filled the `scanning` line.
+- **`evnx commands --json`** marks `scan rules add` and `scan rules update`
+  as `local-with-network`: both download a rule pack over https.
+  `MYAPP_`. A name ending in `_` is never proposed, whatever reads it
+  (`process.env.MYAPP_`, `os.getenv("CFG_")`).
 
 ### Security
 

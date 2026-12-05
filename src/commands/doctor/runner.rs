@@ -162,7 +162,10 @@ fn run_checks(
     // pointed at the wrong checkout passed.
     if env_files(&project_root).is_empty() {
         if skip_without_env {
-            verdict::skipped(&format!("no env file in {}", project_root.display()));
+            verdict::skipped_as(
+                &format!("no env file in {}", project_root.display()),
+                json_output.then_some(1),
+            )?;
             return Ok(Verdict::Clean);
         }
         if !template.exists(&project_root)

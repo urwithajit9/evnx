@@ -45,12 +45,7 @@ pub fn resolve(
             check_shape(t.trim()).with_context(|| format!("{ENV_TOKEN} is set but unusable"))?;
             Ok(SecretString::new(t.trim()))
         }
-        _ => bail!(
-            "no Vercel token.\n  \
-             Set {ENV_TOKEN}, or pass --token-file <path> (a file holding only the token).\n  \
-             There is no --token flag on purpose: a value on the command line lands in shell history.\n  \
-             Create a token at https://vercel.com/account/tokens"
-        ),
+        _ => Err(crate::platform::error::PlatformError::NoToken.into()),
     }
 }
 

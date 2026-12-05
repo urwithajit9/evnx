@@ -16,6 +16,9 @@ Options:
           
           With `--all` it repairs the same things and nothing more: it never runs `validate --fix`.
 
+  -y, --yes
+          Accepted with --fix, as on every other command that writes: `doctor --fix` asks nothing, so there is nothing to confirm
+
       --all
           Also run `validate`, `sync --check` and `scan`, in one report.
           

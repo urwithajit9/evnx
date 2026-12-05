@@ -198,7 +198,10 @@ pub fn run(opts: DiffOptions) -> Result<Verdict> {
     // template and no `.env`. Only the environment file is skipped — a missing
     // template is still "could not run".
     if opts.skip_without_env && !std::path::Path::new(&opts.env).exists() {
-        crate::core::verdict::skipped(&format!("{} not found", opts.env));
+        crate::core::verdict::skipped_as(
+            &format!("{} not found", opts.env),
+            (opts.format == "json").then_some(SCHEMA_VERSION),
+        )?;
         return Ok(Verdict::Clean);
     }
 

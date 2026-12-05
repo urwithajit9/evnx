@@ -324,6 +324,43 @@ fn s6_a_grandchild_is_not_signalled() {
     }
 }
 
+/// A grandchild that keeps the masking pipes open does not keep evnx alive:
+/// once the child is gone (here by a forwarded SIGTERM), evnx exits with its
+/// status, as a CI cancel expects.
+#[test]
+fn s6b_a_grandchild_holding_the_pipes_does_not_hold_evnx_after_a_signal() {
+    let p = Project::new().env(ENV);
+    let script = "sleep 30 & echo $! > gpid.tmp; mv gpid.tmp gpid; \
+                  echo $$ > pid.tmp; mv pid.tmp pid; wait";
+    let evnx = local(&p, true, script);
+    poll("the child to start", START, || p.join("pid").exists());
+    let grandchild = read_pid(p.path(), "gpid");
+    send(TERM, evnx.id());
+    let d = finish(evnx, DEADLINE);
+    let _ = Command::new("sh")
+        .args(["-c", &format!("kill -KILL {grandchild}")])
+        .status();
+    assert_died_of(&d, true, TERM);
+}
+
+/// The same when the child exits on its own: its output is all there, and its
+/// exit code comes back without waiting for the grandchild.
+#[test]
+fn s6c_a_grandchild_holding_the_pipes_does_not_hold_evnx_after_an_exit() {
+    let p = Project::new().env(ENV);
+    let script = "sleep 30 & echo $! > gpid.tmp; mv gpid.tmp gpid; \
+                  echo 'last words hunter22hunter'; exit 3";
+    let d = finish(local(&p, true, script), DEADLINE);
+    if p.join("gpid").exists() {
+        let grandchild = read_pid(p.path(), "gpid");
+        let _ = Command::new("sh")
+            .args(["-c", &format!("kill -KILL {grandchild}")])
+            .status();
+    }
+    assert_eq!(d.status.code(), Some(3), "{}", d.stderr);
+    assert!(d.stdout.contains("last words ***"), "{:?}", d.stdout);
+}
+
 // ─── S7: a reader that goes away ends the child ──────────────────────────
 
 #[test]

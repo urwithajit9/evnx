@@ -259,9 +259,11 @@ pub fn classify(e: anyhow::Error) -> EvnxError {
     if e.chain().any(|c| c.is::<Footed>()) {
         return EvnxError::Footed(e);
     }
-    if e.chain()
-        .any(|c| c.is::<NeedsConfirmation>() || c.is::<crate::utils::prompt::NoTerminal>())
-    {
+    if e.chain().any(|c| {
+        c.is::<NeedsConfirmation>()
+            || c.is::<crate::utils::prompt::NoTerminal>()
+            || c.is::<verdict::Withheld>()
+    }) {
         return EvnxError::NeedsConfirmation(e);
     }
     // A cloud failure that has its own exit code (X3: 10-15) keeps the same
@@ -305,6 +307,9 @@ fn footer(error: &EvnxError) -> String {
         })
     }) {
         return verdict::STOPPED_FOR_YES_LINE.to_string();
+    }
+    if has(|e| e.chain().any(|c| c.is::<verdict::Withheld>())) {
+        return verdict::WITHHELD_LINE.to_string();
     }
     if has(|e| e.chain().any(|c| c.is::<Stopped>())) {
         return verdict::STOPPED_LINE.to_string();

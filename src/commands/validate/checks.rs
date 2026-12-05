@@ -736,14 +736,29 @@ pub fn check_environments(
 }
 
 /// Check 3: Placeholder values
-pub fn check_placeholders(env_vars: &Vars, env_path: &str, ignore: &HashSet<String>) -> Vec<Issue> {
+///
+/// An empty value of a variable the contract does not require here
+/// (`required = false`, or `environments` without this one) is unset, not a
+/// placeholder: there is nothing to replace.
+pub fn check_placeholders(
+    env_vars: &Vars,
+    spec: &crate::core::spec::Spec,
+    env_label: Option<&str>,
+    env_path: &str,
+    ignore: &HashSet<String>,
+) -> Vec<Issue> {
     if ignore.contains(IssueType::PlaceholderValue.as_str()) {
         return Vec::new();
     }
+    let optional = |k: &str| {
+        spec.get(k)
+            .is_some_and(|v| !v.is_required() || !v.applies_to(env_label))
+    };
 
     env_vars
         .iter()
         .map(|(k, v)| (k, v.expose()))
+        .filter(|(k, v)| !(v.is_empty() && optional(k)))
         .filter(|(k, v)| is_placeholder(k, v))
         .map(|(key, _value): (&String, &str)| {
             let suggestion = match key.as_str() {
@@ -823,7 +838,9 @@ pub fn check_public_secrets(
     env_path: &str,
     ignore: &HashSet<String>,
 ) -> Vec<Issue> {
-    if ignore.contains(IssueType::PublicSecret.as_str()) {
+    let skip_value = ignore.contains(IssueType::PublicSecret.as_str());
+    let skip_name = ignore.contains(IssueType::PublicSecretName.as_str());
+    if skip_value && skip_name {
         return Vec::new();
     }
     env_vars
@@ -834,6 +851,9 @@ pub fn check_public_secrets(
             let secret = crate::core::classify::is_secret_shaped(value)
                 || crate::core::classify::url_password(value).is_some();
             if secret && !is_placeholder(name, value) {
+                if skip_value {
+                    return None;
+                }
                 return Some(Issue {
                     severity: Severity::Error,
                     issue_type: IssueType::PublicSecret,
@@ -851,12 +871,12 @@ pub fn check_public_secrets(
                     auto_fixable: false,
                 });
             }
-            if !secret_like_public_name(name, prefix) {
+            if skip_name || !secret_like_public_name(name, prefix) {
                 return None;
             }
             Some(Issue {
                 severity: Severity::Warning,
-                issue_type: IssueType::PublicSecret,
+                issue_type: IssueType::PublicSecretName,
                 variable: name.clone(),
                 message: format!(
                     "{name} is named like a secret under {prefix}, which {tool} ships in \
@@ -881,12 +901,18 @@ pub fn check_public_secrets(
 /// `_TOKEN`, …), or the words PASSWORD, SECRET, PRIVATE or TOKEN anywhere.
 /// Names that are public by design are left out: a publishable or public key
 /// (already ignored by the name rule), a Supabase anon key, a reCAPTCHA site
-/// key.
+/// key. So are names whose last segment says what kind of value it is rather
+/// than a secret: `REACT_APP_TOKEN_URL`, `VITE_OIDC_TOKEN_ENDPOINT`,
+/// `EXPO_PUBLIC_PRIVATE_MODE`.
 fn secret_like_public_name(name: &str, prefix: &str) -> bool {
     use crate::core::classify::{Strictness, is_secret_name};
     let upper = name.to_uppercase();
     let rest = upper.strip_prefix(prefix).unwrap_or(&upper);
     if ["ANON_KEY", "SITE_KEY"].iter().any(|p| rest.ends_with(p)) {
+        return false;
+    }
+    let last = rest.rsplit('_').next().unwrap_or(rest);
+    if rest.contains('_') && ["URL", "URI", "ENDPOINT", "MODE", "ENABLED"].contains(&last) {
         return false;
     }
     is_secret_name(rest, Strictness::Strict)

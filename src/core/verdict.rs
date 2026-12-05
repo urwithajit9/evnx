@@ -60,9 +60,27 @@ impl Verdict {
 /// `what` says why, e.g. `.env not found`. For pre-commit hooks on a fresh
 /// clone (`sync --skip-without-env`, `diff --skip-without-env`), where exit 2
 /// would block every new contributor's first commit. A skip is said, never
-/// silent: a clean exit that checked nothing must not read like a pass.
+/// silent: a clean exit that checked nothing must not read like a pass —
+/// except under `-q`, which prints nothing on success.
 pub fn skipped(what: &str) {
-    eprintln!("· {what} — nothing to check, skipped");
+    if !crate::utils::ui::is_quiet() {
+        eprintln!("· {what} — nothing to check, skipped");
+    }
+}
+
+/// [`skipped`], and with `--format json` (`json` is the output's schema
+/// version) a document on stdout as well: `{"run": …, "skipped": true,
+/// "reason": what}`, so a `jq` step reads a skip instead of empty input.
+pub fn skipped_as(what: &str, json: Option<u32>) -> anyhow::Result<()> {
+    skipped(what);
+    match json {
+        Some(schema) => crate::core::json::emit(
+            &serde_json::json!({ "skipped": true, "reason": what }),
+            schema,
+            None,
+        ),
+        None => Ok(()),
+    }
 }
 
 /// How far a command got before it failed. Only the wording differs.
@@ -234,6 +252,24 @@ impl std::fmt::Display for Footed {
 }
 
 impl std::error::Error for Footed {}
+
+/// `get` withheld a value it was asked to print (a secret without
+/// `--reveal`): exit 4, as a confirmation nobody gave. Its footer says what did
+/// not happen, since `get` never changes anything.
+#[derive(Debug)]
+pub struct Withheld(pub String);
+
+impl std::fmt::Display for Withheld {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Withheld {}
+
+/// The footer of a [`Withheld`] value.
+pub const WITHHELD_LINE: &str =
+    "evnx did not print the value (exit 4). Run one of the commands above.";
 
 /// A [`Footed`] error.
 pub fn footed(message: Option<String>, footer: impl Into<String>) -> anyhow::Error {

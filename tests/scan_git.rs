@@ -291,7 +291,7 @@ fn t_i286_history_advice_names_the_committed_file() {
     let (code, stdout, _) = scan(&d, &[]);
     assert_eq!(code, 1, "{stdout}");
     assert!(
-        stdout.contains("git filter-repo --path src/main.py --invert-paths"),
+        stdout.contains("history of src/main.py: git filter-repo --replace-text"),
         "{stdout}"
     );
     assert!(!stdout.contains("--path .env"), "{stdout}");
@@ -338,17 +338,63 @@ fn t_i286_a_named_ignored_file_says_nothing_was_committed() {
     assert!(stdout.contains("git ignores .env"), "{stdout}");
 }
 
-/// Outside a repository the advice is today's, with the real path.
+/// Outside a repository there is no history here: no `git filter-repo`, no
+/// force push, under a scan that says "not a git repository".
 #[test]
-fn t_i286_outside_a_repository_the_history_advice_names_the_file() {
+fn t_i286_outside_a_repository_there_is_no_history_advice() {
     let d = TempDir::new().unwrap();
     fs::create_dir_all(d.path().join("config")).unwrap();
     fs::write(d.path().join("config/app.yml"), format!("key: {AWS}\n")).unwrap();
     let (_, stdout, _) = scan(&d, &[]);
+    assert!(!stdout.contains("filter-repo"), "{stdout}");
+    assert!(!stdout.contains("Force push"), "{stdout}");
     assert!(
-        stdout.contains("git filter-repo --path config/app.yml --invert-paths"),
+        stdout.contains("If these files are in a git repository elsewhere"),
         "{stdout}"
     );
+}
+
+/// A committed source file keeps its code: the key is replaced in history,
+/// the file is not deleted from it. With no remote there is no force push.
+#[test]
+fn a_committed_source_file_gets_replace_text_and_no_force_push_without_a_remote() {
+    let pem = format!(
+        "-----BEGIN {k}-----\n{}\n-----END {k}-----\n",
+        "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7".repeat(3),
+        k = "PRIVATE KEY"
+    );
+    let Some(d) = repo(
+        &[
+            ("app.yml", &format!("key: {AWS}\n")),
+            ("config.env", &format!("K={GH}\n")),
+            ("id.pem", &pem),
+        ],
+        &["app.yml", "config.env", "id.pem"],
+    ) else {
+        return;
+    };
+    let (code, stdout, _) = scan(&d, &[]);
+    assert_eq!(code, 1, "{stdout}");
+    assert!(
+        stdout.contains("git filter-repo --path config.env --path id.pem --invert-paths"),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains(
+            "Remove the keys from the history of app.yml: git filter-repo --replace-text"
+        ),
+        "{stdout}"
+    );
+    assert!(!stdout.contains("--path app.yml"), "{stdout}");
+    assert!(!stdout.contains("Force push"), "{stdout}");
+    assert!(stdout.contains("no remote, so no force push"), "{stdout}");
+    // With a remote, the force push is back.
+    assert!(git(
+        d.path(),
+        &["remote", "add", "origin", "https://example.invalid/r.git"]
+    ));
+    let (_, stdout, _) = scan(&d, &[]);
+    assert!(stdout.contains("Force push"), "{stdout}");
 }
 
 /// Outside a repository nothing is committed: a weak finding's steps said
@@ -466,7 +512,7 @@ fn history_rewrite_is_only_for_committed_format_matches() {
     let (code, stdout, _) = scan(&d, &[]);
     assert_eq!(code, 1, "{stdout}");
     assert!(
-        stdout.contains("git filter-repo --path src/main.py --invert-paths"),
+        stdout.contains("history of src/main.py: git filter-repo --replace-text"),
         "{stdout}"
     );
     assert!(
@@ -579,7 +625,7 @@ fn a_file_in_an_older_commit_keeps_the_history_rewrite() {
     stage(&d, &["src/main.py"]);
     let (_, stdout, _) = scan(&d, &[]);
     assert!(
-        stdout.contains("git filter-repo --path src/main.py --invert-paths"),
+        stdout.contains("history of src/main.py: git filter-repo --replace-text"),
         "{stdout}"
     );
     assert!(!stdout.contains("git restore --staged"), "{stdout}");

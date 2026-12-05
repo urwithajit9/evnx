@@ -79,6 +79,17 @@ fn hex_and_percent_encoding_are_decoded_too() {
     assert_eq!(f["encoded"], "url");
 }
 
+/// A key that percent-encoding leaves readable inside the value is still one
+/// value: one finding, not one as written and one decoded (QA2-4).
+#[test]
+fn a_percent_encoded_value_holding_a_key_is_one_finding() {
+    let enc = format!("k%3D{}%26x%3D1", stripe());
+    let (code, doc, raw) = scan("enc.env", &format!("PCTV={enc}\n"));
+    assert_eq!(code, 1, "{raw}");
+    assert_eq!(doc["secrets_found"], 1, "{raw}");
+    assert_eq!(doc["findings"][0]["rule_id"], "stripe-live-secret-key");
+}
+
 #[test]
 fn a_value_as_written_has_no_encoded_field() {
     let (_, doc, _) = scan(".env", &format!("KEY={}\n", stripe()));

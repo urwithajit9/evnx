@@ -75,6 +75,56 @@ fn t_sf02_json_is_schema_1_from_this_version() {
     );
 }
 
+/// `scan rules add` and `scan rules update` download a pack over https, so
+/// they are not `local` like the rest of `scan`.
+#[test]
+fn scan_rules_add_and_update_are_marked_network() {
+    let net = |name: &str| {
+        support::surface::entries()
+            .into_iter()
+            .find(|e| e.name() == name)
+            .unwrap_or_else(|| panic!("no `{name}`"))
+            .json["network"]
+            .clone()
+    };
+    assert_eq!(net("scan rules add"), "local-with-network");
+    assert_eq!(net("scan rules update"), "local-with-network");
+    assert_eq!(net("scan rules list"), "local");
+    assert_eq!(net("scan"), "local");
+}
+
+/// Flag aliases are listed, so a checker accepts `vault revoke --with`.
+/// Schema stays 1: an added optional key does not raise it.
+#[test]
+fn flag_aliases_are_listed_as_long_aliases() {
+    let Some(revoke) = support::surface::entries()
+        .into_iter()
+        .find(|e| e.name() == "vault revoke")
+    else {
+        return; // a build without `cloud`
+    };
+    let user = revoke
+        .args()
+        .iter()
+        .find(|a| a["long"] == "user")
+        .expect("vault revoke --user");
+    assert!(
+        user["long_aliases"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|a| a == "with"),
+        "{user}"
+    );
+    // Every argument has the key, empty when there is no alias.
+    assert!(
+        support::surface::entries()
+            .iter()
+            .all(|e| e.args().iter().all(|a| a["long_aliases"].is_array()))
+    );
+    assert_eq!(support::surface::payload()["schema"], 1);
+}
+
 /// T-SF-03: `--compact` is one line of the same payload, and needs `--json`.
 #[test]
 fn t_sf03_compact_is_one_line_and_needs_json() {

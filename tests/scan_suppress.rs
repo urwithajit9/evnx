@@ -71,6 +71,25 @@ fn a_marker_for_another_rule_or_a_bare_one_allows_nothing_and_says_so() {
     assert!(err.contains("a bare evnx:allow allows nothing"), "{err}");
 }
 
+/// A marker at the end of a line covers that line only: a second key on the
+/// next line is still reported, and a marker warns once, on its own line.
+#[test]
+fn a_marker_after_code_does_not_reach_the_next_line() {
+    let (s, o) = (stripe(), other_stripe());
+    let d = project(&format!(
+        "TEST_KEY={s} # evnx:allow stripe-live-secret-key reason=bogus-code\n\
+         PROD_KEY={o}\n"
+    ));
+    let (code, doc, err) = scan(&d, &[".env"]);
+    assert_eq!(code, 1, "{doc}");
+    assert_eq!(doc["summary"]["total"], 1);
+    assert_eq!(doc["summary"]["allowed"], 1);
+    assert_eq!(doc["findings"][0]["variable"], "PROD_KEY");
+    assert_eq!(err.matches("unknown reason").count(), 1, "{err}");
+    assert!(err.contains(".env:1: evnx:allow"), "{err}");
+    assert!(!err.contains("does not match"), "{err}");
+}
+
 #[test]
 fn a_marker_without_a_reason_works_and_is_warned_about() {
     let d = project(&format!(

@@ -459,7 +459,7 @@ cat staged.env | evnx validate --env -    # v0.12.0+: stdin, nothing written to 
 evnx parse --format json --values | evnx validate --env - --input-format json   # v0.12.0+
 ```
 
-Detects: missing required variables, placeholder values (`YOUR_KEY_HERE`, `CHANGE_ME`), the boolean string trap (`DEBUG="False"` is truthy in most runtimes), weak secret keys, duplicate keys, `localhost` in a project with Docker files, an env file `.gitignore` does not cover (a warning) or git already tracks (an error), and malformed URLs, ports and emails (warnings; `--no-formats` turns them off). Warnings alone exit 0 unless `--fail-on warning`.
+Detects: missing required variables, placeholder values (`YOUR_KEY_HERE`, `CHANGE_ME`), the boolean string trap (`DEBUG="False"` is truthy in most runtimes), weak secret keys, duplicate keys, `localhost` in a project with Docker files, an env file `.gitignore` does not cover (a warning) or git already tracks (an error), a secret value under a browser prefix such as `NEXT_PUBLIC_` or `VITE_` (`public_secret`, an error) or a secret-like name there (`public_secret_name`, a warning; `--ignore public_secret_name` turns off only the warning), and malformed URLs, ports and emails (warnings; `--no-formats` turns them off). Warnings alone exit 0 unless `--fail-on warning`.
 
 A file that does not parse lists every problem in it at once (v0.12.0+). `--fix` is
 refused for stdin and JSON input: there is no file to rewrite.
@@ -677,7 +677,7 @@ evnx sync --check --direction forward
 | `-n`, `--dry-run` | Preview; writes nothing, never prompts, exits 0 |
 | `--check` | Exit 0 in sync, 1 out of sync (the message names the command that fixes each side), 2 no verdict. Implies `--dry-run` |
 | `--format json`, `--json` | In every mode: the `--check` report (`missing`, plus `template_only` when no `--direction` is given). A run that writes, or with `--dry-run` would write, adds `added`: the names added, sorted. A run that would ask needs `--yes` or `--dry-run` |
-| `-y`, `--yes` | Skip the prompts and add placeholder values. With no terminal, or `CI` set, sync does this anyway and says so. With `--prune`: remove without asking (no terminal and no `--yes` is exit 2) |
+| `-y`, `--yes` | Skip the prompts and add placeholder values. With no terminal, or `CI` set, sync does this anyway and says so. With `--prune`: remove without asking (no terminal and no `--yes` is exit 4) |
 | `--env`, `--env-name`, `--example` | The pair to compare (default `.env` and `.env.example`) |
 | `--template-config FILE` | JSON placeholder rules: `patterns`, `default`, `allow_actual` (real values for configuration such as `LOG_LEVEL`; a credential is refused). An unknown key is an error |
 | `--naming-policy warn\|error\|ignore` | Names that are not `UPPER_SNAKE_CASE`; `error` stops with exit 2 |

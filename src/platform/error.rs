@@ -11,6 +11,15 @@
 /// Everything that can go wrong talking to a platform's API.
 #[derive(Debug, thiserror::Error)]
 pub enum PlatformError {
+    /// No token was given: not signed in, exit 10 like a refused one.
+    #[error(
+        "no Vercel token.\n  \
+         Set VERCEL_TOKEN, or pass --token-file <path> (a file holding only the token).\n  \
+         There is no --token flag on purpose: a value on the command line lands in shell history.\n  \
+         Create a token at https://vercel.com/account/tokens"
+    )]
+    NoToken,
+
     /// 401.
     #[error(
         "Vercel refused the token (HTTP 401): it is mistyped, expired or revoked.\n  \
@@ -126,7 +135,9 @@ impl PlatformError {
     /// The process exit code this failure asks for, or `None` for the usual 2.
     pub fn exit_code(&self) -> Option<i32> {
         match self {
-            PlatformError::Unauthorized | PlatformError::InvalidToken => Some(10),
+            PlatformError::NoToken | PlatformError::Unauthorized | PlatformError::InvalidToken => {
+                Some(10)
+            }
             PlatformError::Forbidden { .. } => Some(11),
             PlatformError::Changed { .. } => Some(14),
             PlatformError::Transport { .. } => Some(13),

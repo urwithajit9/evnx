@@ -414,3 +414,65 @@ fn undo_is_quiet_under_q() {
     assert_eq!(out.stdout, "", "{}", out.stderr);
     assert_eq!(p.read(".env"), "A=1\nB=2\n");
 }
+
+/// A read-only env file is the user's choice: every command that edits one
+/// refuses (exit 2) and leaves it as it was, as `set` and `remove` always did.
+/// `permissions().readonly()` is about the mode, so this holds under root too.
+#[cfg(unix)]
+#[test]
+fn every_writer_refuses_a_read_only_file() {
+    let fresh = || {
+        Project::new()
+            .git()
+            .file(".gitignore", ".env\n*.bak\n.evnx/\n")
+            .example("A=\nB=\nC=\n")
+            .env("C=1\nA=1\nQ=1\n")
+            .mode(".env", 0o400)
+            .mode(".env.example", 0o400)
+    };
+    let cases: &[&[&str]] = &[
+        &["align"],
+        &["validate", "--fix", "--yes"],
+        &["sync", "--yes"],
+        &["sync", "--direction", "reverse", "--yes"],
+        &["set", "A=5", "--yes"],
+        &["remove", "A", "--yes"],
+        &["add", "custom", "NEWVAR=x", "--yes"],
+    ];
+    for args in cases {
+        let p = fresh();
+        let out = run(p.path(), args);
+        out.assert_code(2).assert_contains("read-only");
+        assert_eq!(p.read(".env"), "C=1\nA=1\nQ=1\n", "{args:?} changed .env");
+        assert_eq!(
+            p.read(".env.example"),
+            "A=\nB=\nC=\n",
+            "{args:?} changed .env.example"
+        );
+        assert!(!p.exists(".env.bak"), "{args:?} kept a backup");
+    }
+}
+
+/// `add` and `sync --direction reverse` keep a `.bak` like `set`, so `undo`
+/// puts back only the last change.
+#[test]
+fn add_and_reverse_sync_keep_a_backup_of_the_env_file() {
+    let p = Project::new()
+        .git()
+        .file(".gitignore", ".env\n")
+        .example("A=1\nB=2\nC=3\n")
+        .env("A=1\n")
+        .private(".env");
+    run(p.path(), &["set", "A=5", "--yes"]).assert_code(0);
+    let before_add = p.read(".env");
+    run(p.path(), &["add", "custom", "NEWVAR=hi", "--yes"]).assert_code(0);
+    assert_eq!(p.read(".env.bak"), before_add);
+    let before_sync = p.read(".env");
+    assert!(before_sync.contains("NEWVAR=hi"), "{before_sync}");
+    run(p.path(), &["sync", "--direction", "reverse", "--yes"]).assert_code(0);
+    assert_eq!(p.read(".env.bak"), before_sync);
+    let reg = p.read(".evnx/backups.json");
+    assert!(reg.contains("\"file\": \".env\""), "{reg}");
+    run(p.path(), &["undo", ".env", "--yes"]).assert_code(0);
+    assert_eq!(p.read(".env"), before_sync);
+}

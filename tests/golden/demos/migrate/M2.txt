@@ -33,7 +33,7 @@ Next step:
   Re-run without --dry-run to apply this.
 [stderr]
 
-  evnx migrate  convert writes a file; migrate talks to a provider
+  evnx migrate  prints a provider's own commands, or uploads to GitHub
 
   Docs: https://docs.evnx.dev/cli/commands/migrate
 [exit 0]
@@ -61,7 +61,7 @@ Next step:
   Re-run without --dry-run to apply this.
 [stderr]
 
-  evnx migrate  convert writes a file; migrate talks to a provider
+  evnx migrate  prints a provider's own commands, or uploads to GitHub
 
   Docs: https://docs.evnx.dev/cli/commands/migrate
 [exit 0]
@@ -89,7 +89,7 @@ Next step:
   Re-run without --dry-run to apply this.
 [stderr]
 
-  evnx migrate  convert writes a file; migrate talks to a provider
+  evnx migrate  prints a provider's own commands, or uploads to GitHub
 
   Docs: https://docs.evnx.dev/cli/commands/migrate
 [exit 0]
@@ -117,7 +117,7 @@ Next step:
   Re-run without --dry-run to apply this.
 [stderr]
 
-  evnx migrate  convert writes a file; migrate talks to a provider
+  evnx migrate  prints a provider's own commands, or uploads to GitHub
 
   Docs: https://docs.evnx.dev/cli/commands/migrate
 [exit 0]
@@ -144,7 +144,7 @@ Next step:
   Re-run without --dry-run to apply this.
 [stderr]
 
-  evnx migrate  convert writes a file; migrate talks to a provider
+  evnx migrate  prints a provider's own commands, or uploads to GitHub
 
   Docs: https://docs.evnx.dev/cli/commands/migrate
 [exit 0]

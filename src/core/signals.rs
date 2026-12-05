@@ -238,11 +238,33 @@ impl Forwarder {
 
     /// Wait for the child. The pid is cleared before the child is reaped, then
     /// the handlers go back to what they were.
+    ///
+    /// ⚠️ The handlers stay in place until the child has exited. On Linux the
+    /// exit is awaited without reaping, so the pid is cleared before it can be
+    /// reused. Elsewhere there is no such wait: reaping comes first and the pid
+    /// is cleared right after, a very small window. Restoring the handlers
+    /// before the child exits would let a signal sent to evnx kill it outright
+    /// instead of reaching the child (this is called while the child runs).
     pub fn wait(mut self, child: &mut Child) -> std::io::Result<std::process::ExitStatus> {
-        wait_without_reaping(child);
-        CHILD.store(0, Ordering::SeqCst);
-        self.restore();
-        child.wait()
+        #[cfg(any(target_os = "linux", target_os = "android"))]
+        {
+            wait_without_reaping(child);
+            CHILD.store(0, Ordering::SeqCst);
+            self.restore();
+            child.wait()
+        }
+        #[cfg(not(any(target_os = "linux", target_os = "android")))]
+        {
+            let status = loop {
+                match child.wait() {
+                    Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                    other => break other,
+                }
+            };
+            CHILD.store(0, Ordering::SeqCst);
+            self.restore();
+            status
+        }
     }
 
     fn restore(&mut self) {
@@ -268,8 +290,8 @@ impl Drop for Forwarder {
 }
 
 /// Block until the child has exited, leaving it unreaped (so its pid cannot be
-/// reused before the caller clears it). Linux only; elsewhere this does nothing
-/// and `Child::wait` does both, with a very small window.
+/// reused before the caller clears it). Linux only; elsewhere
+/// [`Forwarder::wait`] reaps first and clears the pid right after.
 #[cfg(any(target_os = "linux", target_os = "android"))]
 fn wait_without_reaping(child: &Child) {
     let mut info = MaybeUninit::<libc::siginfo_t>::zeroed();
@@ -289,6 +311,3 @@ fn wait_without_reaping(child: &Child) {
         }
     }
 }
-
-#[cfg(not(any(target_os = "linux", target_os = "android")))]
-fn wait_without_reaping(_child: &Child) {}

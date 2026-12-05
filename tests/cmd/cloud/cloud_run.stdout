@@ -2,6 +2,8 @@ Run a command with a vault's variables in its environment.
 
 The secrets are decrypted in memory and handed to the child process. Nothing is written to disk, nothing enters your shell history, and nothing appears in `ps` — values travel in the environment block, never in the argument vector.
 
+Every key in the vault is injected, on top of the environment evnx itself was started with (which the command also inherits, minus evnx's own `EVNX_*` settings). To hand the command only what it needs, name it with `--include` (and `--exclude`).
+
 This removes the plaintext file, not the master password. The vault key is wrapped under your master key, so decryption needs it wherever this runs; in CI, feed it with --password-stdin.
 
 The command runs directly, not through a shell. For a pipeline or a shell builtin, ask for one: `-- sh -c 'a | b'`.

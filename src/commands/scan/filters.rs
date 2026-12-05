@@ -35,7 +35,8 @@ use walkdir::WalkDir;
 ///
 /// The following are always excluded regardless of configuration:
 /// - `.git/`, `node_modules/`, `target/`, `dist/`, `build/`, `.venv/`, `venv/`,
-///   `.next/`, `.nuxt/`, `.turbo/`, `__pycache__/`, and dependency `vendor/`
+///   `.next/`, `.nuxt/`, `.turbo/`, `__pycache__/`,
+///   `.mypy_cache/`, `.pytest_cache/`, `.ruff_cache/`, `.tox/`, and dependency `vendor/`
 ///   and virtualenv folders
 /// - `.env.example`, `.env.sample`, `.env.template`
 /// - evnx's own files in `.evnx/` ([`is_evnx_own_file`]); other files there
@@ -78,6 +79,11 @@ pub const ALWAYS_EXCLUDE_DIRS: &[&str] = &[
     ".nuxt",
     ".turbo",
     "__pycache__",
+    // Tool caches: output, never written by hand.
+    ".mypy_cache",
+    ".pytest_cache",
+    ".ruff_cache",
+    ".tox",
 ];
 
 /// Is `path` one of evnx's own files: a rule file in `.evnx/rules/`,

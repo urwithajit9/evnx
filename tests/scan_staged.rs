@@ -340,12 +340,12 @@ fn staged_advice_follows_whether_the_file_is_in_a_commit() {
     assert_eq!(out.status.code(), Some(1));
     let text = String::from_utf8_lossy(&out.stdout);
     assert!(
-        text.contains("git filter-repo --path app.py --invert-paths"),
+        text.contains("history of app.py: git filter-repo --replace-text"),
         "{text}"
     );
     assert!(text.contains("git restore --staged new.py"), "{text}");
     assert!(!text.contains("--staged app.py"), "{text}");
-    assert!(!text.contains("--path new.py"), "{text}");
+    assert!(!text.contains("history of new.py"), "{text}");
 }
 
 // ── `scan hook status` reads .pre-commit-config.yaml ───────────────────────
@@ -431,4 +431,137 @@ fn hook_status_says_the_config_is_not_installed_yet() {
         ),
         "{text}"
     );
+}
+
+// ── 0.16.1 consistency ─────────────────────────────────────────────────────
+
+/// A mistyped path is not "nothing staged": exit 2, as a walk does.
+#[test]
+fn staged_with_a_path_that_does_not_exist_is_exit_2() {
+    let Some(d) = repo() else { return };
+    let out = evnx(d.path(), &["scan", "--staged", "nonexist"]);
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stderr).contains("nonexist"));
+    // A file deleted on disk but still staged is a path git knows.
+    fs::write(d.path().join("gone.txt"), "x\n").unwrap();
+    assert!(git(d.path(), &["add", "gone.txt"]));
+    fs::remove_file(d.path().join("gone.txt")).unwrap();
+    let out = evnx(d.path(), &["scan", "--staged", "gone.txt"]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+}
+
+/// `GIT_INDEX_FILE` names the index `--staged` reads, as for git itself.
+#[test]
+fn staged_reads_the_index_git_index_file_names() {
+    let Some(d) = repo() else { return };
+    fs::write(d.path().join("k.env"), format!("K={}\n", aws())).unwrap();
+    let alt = d.path().join(".git/alt-index");
+    assert!(
+        git_cmd(d.path())
+            .env("GIT_INDEX_FILE", &alt)
+            .args(["add", "k.env"])
+            .status()
+            .unwrap()
+            .success()
+    );
+    let plain = evnx(d.path(), &["scan", "--staged"]);
+    assert_eq!(plain.status.code(), Some(0), "{plain:?}");
+    let out = cargo_bin_cmd!("evnx")
+        .current_dir(d.path())
+        .env("NO_COLOR", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_INDEX_FILE", &alt)
+        .args(["scan", "--staged"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+}
+
+/// No commit yet: `--history` is clean and says so, not a raw git error.
+#[test]
+fn history_with_no_commits_is_clean_and_says_so() {
+    let Some(d) = repo() else { return };
+    let out = evnx(d.path(), &["scan", "--history"]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(text.contains("no commits yet"), "{text}");
+    let out = evnx(d.path(), &["scan", "--history", "--format", "json"]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let doc: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(doc["secrets_found"], 0);
+}
+
+/// A file changed in two commits is named once in the `scanning` line.
+#[test]
+fn history_names_each_file_once() {
+    let Some(d) = repo() else { return };
+    for body in ["a\n", "b\n"] {
+        fs::write(d.path().join("a.txt"), body).unwrap();
+        assert!(git(d.path(), &["add", "a.txt"]));
+        assert!(git(d.path(), &["commit", "-qm", "x"]));
+    }
+    let out = evnx(d.path(), &["scan", "--history"]);
+    let text = String::from_utf8_lossy(&out.stdout);
+    let line = text.lines().find(|l| l.contains("scanning")).unwrap_or("");
+    assert_eq!(line.matches("a.txt").count(), 1, "{text}");
+}
+
+/// `status` for the pre-commit hook mentions an installed pre-push hook.
+#[test]
+fn hook_status_mentions_the_other_hook() {
+    let Some(d) = repo() else { return };
+    assert!(
+        evnx(d.path(), &["scan", "hook", "install", "--pre-push"])
+            .status
+            .success()
+    );
+    let out = evnx(d.path(), &["scan", "hook", "status"]);
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(text.contains("not installed"), "{text}");
+    assert!(text.contains("also installed"), "{text}");
+    assert!(text.contains("pre-push"), "{text}");
+}
+
+/// `-q` prints nothing on success; a config that weakens the scan is a
+/// warning, not the dimmed `config` line.
+#[test]
+fn scan_q_prints_no_config_line() {
+    let Some(d) = repo() else { return };
+    fs::write(d.path().join("a.txt"), "hello\n").unwrap();
+    let out = evnx(d.path(), &["-q", "scan"]);
+    assert_eq!(out.status.code(), Some(0));
+    fs::write(d.path().join(".evnx.toml"), "[scan]\nseverity = \"low\"\n").unwrap();
+    let out = evnx(d.path(), &["-q", "scan"]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(out.stdout.is_empty(), "{out:?}");
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(!err.contains("config    "), "{err}");
+    fs::write(
+        d.path().join(".evnx.toml"),
+        "[scan]\ndisable = [\"Stripe Secret Key (LIVE)\"]\n",
+    )
+    .unwrap();
+    let out = evnx(d.path(), &["-q", "scan"]);
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(!err.contains("config    "), "{err}");
+    assert!(err.contains("weakens this scan"), "{err}");
+}
+
+/// Tool caches are never walked.
+#[test]
+fn tool_caches_are_not_walked() {
+    let Some(d) = repo() else { return };
+    for dir in [".mypy_cache", ".pytest_cache", ".ruff_cache", ".tox"] {
+        fs::create_dir_all(d.path().join(dir)).unwrap();
+        fs::write(
+            d.path().join(dir).join("x.py"),
+            format!("k = \"{}\"\n", aws()),
+        )
+        .unwrap();
+    }
+    fs::write(d.path().join("a.txt"), "hello\n").unwrap();
+    let out = evnx(d.path(), &["scan"]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(!String::from_utf8_lossy(&out.stdout).contains("cache"));
 }

@@ -8,7 +8,7 @@ evnx <version>
 $ evnx migrate --help
 Move a .env into a secret manager: print the commands, or upload to GitHub.
 
-For eight destinations evnx prints the commands for you to run and contacts nothing; only github uploads (over the GitHub API). `convert` writes a file; `migrate` talks to a provider.
+For eight destinations evnx prints the commands for you to run and contacts nothing; only github uploads (over the GitHub API). `convert` writes a file; `migrate` prints a provider's own commands, or uploads to GitHub.
 
 Usage: evnx migrate [OPTIONS]
 
@@ -21,7 +21,7 @@ Options:
           [possible values: env-file, environment]
 
       --to <TO>
-          Destination system: github | aws-secrets-manager | doppler | infisical | gcp-secret-manager | azure-keyvault | vercel | heroku | railway
+          Destination system: github | aws-secrets-manager | doppler | infisical | gcp-secret-manager | azure-keyvault | vercel | heroku | railway (experimental)
           
           The names `convert --to` takes work too: aws and aws-secrets for aws-secrets-manager, gcp and gcp-secrets for gcp-secret-manager, azure for azure-keyvault.
           
@@ -167,7 +167,7 @@ Examples:
 Destinations:
   Prints commands: aws-secrets-manager (--secret-name), gcp-secret-manager (--project),
                    azure-keyvault (--vault-name), heroku (--heroku-app), vercel,
-                   doppler, infisical, railway
+                   doppler, infisical, railway (experimental)
   Uploads:         github (--repo; GITHUB_TOKEN)
 
 TLS (GitHub upload): evnx trusts its bundled root certificates plus any in the PEM bundle
@@ -187,7 +187,7 @@ Full guide: https://docs.evnx.dev/cli/commands/migrate
 $ evnx migrate
 [stderr]
 
-  evnx migrate  convert writes a file; migrate talks to a provider
+  evnx migrate  prints a provider's own commands, or uploads to GitHub
 
 Error: --to is required when there is no terminal to ask.
 

@@ -95,6 +95,12 @@ output of a command that already shipped is a compatibility change, which is als
 a minor bump — 0.8.0 was 0.8.0 rather than 0.7.1 for exactly that reason, and the
 entry says so. Write that reasoning down; somebody will ask.
 
+**During stabilisation (0.16.x)** a patch may also add small opt-in flags and
+settings (`--skip-without-env`, `--no-hints`, `[spec] hints`, a new pre-commit
+hook) as long as no existing default changes: a command run the way it ran on the
+previous patch gives the same result. Anything that changes a default, removes a
+flag or changes an existing output is still a minor bump.
+
 ⛔ **Two branches both adding to `## [Unreleased]` always conflict, and the
 resolution is to keep BOTH `###` sections.**
 

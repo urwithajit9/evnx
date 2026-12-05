@@ -697,9 +697,12 @@ fn not_found(missing: &[&String], places: &[Place], in_scope: &dyn Fn(&Place) ->
             .map(|p| format!("\n  It is in {}: add {}", p.label, p.kind.flag()))
             .collect();
         s.extend(elsewhere);
+        // Not the name itself: when it is only in a file out of scope, the
+        // line above already says where, and "Did you mean X?" for X is noise.
         let all: BTreeSet<&str> = places
             .iter()
             .flat_map(|p| p.names.iter().map(String::as_str))
+            .filter(|k| *k != m.as_str())
             .collect();
         let near = all
             .iter()

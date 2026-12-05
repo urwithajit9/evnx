@@ -138,7 +138,7 @@ $ evnx scan --severity high
 Next steps:
   1. Revoke or rotate the keys above — assume they are compromised
   2. Remove them from history: git filter-repo --path .env --invert-paths
-  3. Force push, after coordinating with everyone who has a clone
+  3. This repository has no remote, so no force push is needed
   Docs: https://docs.evnx.dev/cli/commands/scan
 [exit 1]
   ok: a committed .env is reported with history advice naming it (exit 1)

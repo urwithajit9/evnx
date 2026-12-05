@@ -17,9 +17,12 @@ These do not change without a CHANGELOG "Breaking" entry, and are tested.
   `--help` and in `evnx commands --json`. A code means the same everywhere: `2` is never a
   finding and `1` is never a failure to run.
 - **JSON output.** Every `--format json` document starts with a `run` header (`tool`,
-  `version`, `schema_version`, `ruleset`, `features`). Changes that add fields keep the shape and
-  raise `schema_version`; a change that renames or removes one is a "Breaking" entry.
-  `evnx commands --json` (`schema` 1) lists every command, flag group and exit code.
+  `version`, `schema_version`, `ruleset`, `features`). An added optional key does not raise
+  `schema_version` (or `schema`); readers ignore keys they do not know. A change that renames,
+  removes or re-types a key raises it and is a "Breaking" entry. (Scan JSON went to 3 in 0.16.0
+  for added keys; under this rule, from 0.16.1, it would not have needed to.)
+  `evnx commands --json` (`schema` 1) lists every command, flag group and exit code; each
+  argument's `long_aliases` (0.16.1) lists the other `--long` spellings it accepts.
 - **Flag spellings after the 0.15.0 vocabulary change.** The same idea has the same
   spelling in every command: `--env` (a file), `--env-name` (a name), `--example`,
   `-C/--dir`, `--format` with `--json` as its shorthand, `--yes`, `-n/--dry-run`,

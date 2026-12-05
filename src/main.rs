@@ -264,9 +264,17 @@ fn run() -> Result<Verdict, EvnxError> {
         // I-060: `-q` is findings only — except, for `scan`, the line saying a
         // committed config weakens the scan. Every override is a `[scan]` or
         // `[vars] secret` setting, so for any other command it stays hidden.
-        let quiet =
-            cli.quiet && !(matches!(cli.command, Commands::Scan { .. }) && !overrides.is_empty());
-        evnx::utils::ui::config_banner(source, &overrides, quiet);
+        // QA2-10: under `-q` it is a warning, since `-q` prints nothing on
+        // success but warnings, rather than the dimmed `config` line.
+        if cli.quiet && matches!(cli.command, Commands::Scan { .. }) && !overrides.is_empty() {
+            evnx::utils::ui::warning(format!(
+                "{} weakens this scan: {}",
+                evnx::utils::ui::short_path(source),
+                overrides.join(", ")
+            ));
+        } else {
+            evnx::utils::ui::config_banner(source, &overrides, cli.quiet);
+        }
     }
     // Shown under `-q` for `scan`, like the overrides line above: a misspelt
     // `severty` is a setting that did not apply (D10).
@@ -493,7 +501,11 @@ fn run() -> Result<Verdict, EvnxError> {
             // `--skip-without-env`: a fresh clone has no `.env`; a hook says so
             // and passes instead of exiting 2 (G4).
             if skip_without_env && flags.env != Some("-") && !Path::new(&files.env).exists() {
-                evnx::core::verdict::skipped(&format!("{} does not exist", label(&files.env)));
+                let json = output.resolved() == evnx::cli::args::ValidateFormat::Json;
+                evnx::core::verdict::skipped_as(
+                    &format!("{} does not exist", label(&files.env)),
+                    json.then_some(1),
+                )?;
                 return Ok(Verdict::Clean);
             }
             commands::validate::run(commands::validate::Options {
@@ -554,11 +566,8 @@ fn run() -> Result<Verdict, EvnxError> {
             match action {
                 Some(evnx::cli::ScanAction::Rules { command }) => {
                     use evnx::cli::RulesCommand;
-                    let project_root = config_source
-                        .as_deref()
-                        .and_then(|p| p.parent())
-                        .map(Path::to_path_buf)
-                        .unwrap_or_else(|| here.clone());
+                    let project_root =
+                        commands::scan::project_root(config_source.as_deref(), &here);
                     let configured = cfg.scan.patterns.clone().unwrap_or_default();
                     match command {
                         RulesCommand::List { category, output } => commands::scan::rules_cmd::list(
@@ -712,11 +721,7 @@ fn run() -> Result<Verdict, EvnxError> {
                         update_baseline,
                         reason,
                         rule_files,
-                        project_root: config_source
-                            .as_deref()
-                            .and_then(|p| p.parent())
-                            .map(Path::to_path_buf)
-                            .unwrap_or_else(|| here.clone()),
+                        project_root: commands::scan::project_root(config_source.as_deref(), &here),
                         format: match output.resolved() {
                             evnx::cli::args::ScanFormat::Pretty => {
                                 commands::scan::OutputFormat::Pretty
@@ -1119,11 +1124,19 @@ fn run() -> Result<Verdict, EvnxError> {
                 let (here, gone): (Vec<_>, Vec<_>) = targets
                     .into_iter()
                     .partition(|t| Path::new(&t.env).exists());
-                for t in &gone {
-                    evnx::core::verdict::skipped(&format!("{} does not exist", label(&t.env)));
-                }
+                let gone: Vec<String> = gone
+                    .iter()
+                    .map(|t| format!("{} does not exist", label(&t.env)))
+                    .collect();
                 if here.is_empty() {
+                    // With nothing left to align, the skip is the whole answer:
+                    // with `--format json`, one document that says so.
+                    let json = output.resolved() == evnx::cli::args::Format::Json;
+                    evnx::core::verdict::skipped_as(&gone.join(", "), json.then_some(1))?;
                     return Ok(Verdict::Clean);
+                }
+                for what in &gone {
+                    evnx::core::verdict::skipped(what);
                 }
                 targets = here;
             }
@@ -1293,6 +1306,7 @@ fn run() -> Result<Verdict, EvnxError> {
             path,
             dir,
             fix,
+            yes: _,
             all,
             strict,
             skip_without_env,
@@ -1400,8 +1414,16 @@ fn run() -> Result<Verdict, EvnxError> {
                 )?;
                 let named = (flags.env.is_some() || flags.env_name.is_some())
                     && !(skip_without_env && !Path::new(&files.env).exists());
+                let contract = if cfg.spec.hints == Some(false) {
+                    None
+                } else {
+                    config_source
+                        .as_deref()
+                        .and_then(|p| std::fs::read_to_string(p).ok())
+                };
                 commands::spec::check(
                     &cfg.vars,
+                    contract.as_deref(),
                     &files.template,
                     &files.env,
                     named,

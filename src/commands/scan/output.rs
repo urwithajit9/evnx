@@ -297,7 +297,7 @@ fn render_pretty(results: &ScanResults, files: &[PathBuf]) -> Result<()> {
                 glyph::INFO.dimmed(),
                 "flagged by variable name — the value was not checked".dimmed()
             );
-        } else if finding.confidence == Confidence::High {
+        } else if finding.confidence == Confidence::High || finding.note.is_some() {
             let why = finding
                 .note
                 .as_deref()
@@ -656,18 +656,35 @@ fn paths_where<'a>(
 ) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for f in findings.filter(|f| keep(f)) {
-        let path = match &f.repo_path {
-            Some(p) => p.clone(),
-            None => {
-                let (file, _) = split_location(&f.location);
-                file.strip_prefix("./").unwrap_or(file).to_string()
-            }
-        };
+        let path = history_path(f);
         if !out.contains(&path) {
             out.push(path);
         }
     }
     out
+}
+
+/// A finding's file as `git filter-repo` names it.
+fn history_path(f: &super::models::Finding) -> String {
+    match &f.repo_path {
+        Some(p) => p.clone(),
+        None => {
+            let (file, _) = split_location(&f.location);
+            file.strip_prefix("./").unwrap_or(file).to_string()
+        }
+    }
+}
+
+/// A file that goes from history whole: an env file, or one whose findings
+/// are all private keys or keystores. Any other file keeps its code and
+/// loses only the key.
+fn remove_whole(results: &ScanResults, path: &str) -> bool {
+    super::walk::named_like_dotenv(std::path::Path::new(path))
+        || results
+            .findings
+            .iter()
+            .filter(|f| rewrite_in_history(f) && history_path(f) == path)
+            .all(|f| f.rule_id.contains("private-key") || f.rule_id.contains("keystore"))
 }
 
 /// The distinct files among `findings` in `state`, as the report shows them.
@@ -787,11 +804,43 @@ fn git_steps(results: &ScanResults) -> Vec<String> {
                 names(&shown)
             ));
         }
-        steps.push(format!(
-            "Remove them from history: {}",
-            filter_repo(&history)
-        ));
-        steps.push("Force push, after coordinating with everyone who has a clone".to_string());
+        // Outside a repository there is no history here to rewrite (S13).
+        let outside = results
+            .findings
+            .iter()
+            .filter(|f| rewrite_in_history(f))
+            .all(|f| f.git.is_none());
+        if outside {
+            steps.push(
+                "If these files are in a git repository elsewhere, remove the keys from \
+                 its history there"
+                    .to_string(),
+            );
+        } else {
+            // An env or key file goes from history whole; a source file keeps
+            // its code and loses the key (QA2-13).
+            let (env, source): (Vec<String>, Vec<String>) = history
+                .iter()
+                .cloned()
+                .partition(|p| remove_whole(results, p));
+            if !env.is_empty() {
+                steps.push(format!("Remove them from history: {}", filter_repo(&env)));
+            }
+            if !source.is_empty() {
+                steps.push(format!(
+                    "Remove the keys from the history of {}: git filter-repo --replace-text \
+                     keys.txt, with one line per key in keys.txt: <the key>==>REMOVED",
+                    names(&source)
+                ));
+            }
+            if results.no_remote {
+                steps.push("This repository has no remote, so no force push is needed".to_string());
+            } else {
+                steps.push(
+                    "Force push, after coordinating with everyone who has a clone".to_string(),
+                );
+            }
+        }
     }
     let mut local: Vec<String> = Vec::new();
     for f in results.findings.iter().filter(|f| rewrite_locally(f)) {
@@ -935,7 +984,8 @@ fn git_steps(results: &ScanResults) -> Vec<String> {
             .partition(|p| super::walk::named_like_dotenv(std::path::Path::new(p)));
         if !env.is_empty() {
             steps.push(format!(
-                "Keep {} out of commits: values belong there, so leave {} git-ignored",
+                "Keep {} out of commits: values belong there, so make sure .gitignore \
+                 covers {}",
                 names(&env),
                 if env.len() == 1 { "it" } else { "them" }
             ));
@@ -1168,8 +1218,22 @@ fn sarif_document(results: &ScanResults) -> serde_json::Value {
         .map(|f| {
             let level = sarif_level(f.severity);
 
-            let (file, line) = split_location(&f.location);
+            let (typed, line) = split_location(&f.location);
             let id = &f.rule_id;
+            // The path from the project root, as SARIF expects, whatever the
+            // path as typed (QA2-3). The fingerprint keeps the `./` a walk
+            // from the root always gave, so alerts uploaded before keep their
+            // identity.
+            let file = f.project_file.as_deref().unwrap_or(typed);
+            let walked = f.project_file.is_some()
+                && f.commit.is_none()
+                && f.git != Some(super::models::GitState::Staged)
+                && typed != super::walk::STDIN_LABEL;
+            let key = if walked {
+                format!("./{file}")
+            } else {
+                file.to_string()
+            };
 
             // ⚠️ Without a fingerprint GitHub tracks an alert by its line
             // number, so inserting a line above a secret closes the old alert
@@ -1178,13 +1242,13 @@ fn sarif_document(results: &ScanResults) -> serde_json::Value {
             // the finding, and someone debugging why two alerts did not merge
             // should be able to see why.
             let fingerprint = match &f.variable {
-                Some(v) => format!("{file}::{v}::{id}"),
+                Some(v) => format!("{key}::{v}::{id}"),
                 None => {
                     let n = ordinals
-                        .entry((file.to_string(), id.to_string()))
+                        .entry((key.clone(), id.to_string()))
                         .or_insert(0);
                     *n += 1;
-                    format!("{file}::{id}::#{n}")
+                    format!("{key}::{id}::#{n}")
                 }
             };
 

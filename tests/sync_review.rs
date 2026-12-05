@@ -81,3 +81,21 @@ fn t_i283_own_generated_from_line_is_kept() {
         "{env}"
     );
 }
+
+/// `-q` prints nothing on a successful write; `--check -q` still shows drift,
+/// which is a finding.
+#[test]
+fn quiet_sync_prints_nothing_on_success() {
+    for args in [
+        &["-q", "sync", "--yes"][..],
+        &["-q", "sync", "--direction", "reverse", "--yes"][..],
+    ] {
+        let p = Project::new().env("A=1\nB=2\n").example("A=\nC=\n");
+        let out = run(p.path(), args);
+        out.assert_code(0);
+        assert_eq!(out.stdout, "", "{args:?}");
+    }
+    let p = Project::new().env("A=1\nB=2\n").example("A=\n");
+    let out = run(p.path(), &["-q", "sync", "--check"]);
+    out.assert_code(1).assert_contains("B");
+}

@@ -35,7 +35,7 @@ const ALLOWED: &[u64] = &[0, 1, 2, 4, 5, 10, 11, 12, 13, 14, 15, 141];
 
 /// Commands that take `--yes` and never ask anything that can be declined.
 /// ⚠️ Accepted for consistency (WP-8); the code wins over the flag.
-const YES_WITHOUT_A_QUESTION: &[&str] = &["validate", "convert", "template"];
+const YES_WITHOUT_A_QUESTION: &[&str] = &["validate", "convert", "template", "doctor"];
 
 /// Commands that exit 4 and have no `--yes`: `get` refuses a secret without
 /// `--reveal`. The flag that answers is `--reveal`, not `--yes`.

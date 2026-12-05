@@ -96,6 +96,23 @@ pub const GROUPS: &[Group] = &[
     },
 ];
 
+/// Subcommands that reach the network although their command does not:
+/// `scan rules add` and `scan rules update` download a pack over https.
+pub const SUB_NETWORK: &[(&[&str], Network)] = &[
+    (&["scan", "rules", "add"], LocalWithNetwork),
+    (&["scan", "rules", "update"], LocalWithNetwork),
+];
+
+/// The network category of a command path: its own entry in
+/// [`SUB_NETWORK`], else its top-level command's.
+pub fn network_of(path: &[&str]) -> Option<Network> {
+    SUB_NETWORK
+        .iter()
+        .find(|(p, _)| *p == path)
+        .map(|(_, n)| *n)
+        .or_else(|| lookup(path.first()?).map(|(_, n)| n))
+}
+
 /// The three lines that follow the groups in `evnx --help`.
 pub const START_HERE: &str = "\
 Start here:

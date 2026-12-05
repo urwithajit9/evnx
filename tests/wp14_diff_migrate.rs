@@ -195,7 +195,7 @@ mod migrate {
         let p = Project::new();
         run(p.path(), &["migrate", "--help"])
             .assert_code(0)
-            .assert_contains("`convert` writes a file; `migrate` talks to a provider");
+            .assert_contains("`convert` writes a file; `migrate` prints a provider's own commands");
         // And the banner of a run says it, on stderr.
         let out = migrate(
             &project(),
@@ -203,7 +203,7 @@ mod migrate {
         );
         assert!(
             out.stderr
-                .contains("convert writes a file; migrate talks to a provider"),
+                .contains("prints a provider's own commands, or uploads to GitHub"),
             "{}",
             out.stderr
         );

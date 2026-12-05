@@ -75,10 +75,13 @@ pub fn run(opts: Options) -> Result<Verdict> {
             .map(|p| p.describe())
     };
     if let Some(why) = unreadable(entry.map(|e| (e.span.line, e.span.end_line))) {
-        return Err(crate::core::verdict::stopped(format!(
-            "{} cannot be read from {file}: {why}\n  `evnx validate` lists every problem.",
-            opts.name
-        )));
+        return Err(crate::core::verdict::footed(
+            Some(format!(
+                "{} cannot be read from {file}: {why}\n  `evnx validate` lists every problem.",
+                opts.name
+            )),
+            "evnx did not print the value (exit 2).",
+        ));
     }
 
     let Some(entry) = entry else {
@@ -98,12 +101,12 @@ pub fn run(opts: Options) -> Result<Verdict> {
         if opts.json {
             emit(&opts, &file, true, true, None)?;
         }
-        return Err(crate::core::verdict::stopped_needs_yes(format!(
+        return Err(anyhow::Error::new(crate::core::verdict::Withheld(format!(
             "{} looks like a secret, so evnx did not print it.\n\n\
              \x20 To print it anyway:   evnx get {} --reveal\n\
              \x20 To test that it is set:   evnx get {} --exists",
             opts.name, opts.name, opts.name
-        )));
+        ))));
     }
     if opts.json {
         emit(&opts, &file, true, secret, Some(entry.value.expose()))?;

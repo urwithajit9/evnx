@@ -127,6 +127,9 @@ pub struct ScanRunner {
     /// How many of evnx's own files under `.evnx/` were left out
     /// ([`super::filters::is_evnx_own_file`]), for the one note that says so.
     evnx_own: std::sync::atomic::AtomicUsize,
+    /// The project root, canonical: walked files are named from here in
+    /// fingerprints and the baseline, whatever the path as typed.
+    root: Option<PathBuf>,
 }
 
 impl ScanRunner {
@@ -315,7 +318,28 @@ impl ScanRunner {
                 ..Default::default()
             },
             evnx_own: Default::default(),
+            root: None,
         }
+    }
+
+    /// Name walked files from `root` in fingerprints, the baseline and
+    /// SARIF, so `scan ..` from a subfolder matches `scan` at the root.
+    pub fn with_root(mut self, root: &Path) -> Self {
+        self.root = std::fs::canonicalize(root).ok();
+        self
+    }
+
+    /// `path` from the project root, if it is under it. The folder is
+    /// resolved, not the file, so a symlinked file keeps its own name.
+    fn project_name(&self, path: &Path) -> Option<String> {
+        let root = self.root.as_ref()?;
+        let parent = match path.parent() {
+            Some(p) if !p.as_os_str().is_empty() => p,
+            _ => Path::new("."),
+        };
+        let full = std::fs::canonicalize(parent).ok()?.join(path.file_name()?);
+        let rel = full.strip_prefix(root).ok()?;
+        Some(display_portable(rel))
     }
 
     /// Leave evnx's own files out of `paths` (from the repository root, as
@@ -470,7 +494,7 @@ impl ScanRunner {
             anyhow::bail!(
                 "nothing was scanned — every file in the paths given was skipped or excluded.\n\n\
                  {why}Folder walks always skip .git, node_modules, target, dist, build, .next, \
-                 .nuxt, .turbo and __pycache__ below the folder scanned (unless git tracks files \
+                 .nuxt, .turbo, __pycache__, .mypy_cache, .pytest_cache, .ruff_cache and .tox below the folder scanned (unless git tracks files \
                  in them), \
                  Python virtualenvs, Go/PHP/Ruby vendor folders, \
                  the .env.example family, evnx's own files in .evnx/, and what --exclude or \
@@ -541,6 +565,7 @@ impl ScanRunner {
             .zip(git.par_iter())
             .map(|(file, view)| {
                 let mut local = ScanResults::new(0);
+                local.project_name = self.project_name(file);
                 if self.verbose {
                     local.log.push((
                         false,
@@ -610,7 +635,7 @@ impl ScanRunner {
             self.scan_stdin(&mut results)?;
             read.push(Path::new(STDIN_LABEL).to_path_buf());
         }
-        self.finish(results, format, &read)
+        self.finish(results, format, &read, true)
     }
 
     /// `evnx scan --staged` (C9): the index blobs a commit would record, under
@@ -624,6 +649,13 @@ impl ScanRunner {
         let cwd = std::env::current_dir()?;
         let top = super::git_blobs::toplevel(&cwd, "--staged")?;
         let paths: Vec<String> = paths.into_iter().filter(|p| p != ".").collect();
+        // A mistyped path must not pass as "nothing staged" (QA2-6): one that
+        // is neither on disk nor known to the index is an error, as in a walk.
+        for p in &paths {
+            if !Path::new(p).exists() && !super::staged::in_index(&cwd, p) {
+                anyhow::bail!("cannot scan {p}: it does not exist and git does not know it");
+            }
+        }
         let named = named_in_repo(&cwd, &paths);
         let mut staged = super::staged::staged(&cwd, &paths, self.filter.max_bytes())?;
         staged.retain(|f| self.keep_project_file(&f.path, &named));
@@ -637,7 +669,7 @@ impl ScanRunner {
                 ui::success("nothing staged, nothing scanned");
                 return Ok(false);
             }
-            return self.finish(results, format, &[]);
+            return self.finish(results, format, &[], false);
         }
         // The same rule as a walk: a file some commit holds keeps the history
         // advice, one in no commit gets "unstage it". No answer from git
@@ -660,7 +692,7 @@ impl ScanRunner {
                 finding.in_commit = committed.as_ref().map(|c| c.contains(&file.path));
             }
         }
-        self.finish(results, format, &read)
+        self.finish(results, format, &read, false)
     }
 
     /// The blobs `--history` would read: the range's, less what `--exclude` and
@@ -708,7 +740,9 @@ impl ScanRunner {
                 ui::success("no files in that range, nothing scanned");
                 return Ok((false, 0));
             }
-            return self.finish(results, format, &[]).map(|found| (found, 0));
+            return self
+                .finish(results, format, &[], false)
+                .map(|found| (found, 0));
         }
         let total = entries.len();
         let started = std::time::Instant::now();
@@ -751,7 +785,12 @@ impl ScanRunner {
         }
         mark_on_remotes(&cwd, &mut results);
         let n = read.len();
-        self.finish(results, format, &read).map(|found| (found, n))
+        // A file changed in several commits is read once per version and
+        // named once (QA2-14).
+        let mut named = std::collections::HashSet::new();
+        read.retain(|p| named.insert(p.clone()));
+        self.finish(results, format, &read, false)
+            .map(|found| (found, n))
     }
 
     /// Scan one blob that git handed over (`--staged`, `--history`) as the
@@ -808,15 +847,24 @@ impl ScanRunner {
         Ok(Some(first))
     }
 
-    /// Report `results`, or write them as the baseline: shared by a walk and
-    /// `--staged`.
+    /// Report `results`, or write them as the baseline: shared by a walk,
+    /// `--staged` and `--history`. `walk` says `read` names files on disk.
     fn finish(
         &self,
         mut results: ScanResults,
         format: OutputFormat,
         read: &[PathBuf],
+        walk: bool,
     ) -> Result<bool> {
         results.effective_config = Some(self.effective_config.clone());
+        // Asked only when some finding is in a repository.
+        if results.findings.iter().any(|f| f.git.is_some()) {
+            results.no_remote = std::process::Command::new("git")
+                .arg("remote")
+                .stderr(std::process::Stdio::null())
+                .output()
+                .is_ok_and(|o| o.status.success() && o.stdout.iter().all(u8::is_ascii_whitespace));
+        }
         if self.evnx_own.load(std::sync::atomic::Ordering::Relaxed) > 0
             && matches!(format, OutputFormat::Pretty)
             && !ui::is_quiet()
@@ -845,16 +893,38 @@ impl ScanRunner {
                         .commit
                         .as_ref()
                         .and(f.repo_path.clone())
+                        .or_else(|| f.project_file.clone())
                         .unwrap_or_else(|| super::output::file_of(&f.location).to_string());
                     (f.fingerprint.clone(), f.rule_id.clone(), file)
                 })
                 .collect();
             let today = chrono::Local::now().format("%Y-%m-%d").to_string();
-            let next = self.baseline.rewrite(
+            // QA2-2: an entry this run did not report is dropped only when the
+            // run would have reported it: a walk that read its file with no
+            // `--severity`/`--confidence` floor, or a file that is gone. A
+            // narrower run (a path, a floor, `--staged`, `--history`) adds.
+            use crate::core::secretscan::Severity;
+            let floored =
+                self.min_severity != Severity::Low || self.min_confidence != Confidence::Low;
+            let seen: std::collections::HashSet<String> = read
+                .iter()
+                .map(|p| {
+                    self.project_name(p).unwrap_or_else(|| {
+                        let d = display_portable(p);
+                        d.strip_prefix("./").unwrap_or(&d).to_string()
+                    })
+                })
+                .collect();
+            let root = self.root.clone().unwrap_or_default();
+            let keep = |e: &super::suppress::Entry| {
+                !walk || floored || (!seen.contains(&e.file) && root.join(&e.file).exists())
+            };
+            let (next, change) = self.baseline.merge(
                 &current,
                 &today,
                 self.baseline_reason.as_deref(),
                 Some(self.effective_config.rules_digest.as_str()).filter(|d| !d.is_empty()),
+                keep,
             );
             if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
                 crate::core::safe_write::create_dirs(dir)?;
@@ -862,9 +932,9 @@ impl ScanRunner {
             let json = serde_json::to_string_pretty(&next)? + "\n";
             crate::core::safe_write::write_shared(path, json.as_bytes())?;
             ui::success(format!(
-                "wrote {} with {} finding(s); they are reported as known from now on",
-                display_portable(path),
-                next.findings.len()
+                "wrote {}: {}; they are reported as known from now on",
+                ui::short_path(path),
+                baseline_change(&change, next.findings.len())
             ));
             return Ok(false);
         }
@@ -1266,6 +1336,14 @@ impl ScanRunner {
             };
         }
 
+        // A PEM header with a few bytes under it is not a key (S13): still
+        // reported, but as a header, with medium confidence.
+        let short_key = pem_header(&detection.matched_value).is_some()
+            && pem_body_len(lines, line, &detection.matched_value).is_some_and(|n| n < 64);
+        if short_key {
+            detection.confidence = detection.confidence.min(Confidence::Medium);
+        }
+
         // Below the --severity threshold: not recorded at all.
         if detection.confidence < self.min_confidence || detection.severity < self.min_severity {
             return;
@@ -1290,7 +1368,12 @@ impl ScanRunner {
         let note = (detection.pattern == CONNECTION_STRING_RULE)
             .then(|| detection.matched_value.split_once("://"))
             .flatten()
-            .map(|(scheme, _)| format!("a password in a {scheme}:// URL, not a placeholder"));
+            .map(|(scheme, _)| format!("a password in a {scheme}:// URL, not a placeholder"))
+            .or_else(|| {
+                short_key.then(|| {
+                    "looks like a key header; the body is too short to be a key".to_string()
+                })
+            });
         // I-051: `----…----` said nothing. A PEM header is a label, not key
         // material, so it is shown whole — the body never reaches a detection.
         let preview = if detection.rule_id == PKCS12_ID {
@@ -1340,35 +1423,48 @@ impl ScanRunner {
         } else {
             finding.variable.as_deref()
         };
+        // From the project root when a walk knows it (QA2-3); a staged or
+        // history path is already the repository's.
+        let project_file = results
+            .project_name
+            .clone()
+            .unwrap_or_else(|| display_portable(path));
         finding.fingerprint = super::suppress::fingerprint(
             &finding.rule_id,
-            &display_portable(path),
+            &project_file,
             fingerprint_name,
             line_text,
         );
+        finding.project_file = Some(
+            project_file
+                .strip_prefix("./")
+                .unwrap_or(&project_file)
+                .to_string(),
+        );
         let here = display_portable(path);
-        if let Some(m) = super::suppress::allowing(lines, line, &finding.rule_id) {
+        if let Some((at, m)) = super::suppress::allowing(lines, line, &finding.rule_id) {
+            // One warning per marker, on the marker's own line, however many
+            // findings it covers.
+            let mut warn = |text: String| {
+                if !results.log.iter().any(|(_, t)| *t == text) {
+                    results.log.push((true, text));
+                }
+            };
             if let Some(code) = m
                 .reason_code
                 .as_deref()
                 .filter(|c| !super::suppress::is_known_reason(c))
             {
-                results.log.push((
-                    true,
-                    format!(
-                        "{here}:{line}: evnx:allow {}: {}",
-                        finding.rule_id,
-                        super::suppress::unknown_reason_warning(code)
-                    ),
+                warn(format!(
+                    "{here}:{at}: evnx:allow {}: {}",
+                    finding.rule_id,
+                    super::suppress::unknown_reason_warning(code)
                 ));
             }
             if m.reason.is_none() && m.reason_code.is_none() {
-                results.log.push((
-                    true,
-                    format!(
-                        "{here}:{line}: evnx:allow {} has no reason; say why after it",
-                        finding.rule_id
-                    ),
+                warn(format!(
+                    "{here}:{at}: evnx:allow {} has no reason; say why after it",
+                    finding.rule_id
                 ));
             }
             finding.status = super::models::Status::Allowed;
@@ -1378,12 +1474,8 @@ impl ScanRunner {
             return;
         }
         // A marker here that allows nothing: bare, or for another rule.
-        for n in [line, line.saturating_sub(1)]
-            .into_iter()
-            .filter(|&n| n >= 1)
-        {
-            if let Some(m) = lines.get(n - 1).and_then(|l| super::suppress::marker_in(l)) {
-                match m.rule {
+        for (n, m) in super::suppress::markers_reaching(lines, line) {
+            match m.rule {
                     None => results.log.push((
                         true,
                         format!(
@@ -1399,7 +1491,6 @@ impl ScanRunner {
                         ),
                     )),
                 }
-            }
         }
         if let Some(entry) = self.baseline.get(&finding.fingerprint) {
             finding.reason_code = entry.reason.clone();
@@ -1540,6 +1631,60 @@ fn named_in_repo(cwd: &Path, paths: &[String]) -> Vec<String> {
 
 /// `-----BEGIN RSA PRIVATE KEY-----` when `value` is exactly a PEM private-key
 /// header — what the Private Key rule matches — and `None` otherwise (I-051).
+/// The `--update-baseline` line: what the baseline holds and what changed,
+/// after `22 findings, 20 unique (2 duplicate fingerprints)` when one value
+/// sits on several lines (one fingerprint, one entry).
+fn baseline_change(c: &super::suppress::Change, entries: usize) -> String {
+    let unique = entries - c.kept;
+    let mut text = String::new();
+    if c.reported > unique {
+        text.push_str(&format!(
+            "{} findings, {unique} unique ({} duplicate fingerprint{}); ",
+            c.reported,
+            c.reported - unique,
+            if c.reported - unique == 1 { "" } else { "s" }
+        ));
+    }
+    text.push_str(&format!(
+        "{entries} entr{} ({} added, {} removed",
+        if entries == 1 { "y" } else { "ies" },
+        c.added,
+        c.removed
+    ));
+    if c.kept > 0 {
+        text.push_str(&format!(", {} kept from outside this run's scope", c.kept));
+    }
+    text.push(')');
+    text
+}
+
+/// The number of base64 characters between the PEM header `header` on
+/// 1-based `line` and its `-----END` line; `None` with no end in sight.
+fn pem_body_len(lines: &[&str], line: usize, header: &str) -> Option<usize> {
+    let first = lines.get(line.checked_sub(1)?)?;
+    let after = first.split_once(header.trim()).map_or("", |(_, rest)| rest);
+    let mut n = 0;
+    for text in std::iter::once(after).chain(lines.iter().skip(line).take(200).copied()) {
+        let (body, end) = match text.split_once("-----END") {
+            Some((body, _)) => (body, true),
+            None => (text, false),
+        };
+        // `Proc-Type: 4,ENCRYPTED` and the like are headers, not key bytes;
+        // `\n` is an escaped newline in a one-line value.
+        if !body.contains(": ") {
+            n += body
+                .replace("\\n", "")
+                .chars()
+                .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '/' | '='))
+                .count();
+        }
+        if end {
+            return Some(n);
+        }
+    }
+    None
+}
+
 fn pem_header(value: &str) -> Option<String> {
     let v = value.trim();
     (v.starts_with("-----BEGIN ")

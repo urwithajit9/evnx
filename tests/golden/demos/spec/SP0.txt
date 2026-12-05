@@ -49,10 +49,12 @@ Options:
           
           Example: --with django,postgres,redis
 
-      --stdout
+  -n, --stdout
           Print the generated block instead of writing it.
           
-          Only TOML goes to stdout, so `> contract.toml` gives a file every command can read; notes and warnings go to stderr.
+          Only TOML goes to stdout, so `> contract.toml` gives a file every command can read; notes and warnings go to stderr. `-n` and `--dry-run` are the same, as on the other commands: nothing is written.
+          
+          [aliases: --dry-run]
 
       --merge
           Add only the variables `[vars]` does not declare yet.

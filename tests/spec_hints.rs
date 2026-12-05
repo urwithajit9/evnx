@@ -103,8 +103,8 @@ fn the_written_file_validates_and_merge_adds_the_fields_block_only_once() {
 fn spec_check_notes_suggested_fields_still_commented_out() {
     let p = Project::new()
         .dir(".git")
-        .example("# Where the API lives\nAPI_URL=\nAPP_NAME=demo\n")
-        .toml("[vars.API_URL]\nrequired = true\n\n[vars.APP_NAME]\nrequired = false\n");
+        .example("# Where the API lives\nAPI_URL=\nAPP_NAME=demo\n");
+    run(p.path(), &["spec", "init"]).assert_code(0);
     let out = run(p.path(), &["spec", "check"]);
     out.assert_code(0);
     assert!(
@@ -128,4 +128,93 @@ fn spec_check_notes_suggested_fields_still_commented_out() {
     out.assert_code(0);
     let doc: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
     assert_eq!(doc["suggested"][0]["name"], "API_URL");
+    assert_eq!(doc["suggested"].as_array().unwrap().len(), 1, "{doc}");
+}
+
+/// The note counts the contract's own commented lines: none when hints are
+/// off, when the contract was written by hand, or when a hint has no value.
+#[test]
+fn spec_check_notes_nothing_the_contract_does_not_suggest() {
+    let quiet = |p: &Project| {
+        let out = run(p.path(), &["spec", "check", "-v"]);
+        out.assert_code(0);
+        assert!(
+            !out.stdout.contains("commented out"),
+            "{}\n{}",
+            out.stdout,
+            p.read(".evnx.toml")
+        );
+        let out = run(p.path(), &["spec", "check", "--format", "json"]);
+        let doc: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
+        assert_eq!(doc["suggested"], serde_json::json!([]), "{doc}");
+    };
+    let template = "# Database\nDATABASE_URL=postgres://localhost/db\n# Port\nPORT=8000\n";
+
+    // spec init --no-hints: no commented lines in the contract.
+    let p = Project::new().dir(".git").example(template);
+    run(p.path(), &["spec", "init", "--no-hints"]).assert_code(0);
+    quiet(&p);
+
+    // [spec] hints = false, even with hint lines left in the file.
+    let p = Project::new().dir(".git").example(template);
+    run(p.path(), &["spec", "init"]).assert_code(0);
+    let t = p.read(".evnx.toml");
+    std::fs::write(
+        p.path().join(".evnx.toml"),
+        format!("[spec]\nhints = false\n{t}"),
+    )
+    .unwrap();
+    quiet(&p);
+
+    // A hand-written contract with no comments.
+    let p = Project::new()
+        .dir(".git")
+        .example("REQ_URL=\n# The port\nPORT=1\n")
+        .toml("[vars.REQ_URL]\nrequired = true\n\n[vars.PORT]\nrequired = true\n");
+    quiet(&p);
+
+    // An empty description hint has nothing to uncomment.
+    let p = Project::new()
+        .dir(".git")
+        .example("# The name\nAPP_NAME=x\n")
+        .toml("[vars.APP_NAME]\nrequired = true\n# description = \"\"\n");
+    quiet(&p);
+
+    // A fresh `init` project.
+    let p = Project::new().dir(".git");
+    run(p.path(), &["init", "--with", "django,postgresql", "--yes"]).assert_code(0);
+    quiet(&p);
+}
+
+/// evnx's own `(required)` marker is not a description.
+#[test]
+fn the_required_marker_is_not_a_description() {
+    let p = Project::new()
+        .dir(".git")
+        .example("# (required)\nAPP_NAME=x\n# Main host (required)\nHOST=x\n");
+    let out = run(p.path(), &["spec", "init", "--stdout"]);
+    out.assert_code(0);
+    assert!(!out.stdout.contains("\"(required)\""), "{}", out.stdout);
+    assert!(
+        out.stdout.contains("# description = \"Main host\""),
+        "{}",
+        out.stdout
+    );
+}
+
+/// `spec init -n` / `--dry-run` print the block, as `--stdout` does, and write
+/// nothing.
+#[test]
+fn spec_init_dry_run_is_stdout() {
+    for flag in ["-n", "--dry-run"] {
+        let p = Project::new().dir(".git").example("A_URL=\n");
+        let out = run(p.path(), &["spec", "init", flag]);
+        out.assert_code(0);
+        assert!(
+            out.stdout.contains("[vars.A_URL]"),
+            "{flag}: {}",
+            out.stdout
+        );
+        assert!(!p.path().join(".evnx.toml").exists(), "{flag}");
+    }
 }

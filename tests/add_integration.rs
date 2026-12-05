@@ -689,7 +689,7 @@ fn a_differing_value_is_kept_and_listed() {
     run(dir.path(), &["add", "service", "postgresql", "--yes"])
         .assert_code(0)
         .assert_contains("with a different value in .env.example: kept as it is")
-        .assert_contains("DATABASE_URL (existing: \"postgresql://user:pass@localhost/prod_db\"");
+        .assert_contains("DATABASE_URL (existing: \"postgresql://user:***@localhost/prod_db\"");
     let example = read_env_example(dir.path()).unwrap();
     assert_eq!(
         example
@@ -1201,7 +1201,8 @@ fn json_reports_added_skipped_and_conflicts() {
         assert_eq!(doc["skipped"], serde_json::json!(["DB_PORT"]));
         assert_eq!(doc["conflicts"][0]["name"], "DATABASE_URL");
         assert_eq!(doc["conflicts"][0]["existing"], "postgres://mine");
-        assert_eq!(doc["env_added"].as_array().unwrap().len(), 4);
+        // Since 0.16.1 the conflicting DATABASE_URL reaches .env too.
+        assert_eq!(doc["env_added"].as_array().unwrap().len(), 5);
         assert_eq!(doc["env_created"], false);
         // Nothing from .env ever appears: its DB_PORT value is "1".
         assert!(!out.stdout.contains("\"1\""), "{}", out.stdout);
@@ -1285,8 +1286,8 @@ fn a_read_only_env_stops_the_run_before_any_write() {
     }
     let out = run(p.path(), &["add", "service", "redis", "--yes"]);
     // N-14b (fixed in 0.10.2, AD-A): the error names the file.
-    out.assert_code(2)
-        .assert_contains("Failed to write ./.env: Permission denied");
+    // Since 0.16.1 the mode is checked first, as `set` and `remove` do.
+    out.assert_code(2).assert_contains(".env is read-only");
     assert_eq!(p.count_lines(".env.example", "REDIS_URL="), 0);
     assert_eq!(p.count_lines(".env", "REDIS_URL="), 0);
 }
@@ -1578,4 +1579,58 @@ fn rm17_add_honours_defaults_env_name() {
     run(p.path(), &["add", "custom", "NEW_ONE=x", "--yes"]).assert_code(0);
     assert!(p.read(".env.production").contains("NEW_ONE=x"));
     assert!(!p.read(".env").contains("NEW_ONE"));
+}
+
+/// A value already in the template is shown masked, as `validate` shows it:
+/// a password or secret never reaches the output, in text or JSON.
+#[test]
+fn a_conflicting_template_value_is_masked() {
+    let p = Project::new()
+        .example("DB_PASSWORD=hunter22\nDATABASE_URL=postgres://admin:s3cretpw@db:5432/app\n")
+        .env("X=1\n");
+    let json = run(
+        p.path(),
+        &[
+            "add",
+            "service",
+            "postgresql",
+            "--dry-run",
+            "--format",
+            "json",
+        ],
+    );
+    let text = run(p.path(), &["add", "service", "postgresql", "--dry-run"]);
+    for out in [&json, &text] {
+        let all = format!("{}{}", out.stdout, out.stderr);
+        assert!(!all.contains("hunter22"), "{all}");
+        assert!(!all.contains("s3cretpw"), "{all}");
+    }
+}
+
+/// A name the template has with another value is kept there as it is, and
+/// still reaches `.env` (with the template's value), or fills its `# NAME=`
+/// placeholder there; it used to land in neither file.
+#[test]
+fn a_conflicting_name_still_reaches_the_env_file() {
+    let p = Project::new()
+        .example("REDIS_URL=redis://cache:6379\nC=3\n")
+        .env("C=3\n")
+        .private(".env");
+    run(p.path(), &["add", "service", "redis", "--yes"]).assert_code(0);
+    assert_eq!(p.count_lines(".env.example", "REDIS_URL="), 1);
+    assert_eq!(p.count_lines(".env", "REDIS_URL=redis://cache:6379"), 1);
+    let v = run(p.path(), &["validate"]);
+    assert!(!v.stdout.contains("REDIS_URL"), "{}", v.stdout);
+
+    let p = Project::new()
+        .example("REDIS_URL=redis://cache:6379\nC=3\n")
+        .env("# REDIS_URL=\nC=3\n")
+        .private(".env");
+    run(p.path(), &["add", "service", "redis", "--yes"]).assert_code(0);
+    assert!(
+        p.read(".env")
+            .starts_with("REDIS_URL=redis://cache:6379\nC=3\n"),
+        "{}",
+        p.read(".env")
+    );
 }

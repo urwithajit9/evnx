@@ -101,7 +101,8 @@ pub fn kind_hint(c: &crate::schema::component::Component) -> String {
 }
 
 /// A name `.env.example` already has, with a different value than the one
-/// being added. It is kept as it is and reported.
+/// being added. It is kept as it is and reported. Both values are masked
+/// ([`crate::core::mask::mask`]): they are for printing only.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Conflict {
     pub var_name: String,
@@ -286,7 +287,8 @@ pub fn plan_with(
     let mut names: Vec<&String> = requested.vars.keys().collect();
     names.sort_unstable();
     for name in names {
-        let meta = &requested.vars[name];
+        let mut meta = &requested.vars[name];
+        let from_template;
         match example.as_ref().and_then(|m| m.get(name)) {
             None => {
                 plan.to_example.vars.insert(name.clone(), meta.clone());
@@ -297,10 +299,19 @@ pub fn plan_with(
             Some(existing) => {
                 plan.conflicts.push(Conflict {
                     var_name: name.clone(),
-                    existing_value: existing.expose().to_string(),
-                    new_value: meta.example_value.clone(),
+                    // Masked as `validate` masks: a template can hold a
+                    // real password, and this is only ever printed.
+                    existing_value: crate::core::mask::mask(name, existing.expose()),
+                    new_value: crate::core::mask::mask(name, &meta.example_value),
                 });
-                continue; // not into .env either
+                // The template keeps its value, and `.env` gets the name
+                // with that value, as a `.env` made from the template would.
+                // It used to reach neither file, and `validate` then failed.
+                from_template = crate::schema::models::VarMetadata {
+                    example_value: existing.expose().to_string(),
+                    ..meta.clone()
+                };
+                meta = &from_template;
             }
         }
         if let Some(env) = &env {
@@ -473,7 +484,13 @@ pub fn apply_files(
         // A name with a `# NAME=` placeholder (what `align` writes) is filled
         // where it stands; only the rest are appended (G6).
         let names: Vec<&str> = plan.to_env.vars.keys().map(String::as_str).collect();
+        let original = existing.clone();
         let (existing, addition) = fill_placeholders(&existing, &addition, &names);
+        if plan.env_exists {
+            // As `set` does: the file as it was, so `undo` reverts this change
+            // and only this one.
+            crate::core::safe_write::backup(&env_path, original.as_bytes())?;
+        }
         if addition.lines().any(is_assignment) {
             append_block(&env_path, &existing, &addition)?;
         } else {
@@ -582,6 +599,7 @@ pub(crate) fn append_block(path: &Path, existing: &str, addition: &str) -> Resul
 
 /// Fail now, naming the file, if `path` cannot be written later.
 fn check_writable(path: &Path, dir: &Path) -> Result<()> {
+    crate::core::safe_write::refuse_read_only(path, &crate::utils::fs::display_portable(path))?;
     if path.exists() {
         fs::OpenOptions::new()
             .append(true)
@@ -1048,7 +1066,8 @@ mod tests {
         )
         .unwrap();
         assert_eq!(names(&p.to_example), ["IN_ENV_ONLY", "NEW"]);
-        assert_eq!(names(&p.to_env), ["IN_EXAMPLE_ONLY", "NEW"]);
+        // DIFF: the template keeps its own value and `.env` still gets the name.
+        assert_eq!(names(&p.to_env), ["DIFF", "IN_EXAMPLE_ONLY", "NEW"]);
         assert_eq!(p.present, ["IN_EXAMPLE_ONLY", "SAME"]);
         assert_eq!(
             p.conflicts,
@@ -1058,7 +1077,7 @@ mod tests {
                 new_value: "theirs".into(),
             }]
         );
-        assert_eq!(p.env_only(), ["IN_EXAMPLE_ONLY"]);
+        assert_eq!(p.env_only(), ["DIFF", "IN_EXAMPLE_ONLY"]);
     }
 
     #[test]

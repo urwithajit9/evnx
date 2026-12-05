@@ -328,7 +328,7 @@ pub const PUBLIC_PREFIXES: &[(&str, &str)] = &[
     ("GATSBY_", "Gatsby"),
     ("VUE_APP_", "Vue CLI"),
     ("VITE_", "Vite"),
-    ("PUBLIC_", "SvelteKit and Astro"),
+    ("PUBLIC_", "SvelteKit or Astro"),
 ];
 
 /// The build-time prefix on `name`, and what inlines it.

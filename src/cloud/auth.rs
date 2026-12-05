@@ -193,6 +193,15 @@ pub fn normalize_email(email: &str) -> String {
 }
 
 pub(crate) fn prompt_email() -> Result<String> {
+    // As for the password (I-330): dialoguer's own error names neither the
+    // cause nor the flags.
+    if !crate::utils::term::can_prompt() {
+        return Err(anyhow!(
+            "no terminal to ask for the email address: pass --email, with the \
+             master password on --password-stdin\n\
+             \x20 In CI, use a token instead: `evnx auth token create`, then set EVNX_TOKEN."
+        ));
+    }
     dialoguer::Input::<String>::new()
         .with_prompt("Email")
         .interact_text()

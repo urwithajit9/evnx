@@ -477,7 +477,7 @@ fn wp14_convert_help_says_file_versus_provider() {
     let p = Project::new();
     run(p.path(), &["convert", "--help"])
         .assert_code(0)
-        .assert_contains("convert writes a file; migrate talks to a provider");
+        .assert_contains("convert writes a file; migrate prints a provider's own commands");
 }
 
 /// `--kind split` puts each name on exactly one side: a secret by its name, by a

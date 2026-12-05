@@ -27,9 +27,11 @@ use crate::utils::ui;
 
 /// `evnx spec check` (RM-41): the contract against the template, and `.env`
 /// when there is one. Read-only. `env_named` makes a missing `env` an error
-/// rather than a skip.
+/// rather than a skip. `contract` is the text of `.evnx.toml` when hints are
+/// on; its commented suggestions are the only ones the note counts.
 pub fn check(
     spec: &crate::core::spec::Spec,
+    contract: Option<&str>,
     example: &str,
     env: &str,
     env_named: bool,
@@ -119,15 +121,15 @@ pub fn check(
     let partial = crate::core::presence::partial(&in_env_files, spec, &already);
 
     // A field a hint suggested and the contract still leaves out: a note,
-    // never a problem (the exit code does not change). Only fields with a
-    // real suggestion count, so a variable that should have no format is
-    // not reported forever.
-    let comments = std::fs::read_to_string(example)
-        .map(|text| hints::template_comments(&text))
-        .unwrap_or_default();
+    // never a problem (the exit code does not change). Only a commented line
+    // with a value under the variable's own table counts, so a contract
+    // written by hand or with hints off is never asked to uncomment a line it
+    // does not have, and a format the sample now fails is not reported.
+    let pending = contract.map(hints::pending).unwrap_or_default();
     let suggested: Vec<(&str, Vec<&str>)> = spec
         .iter()
         .filter_map(|(name, v)| {
+            let hinted = pending.get(name.as_str())?;
             let sample = env_vars
                 .as_ref()
                 .and_then(|vars| vars.get(name))
@@ -135,10 +137,13 @@ pub fn check(
                 .map(Secret::expose)
                 .unwrap_or("");
             let mut fields = Vec::new();
-            if v.format.is_none() && hints::format_still_suggested(name, sample) {
+            if v.format.is_none()
+                && hinted.contains(&"format")
+                && hints::format_still_suggested(name, sample)
+            {
                 fields.push("format");
             }
-            if v.description.is_none() && comments.contains_key(name) {
+            if v.description.is_none() && hinted.contains(&"description") {
                 fields.push("description");
             }
             (!fields.is_empty()).then_some((name.as_str(), fields))

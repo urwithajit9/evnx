@@ -300,7 +300,7 @@ impl MigrationDestination for GitHubDestination {
         }
 
         if !undecided.is_empty() {
-            anyhow::bail!(
+            return Err(crate::core::verdict::stopped(format!(
                 "{} already exist{} in {}: {}.\n\n\
                  --yes does not replace secrets. Add --overwrite to replace them \
                  or --skip-existing to leave them. Nothing was uploaded.",
@@ -308,7 +308,7 @@ impl MigrationDestination for GitHubDestination {
                 if undecided.len() == 1 { "s" } else { "" },
                 self.repository,
                 undecided.join(", ")
-            );
+            )));
         }
 
         // ── Print plan ────────────────────────────────────────────────────────
@@ -461,11 +461,11 @@ fn fetch_existing_secrets(api: &Api, verbose: bool) -> Result<HashSet<String>> {
             return Ok(names);
         }
     }
-    Err(anyhow!(
+    Err(crate::core::verdict::stopped(format!(
         "GitHub listed more than {} secrets for {}, and kept going. Nothing was uploaded.",
         MAX_PAGES * PER_PAGE,
         api.repo
-    ))
+    )))
 }
 
 /// GET /repos/{owner}/{repo}/actions/secrets/public-key

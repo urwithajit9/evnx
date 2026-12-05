@@ -1,6 +1,6 @@
 Set one variable in the env file, in place.
 
-Only that line changes: its position, comments, `export` prefix and quoting stay. A name that is not in the file is added at the end. The file is written atomically, keeps its mode, and is kept as a `.bak` copy first. Nothing else is touched: no template, contract or .gitignore.
+Only that line changes: its position, comments, `export` prefix and quoting stay. A name that is not in the file fills its `# NAME=` placeholder (the one `evnx align` writes) in place, or is added at the end. The file is written atomically, keeps its mode, and is kept as a `.bak` copy first; in a git repository `*.bak` is added to `.gitignore` when it is not covered. No template or contract is touched.
 
 Without a value, it is read from standard input when that is piped, and asked for when there is a terminal. A name that looks secret (`API_TOKEN`, `DB_PASSWORD`) is asked for with no echo, and a value typed on the command line works but warns: your shell keeps it.
 

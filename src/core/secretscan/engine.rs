@@ -158,8 +158,10 @@ fn scan_decoded(text: &str, ctx: &Context, out: &mut Vec<Found>) {
             }
             budget -= 1;
             let mut hit = false;
+            let mut values: Vec<String> = Vec::new();
             for (encoding, decoded) in decode::decode(token) {
                 for detection in one_finding_per_value(ctx.scan_decoded(&decoded)) {
+                    values.push(detection.matched_value.clone());
                     if out.iter().any(|f| {
                         f.line == line_num
                             && f.encoded == Some(encoding.as_str())
@@ -177,14 +179,18 @@ fn scan_decoded(text: &str, ctx: &Context, out: &mut Vec<Found>) {
                     });
                 }
             }
+            // The value as written is the same finding: the whole token, or
+            // (QA2-4) a key that percent-encoding left readable inside it.
             if hit {
                 out.retain(|f| {
+                    let written = f
+                        .detection
+                        .matched_value
+                        .trim_matches(|c| c == '"' || c == '\'');
                     !(f.line == line_num
                         && f.encoded.is_none()
-                        && f.detection
-                            .matched_value
-                            .trim_matches(|c| c == '"' || c == '\'')
-                            == token)
+                        && (written == token
+                            || (token.contains(written) && values.iter().any(|v| v == written))))
                 });
             }
         }

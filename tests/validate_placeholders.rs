@@ -60,3 +60,22 @@ fn no_placeholder_no_set_fill() {
     let out = run(p.path(), &["validate"]);
     out.assert_not_contains("set --fill");
 }
+
+/// An empty variable the contract marks `required = false` is simply unset,
+/// not a placeholder; an empty required one still is.
+#[test]
+fn an_empty_optional_variable_is_not_a_placeholder() {
+    let p = Project::new()
+        .example("OPT=\nREQ=x\n")
+        .env("OPT=\nREQ=y\n")
+        .toml("[vars.OPT]\nrequired = false\n[vars.REQ]\nrequired = true\n");
+    run(p.path(), &["validate", "-q"]).assert_code(0);
+
+    let p = Project::new()
+        .example("OPT=\nREQ=x\n")
+        .env("OPT=\nREQ=\n")
+        .toml("[vars.OPT]\nrequired = false\n[vars.REQ]\nrequired = true\n");
+    let out = run(p.path(), &["validate"]);
+    out.assert_code(1);
+    assert!(!out.stdout.contains("OPT looks like"), "{}", out.stdout);
+}

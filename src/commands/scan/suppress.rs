@@ -106,15 +106,38 @@ pub fn marker_in(line: &str) -> Option<Marker> {
     })
 }
 
-/// The marker that allows `rule_id` on 1-based `line`: on that line or the one
-/// above (S8).
-pub fn allowing(lines: &[&str], line: usize, rule_id: &str) -> Option<Marker> {
-    [line, line.saturating_sub(1)]
+/// Whether the marker on `line` stands on a line of its own: only blanks and
+/// comment characters before `evnx:allow`. Only such a marker reaches the
+/// next line; one at the end of a line of code covers that line alone.
+fn marker_stands_alone(line: &str) -> bool {
+    line.split_once("evnx:allow")
+        .is_some_and(|(before, _)| !before.chars().any(|c| c.is_alphanumeric() || c == '='))
+}
+
+/// The markers that reach 1-based `line`, with the line each sits on: the
+/// one on that line, and one on a line of its own just above (S8).
+pub fn markers_reaching(lines: &[&str], line: usize) -> Vec<(usize, Marker)> {
+    let here = line
+        .checked_sub(1)
+        .and_then(|i| lines.get(i))
+        .and_then(|l| marker_in(l))
+        .map(|m| (line, m));
+    let above = line
+        .checked_sub(2)
+        .and_then(|i| lines.get(i))
+        .filter(|l| marker_stands_alone(l))
+        .and_then(|l| marker_in(l))
+        .map(|m| (line - 1, m));
+    [here, above].into_iter().flatten().collect()
+}
+
+/// The marker that allows `rule_id` on 1-based `line`: on that line, or on
+/// a line of its own just above (S8).
+/// Also the line the marker sits on.
+pub fn allowing(lines: &[&str], line: usize, rule_id: &str) -> Option<(usize, Marker)> {
+    markers_reaching(lines, line)
         .into_iter()
-        .filter(|&n| n >= 1)
-        .filter_map(|n| lines.get(n - 1))
-        .filter_map(|l| marker_in(l))
-        .find(|m| m.rule.as_deref() == Some(rule_id))
+        .find(|(_, m)| m.rule.as_deref() == Some(rule_id))
 }
 
 /// `.evnx/baseline.json` (S9).
@@ -224,6 +247,59 @@ impl Baseline {
     }
 }
 
+impl Baseline {
+    /// As [`Baseline::rewrite`], but an accepted entry this run did not
+    /// report stays when `keep` says the run could not have seen it (a file
+    /// outside the paths scanned, a finding under the `--severity` floor):
+    /// a narrower run adds to the baseline rather than replacing it (QA2-2).
+    pub fn merge(
+        &self,
+        current: &[(String, String, String)],
+        today: &str,
+        reason: Option<&str>,
+        rules_digest: Option<&str>,
+        keep: impl Fn(&Entry) -> bool,
+    ) -> (Baseline, Change) {
+        let mut next = self.rewrite(current, today, reason, rules_digest);
+        let mut kept = 0;
+        for e in &self.findings {
+            if !next.contains(&e.fingerprint) && keep(e) {
+                next.findings.push(e.clone());
+                kept += 1;
+            }
+        }
+        next.findings.sort_by(|a, b| {
+            (&a.file, &a.rule, &a.fingerprint).cmp(&(&b.file, &b.rule, &b.fingerprint))
+        });
+        let change = Change {
+            reported: current.len(),
+            added: next
+                .findings
+                .iter()
+                .filter(|e| !self.contains(&e.fingerprint))
+                .count(),
+            removed: self
+                .findings
+                .iter()
+                .filter(|e| !next.contains(&e.fingerprint))
+                .count(),
+            kept,
+        };
+        (next, change)
+    }
+}
+
+/// What `--update-baseline` changed, for the line it prints.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Change {
+    /// Findings this run reported (new and known), repeats included.
+    pub reported: usize,
+    pub added: usize,
+    pub removed: usize,
+    /// Entries this run did not report but could not have seen, kept.
+    pub kept: usize,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -265,6 +341,24 @@ mod tests {
         assert!(allowing(&lines, 1, "jwt").is_some());
         assert!(allowing(&lines, 3, "jwt").is_none());
         assert!(allowing(&lines, 2, "github-token").is_none());
+    }
+
+    /// QA2-1: a marker after code covers its own line only, so a second key
+    /// on the next line is still reported.
+    #[test]
+    fn a_marker_after_code_does_not_reach_the_next_line() {
+        let lines = [
+            "TEST_KEY=x # evnx:allow jwt reason=used-in-tests",
+            "PROD_KEY=y",
+            "  // evnx:allow jwt",
+            "Z=z",
+            "<!-- evnx:allow jwt -->",
+            "W=w",
+        ];
+        assert!(allowing(&lines, 1, "jwt").is_some());
+        assert!(allowing(&lines, 2, "jwt").is_none());
+        assert!(allowing(&lines, 4, "jwt").is_some());
+        assert!(allowing(&lines, 6, "jwt").is_some());
     }
 
     #[test]
@@ -375,6 +469,45 @@ mod tests {
         )
         .unwrap();
         assert_eq!(back.findings[0].reason, None);
+    }
+
+    /// QA2-2: an entry the run could not see stays; one it could see and did
+    /// not report goes; the change is counted.
+    #[test]
+    fn a_merge_keeps_what_the_run_could_not_see() {
+        let e = |fp: &str, file: &str| Entry {
+            fingerprint: fp.into(),
+            rule: "jwt".into(),
+            file: file.into(),
+            added: "2026-01-01".into(),
+            reason: None,
+        };
+        let old = Baseline {
+            schema_version: 1,
+            rules_digest: None,
+            findings: vec![e("f1", "a.env"), e("f2", "b.env"), e("f3", "a.env")],
+        };
+        let cur = [
+            ("f1".to_string(), "jwt".to_string(), "a.env".to_string()),
+            ("f1".to_string(), "jwt".to_string(), "a.env".to_string()),
+            ("f4".to_string(), "jwt".to_string(), "a.env".to_string()),
+        ];
+        let (next, change) = old.merge(&cur, "d", None, None, |e| e.file != "a.env");
+        let fps: Vec<&str> = next
+            .findings
+            .iter()
+            .map(|e| e.fingerprint.as_str())
+            .collect();
+        assert_eq!(fps, ["f1", "f4", "f2"]);
+        assert_eq!(
+            change,
+            Change {
+                reported: 3,
+                added: 1,
+                removed: 1,
+                kept: 1
+            }
+        );
     }
 
     /// SCAN-RESCAN, D7: the digest is an optional field, so the file is still

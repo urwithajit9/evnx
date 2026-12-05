@@ -207,12 +207,9 @@ pub fn check_names(env_vars: &Vars, allow: bool, source: &str, who: &str) -> Res
 
 /// Warn, by name only, when the variables about to be injected redirect
 /// network traffic or change which certificate authorities are trusted
-/// (`HTTPS_PROXY`, `SSL_CERT_FILE`, ...). The command still runs. Hidden by
-/// `-q` like the other notices; never prints a value (WP-11c).
+/// (`HTTPS_PROXY`, `SSL_CERT_FILE`, ...). The command still runs. A warning,
+/// so `-q` keeps it, as its help says; never prints a value (WP-11c).
 pub fn warn_sensitive_names(env_vars: &Vars) {
-    if crate::utils::ui::is_quiet() {
-        return;
-    }
     let names: Vec<&str> = env_vars
         .keys()
         .map(String::as_str)
@@ -447,18 +444,103 @@ fn launch(
     let mut child = cmd.spawn()?;
     let out = child.stdout.take();
     let err = child.stderr.take();
-    std::thread::scope(|scope| {
+    // ⚠️ Unix: the child's status decides when evnx leaves, not the pipes. A
+    // grandchild (a server `sh -c` started in the background) inherits them
+    // and can hold them open for as long as it lives; waiting for their end
+    // kept evnx running after the child was gone, and after a CI cancel had
+    // forwarded SIGTERM. Once the child has exited, the copies drain what is
+    // already there and stop at the first quiet moment.
+    #[cfg(unix)]
+    let exited = std::sync::atomic::AtomicBool::new(false);
+    #[cfg(unix)]
+    return std::thread::scope(|scope| {
         if let Some(out) = out {
-            scope.spawn(move || masker.copy(out, std::io::stdout()));
+            let from = UntilChildExits::new(out, &exited);
+            scope.spawn(move || masker.copy(from, std::io::stdout()));
         }
         if let Some(err) = err {
-            scope.spawn(move || masker.copy(err, std::io::stderr()));
+            let from = UntilChildExits::new(err, &exited);
+            scope.spawn(move || masker.copy(from, std::io::stderr()));
         }
+        let status = forwarder.wait(&mut child);
+        exited.store(true, std::sync::atomic::Ordering::SeqCst);
+        status
     });
-    #[cfg(unix)]
-    return forwarder.wait(&mut child);
     #[cfg(not(unix))]
-    child.wait()
+    {
+        std::thread::scope(|scope| {
+            if let Some(out) = out {
+                scope.spawn(move || masker.copy(out, std::io::stdout()));
+            }
+            if let Some(err) = err {
+                scope.spawn(move || masker.copy(err, std::io::stderr()));
+            }
+        });
+        child.wait()
+    }
+}
+
+/// A pipe from the child that reads as ended once the child has exited and
+/// nothing more arrives for [`QUIET`](UntilChildExits::QUIET), or
+/// [`LINGER`](UntilChildExits::LINGER) after the exit at the latest. Until the
+/// exit it is the pipe as it is.
+#[cfg(unix)]
+struct UntilChildExits<'a, R> {
+    pipe: R,
+    exited: &'a std::sync::atomic::AtomicBool,
+    /// When this reader first saw the exit.
+    since: Option<std::time::Instant>,
+}
+
+#[cfg(unix)]
+impl<'a, R: Read + std::os::fd::AsRawFd> UntilChildExits<'a, R> {
+    /// How long a pipe may stay quiet after the exit before it counts as ended.
+    const QUIET: i32 = 50;
+    /// How long output that keeps coming after the exit is still copied.
+    const LINGER: std::time::Duration = std::time::Duration::from_millis(500);
+
+    fn new(pipe: R, exited: &'a std::sync::atomic::AtomicBool) -> Self {
+        Self {
+            pipe,
+            exited,
+            since: None,
+        }
+    }
+}
+
+#[cfg(unix)]
+impl<R: Read + std::os::fd::AsRawFd> Read for UntilChildExits<'_, R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        loop {
+            if self.since.is_none() && self.exited.load(std::sync::atomic::Ordering::SeqCst) {
+                self.since = Some(std::time::Instant::now());
+            }
+            if self.since.is_some_and(|t| t.elapsed() >= Self::LINGER) {
+                return Ok(0);
+            }
+            let mut fd = libc::pollfd {
+                fd: self.pipe.as_raw_fd(),
+                events: libc::POLLIN,
+                revents: 0,
+            };
+            // SAFETY: one valid `pollfd` for a descriptor this reader owns.
+            let rc = unsafe { libc::poll(&mut fd, 1, Self::QUIET) };
+            if rc > 0 {
+                // Readable, or hung up: the read says which.
+                return self.pipe.read(buf);
+            }
+            if rc < 0 {
+                let e = std::io::Error::last_os_error();
+                if e.kind() == std::io::ErrorKind::Interrupted {
+                    continue;
+                }
+                return Err(e);
+            }
+            if self.since.is_some() {
+                return Ok(0);
+            }
+        }
+    }
 }
 
 #[cfg(test)]
