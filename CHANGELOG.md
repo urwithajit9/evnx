@@ -196,6 +196,8 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`evnx scan` folder walks skip `.mypy_cache`, `.pytest_cache`,
   `.ruff_cache` and `.tox`**, like `__pycache__` (unless git tracks files in
   them). They hold tool output, and their files filled the `scanning` line.
+- **`evnx commands --json`** marks `scan rules add` and `scan rules update`
+  as `local-with-network`: both download a rule pack over https.
 
 ### Security
 

@@ -119,7 +119,8 @@ struct CommandNode {
     /// What the command needs from the network: `local` (files only),
     /// `local-with-network` (local, and some modes reach GitHub, Vercel or the
     /// release list) or `account` (an evnx account and a connection). A
-    /// subcommand has its command's value. `null` for a command the table does
+    /// subcommand has its command's value unless `cli::groups::SUB_NETWORK`
+    /// names it (`scan rules add`/`update` download over https). `null` for a command the table does
     /// not name.
     network: Option<&'static str>,
     /// Spellings that no longer work here, and what replaced them.
@@ -249,7 +250,10 @@ fn walk(cmd: &Command, prefix: &[String], out: &mut Vec<CommandNode>) {
             } else {
                 None
             },
-            network: crate::cli::groups::lookup(&path[0]).map(|(_, n)| n.as_str()),
+            network: crate::cli::groups::network_of(
+                &path.iter().map(String::as_str).collect::<Vec<_>>(),
+            )
+            .map(|n| n.as_str()),
             removed: crate::cli::removed::REMOVED
                 .iter()
                 .filter(|r| r.path().iter().copied().eq(path.iter().map(String::as_str)))

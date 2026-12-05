@@ -75,6 +75,24 @@ fn t_sf02_json_is_schema_1_from_this_version() {
     );
 }
 
+/// `scan rules add` and `scan rules update` download a pack over https, so
+/// they are not `local` like the rest of `scan`.
+#[test]
+fn scan_rules_add_and_update_are_marked_network() {
+    let net = |name: &str| {
+        support::surface::entries()
+            .into_iter()
+            .find(|e| e.name() == name)
+            .unwrap_or_else(|| panic!("no `{name}`"))
+            .json["network"]
+            .clone()
+    };
+    assert_eq!(net("scan rules add"), "local-with-network");
+    assert_eq!(net("scan rules update"), "local-with-network");
+    assert_eq!(net("scan rules list"), "local");
+    assert_eq!(net("scan"), "local");
+}
+
 /// T-SF-03: `--compact` is one line of the same payload, and needs `--json`.
 #[test]
 fn t_sf03_compact_is_one_line_and_needs_json() {
