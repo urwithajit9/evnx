@@ -158,6 +158,9 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   else is kept. The line it prints says how many entries were added, removed
   and kept, and, when one value sits on several lines, `3 findings, 2 unique
   (1 duplicate fingerprint)`.
+- **`evnx scan` reports a percent-encoded value that holds a key once.** A
+  value such as `k%3Dsk_live_…%26x%3D1` was reported twice with the same
+  fingerprint, once as written and once decoded.
 
 ### Security
 
