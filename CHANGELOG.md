@@ -107,6 +107,10 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   mode had no write bit, while `set`, `remove` and `add` refused it. All of
   them now stop with "… is read-only, so nothing was changed" (exit 2) before
   writing anything.
+- **`evnx add` and `evnx sync` keep a `.bak` of the `.env` they change**, as
+  `evnx set` does, and record it for `evnx history`. `evnx undo` used to go
+  back to the copy from an earlier `set`, dropping every name added since;
+  it now reverts only the last change.
 
 ### Security
 

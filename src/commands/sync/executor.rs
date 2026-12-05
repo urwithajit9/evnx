@@ -58,6 +58,13 @@ impl VarChange {
 /// the same thing in other words (I-276).
 fn write_env(path: &Path, content: &str) -> Result<()> {
     crate::core::safe_write::refuse_read_only(path, &target_label(path))?;
+    // As `set` does: an existing file is kept as `.bak`, so `undo` reverts
+    // this change and only this one.
+    if let Ok(old) = fs::read(path)
+        && old != content.as_bytes()
+    {
+        crate::core::safe_write::backup(path, &old)?;
+    }
     let written = crate::core::safe_write::write_private(path, content.as_bytes())
         .with_context(|| format!("Failed to write {}", path.display()))?;
     crate::core::safe_write::report_link(&written);

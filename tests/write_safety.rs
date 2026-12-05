@@ -452,3 +452,27 @@ fn every_writer_refuses_a_read_only_file() {
         assert!(!p.exists(".env.bak"), "{args:?} kept a backup");
     }
 }
+
+/// `add` and `sync --direction reverse` keep a `.bak` like `set`, so `undo`
+/// puts back only the last change.
+#[test]
+fn add_and_reverse_sync_keep_a_backup_of_the_env_file() {
+    let p = Project::new()
+        .git()
+        .file(".gitignore", ".env\n")
+        .example("A=1\nB=2\nC=3\n")
+        .env("A=1\n")
+        .private(".env");
+    run(p.path(), &["set", "A=5", "--yes"]).assert_code(0);
+    let before_add = p.read(".env");
+    run(p.path(), &["add", "custom", "NEWVAR=hi", "--yes"]).assert_code(0);
+    assert_eq!(p.read(".env.bak"), before_add);
+    let before_sync = p.read(".env");
+    assert!(before_sync.contains("NEWVAR=hi"), "{before_sync}");
+    run(p.path(), &["sync", "--direction", "reverse", "--yes"]).assert_code(0);
+    assert_eq!(p.read(".env.bak"), before_sync);
+    let reg = p.read(".evnx/backups.json");
+    assert!(reg.contains("\"file\": \".env\""), "{reg}");
+    run(p.path(), &["undo", ".env", "--yes"]).assert_code(0);
+    assert_eq!(p.read(".env"), before_sync);
+}

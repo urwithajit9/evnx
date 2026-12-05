@@ -473,7 +473,13 @@ pub fn apply_files(
         // A name with a `# NAME=` placeholder (what `align` writes) is filled
         // where it stands; only the rest are appended (G6).
         let names: Vec<&str> = plan.to_env.vars.keys().map(String::as_str).collect();
+        let original = existing.clone();
         let (existing, addition) = fill_placeholders(&existing, &addition, &names);
+        if plan.env_exists {
+            // As `set` does: the file as it was, so `undo` reverts this change
+            // and only this one.
+            crate::core::safe_write::backup(&env_path, original.as_bytes())?;
+        }
         if addition.lines().any(is_assignment) {
             append_block(&env_path, &existing, &addition)?;
         } else {
