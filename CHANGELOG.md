@@ -119,6 +119,11 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `init --from-source` writes for a field with a default) failed with
   "OPT looks like a placeholder". An empty value is still a placeholder for a
   variable that is required, or that has no contract.
+- **`evnx add` masks the template values it reports.** When a name was
+  already in `.env.example` with another value, the message and the JSON
+  `existing` and `new` fields printed both values in full, a URL's password
+  included. They are now masked as `evnx validate` masks them
+  (`postgres://user:***@host/db`, `***` for a secret).
 
 ### Security
 

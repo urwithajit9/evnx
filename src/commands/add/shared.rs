@@ -101,7 +101,8 @@ pub fn kind_hint(c: &crate::schema::component::Component) -> String {
 }
 
 /// A name `.env.example` already has, with a different value than the one
-/// being added. It is kept as it is and reported.
+/// being added. It is kept as it is and reported. Both values are masked
+/// ([`crate::core::mask::mask`]): they are for printing only.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Conflict {
     pub var_name: String,
@@ -297,8 +298,10 @@ pub fn plan_with(
             Some(existing) => {
                 plan.conflicts.push(Conflict {
                     var_name: name.clone(),
-                    existing_value: existing.expose().to_string(),
-                    new_value: meta.example_value.clone(),
+                    // Masked as `validate` masks: a template can hold a
+                    // real password, and this is only ever printed.
+                    existing_value: crate::core::mask::mask(name, existing.expose()),
+                    new_value: crate::core::mask::mask(name, &meta.example_value),
                 });
                 continue; // not into .env either
             }

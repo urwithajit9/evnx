@@ -689,7 +689,7 @@ fn a_differing_value_is_kept_and_listed() {
     run(dir.path(), &["add", "service", "postgresql", "--yes"])
         .assert_code(0)
         .assert_contains("with a different value in .env.example: kept as it is")
-        .assert_contains("DATABASE_URL (existing: \"postgresql://user:pass@localhost/prod_db\"");
+        .assert_contains("DATABASE_URL (existing: \"postgresql://user:***@localhost/prod_db\"");
     let example = read_env_example(dir.path()).unwrap();
     assert_eq!(
         example
@@ -1578,4 +1578,30 @@ fn rm17_add_honours_defaults_env_name() {
     run(p.path(), &["add", "custom", "NEW_ONE=x", "--yes"]).assert_code(0);
     assert!(p.read(".env.production").contains("NEW_ONE=x"));
     assert!(!p.read(".env").contains("NEW_ONE"));
+}
+
+/// A value already in the template is shown masked, as `validate` shows it:
+/// a password or secret never reaches the output, in text or JSON.
+#[test]
+fn a_conflicting_template_value_is_masked() {
+    let p = Project::new()
+        .example("DB_PASSWORD=hunter22\nDATABASE_URL=postgres://admin:s3cretpw@db:5432/app\n")
+        .env("X=1\n");
+    let json = run(
+        p.path(),
+        &[
+            "add",
+            "service",
+            "postgresql",
+            "--dry-run",
+            "--format",
+            "json",
+        ],
+    );
+    let text = run(p.path(), &["add", "service", "postgresql", "--dry-run"]);
+    for out in [&json, &text] {
+        let all = format!("{}{}", out.stdout, out.stderr);
+        assert!(!all.contains("hunter22"), "{all}");
+        assert!(!all.contains("s3cretpw"), "{all}");
+    }
 }

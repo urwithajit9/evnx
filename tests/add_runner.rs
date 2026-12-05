@@ -103,7 +103,7 @@ fn a4_blueprints() {
     let q = Project::new().example("DATABASE_URL=postgres://real@host/db\n");
     run(q.path(), &["add", "blueprint", "rust_high_perf", "--yes"])
         .assert_code(0)
-        .assert_contains("DATABASE_URL (existing: \"postgres://real@host/db\"");
+        .assert_contains("DATABASE_URL (existing: \"postgres://***@host/db\"");
     assert_eq!(q.count_lines(".env.example", "DATABASE_URL="), 1);
     assert!(
         q.read(".env.example")
