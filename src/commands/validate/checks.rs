@@ -740,6 +740,22 @@ pub fn check_environments(
 /// An empty value of a variable the contract does not require here
 /// (`required = false`, or `environments` without this one) is unset, not a
 /// placeholder: there is nothing to replace.
+/// The password of a URL that still carries a template's sample one
+/// (`postgresql://user:password@localhost/db`).
+///
+/// 0.16.2 (E2c, E2e): the catalogue's connection strings show `user:password@`
+/// so they are marked secret, and `DATABASE_URL` is the one PostgreSQL name
+/// required. A `.env` copied from the template then held a required URL with
+/// a sample password that no check named (N1).
+fn sample_url_password(value: &str) -> Option<&str> {
+    let range = crate::core::classify::url_password(value.trim())?;
+    let password = &value.trim()[range];
+    const SAMPLES: &[&str] = &["password", "pass", "passwd", "changeme", "secret", "pwd"];
+    SAMPLES
+        .contains(&password.to_ascii_lowercase().as_str())
+        .then_some(password)
+}
+
 pub fn check_placeholders(
     env_vars: &Vars,
     spec: &crate::core::spec::Spec,
@@ -761,6 +777,16 @@ pub fn check_placeholders(
         .filter(|(k, v)| !(v.is_empty() && optional(k)))
         .filter(|(k, v)| is_placeholder(k, v))
         .map(|(key, _value): (&String, &str)| {
+            // E2h (owner, 2026-12-13): a placeholder in a name the contract
+            // does not require here is a warning. A fresh
+            // `init --blueprint t3_modern` gave 23 errors, almost all
+            // optional Stripe, S3 and Clerk names, so the first command
+            // after init failed. Required names still fail.
+            let severity = if optional(key) {
+                Severity::Warning
+            } else {
+                Severity::Error
+            };
             let suggestion = match key.as_str() {
                 "SECRET_KEY" => Some("Run: openssl rand -hex 32".to_string()),
                 k if k.contains("AWS") => Some("Get from AWS Console".to_string()),
@@ -769,7 +795,7 @@ pub fn check_placeholders(
             };
 
             Issue {
-                severity: Severity::Error,
+                severity,
                 issue_type: IssueType::PlaceholderValue,
                 variable: key.clone(),
                 message: format!("{} looks like a placeholder", key),
@@ -790,6 +816,26 @@ pub fn check_placeholders(
                 .is_actionable(),
             }
         })
+        .chain(
+            env_vars
+                .iter()
+                .filter_map(|(k, v)| sample_url_password(v.expose()).map(|_| k))
+                .map(|key| Issue {
+                    severity: if optional(key) {
+                        Severity::Warning
+                    } else {
+                        Severity::Error
+                    },
+                    issue_type: IssueType::PlaceholderValue,
+                    variable: key.clone(),
+                    message: format!("{key} still has the sample password in its URL"),
+                    location: env_path.to_string(),
+                    suggestion: Some("Put the real user and password in the URL".to_string()),
+                    // Never: the rest of the URL is real, and --fix would
+                    // replace all of it.
+                    auto_fixable: false,
+                }),
+        )
         .collect()
 }
 
