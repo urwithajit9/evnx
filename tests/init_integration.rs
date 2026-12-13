@@ -357,8 +357,13 @@ fn init_blueprint_django_enterprise() {
 // File Operations Tests
 // ─────────────────────────────────────────────────────────────
 
+/// E1j: a `--dir` that does not exist is refused, not created (F30-a).
+///
+/// ⚠️ This test used to assert the opposite: `--dir deep/nested/project` made
+/// the whole path and set it up. A typo in `--dir` (`apps/wbe`) then left a
+/// stray project with a `.env` in it, exit 0.
 #[test]
-fn init_creates_nested_directory() {
+fn init_refuses_a_dir_that_does_not_exist() {
     let dir = TempDir::new().unwrap();
     let nested_path = dir.path().join("deep").join("nested").join("project");
 
@@ -367,16 +372,12 @@ fn init_creates_nested_directory() {
         .arg("--yes")
         .arg("--dir")
         .arg(&nested_path)
-        .write_stdin("0\n") // Blank mode
         .assert()
-        .success();
+        .code(2)
+        .stderr(predicate::str::contains("does not exist"))
+        .stderr(predicate::str::contains("mkdir -p"));
 
-    // Verify directory was created
-    assert!(nested_path.exists(), "Nested directory should be created");
-    assert!(
-        nested_path.join(".env.example").exists(),
-        ".env.example should exist in nested path"
-    );
+    assert!(!dir.path().join("deep").exists(), "nothing may be created");
 }
 
 #[test]
@@ -969,7 +970,8 @@ fn a_path_that_is_a_file_is_refused() {
     let out = init_in(d.path(), &["--yes", "--dir", "afile"]);
 
     assert_eq!(out.status.code(), Some(2), "{}", text_of(&out));
-    assert!(text_of(&out).contains("Failed to create directory"));
+    // E1j: said before anything is written.
+    assert!(text_of(&out).contains("is a file, not a folder"));
     assert!(!d.path().join(".env").exists());
     assert!(!d.path().join(".gitignore").exists());
 }
@@ -1247,6 +1249,8 @@ fn from_source_never_replaces_an_existing_env() {
 #[test]
 fn short_p_is_path() {
     let d = TempDir::new().unwrap();
+    // E1j: the folder has to exist; `--dir` no longer creates it.
+    std::fs::create_dir_all(d.path().join("packages/api")).unwrap();
     let out = init_in(d.path(), &["--dir", "packages/api", "--yes"]);
     assert!(out.status.success(), "{}", text_of(&out));
     assert!(d.path().join("packages/api/.env.example").exists());

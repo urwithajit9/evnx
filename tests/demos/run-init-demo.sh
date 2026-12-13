@@ -45,7 +45,9 @@ S8() { scene S8; mkdir src; printf 'export const a = import.meta.env.VITE_SUPABA
   printf 'OLD_UNUSED=1\n' > .env.example; run "$EVNX" init --from-source --yes; expect 0 "append to existing"; run cat .env.example
   check "existing line kept" grep -qx 'OLD_UNUSED=1' .env.example
   run "$EVNX" init --from-source --yes --force; expect 2 "--force with --from-source is refused"; }
-S9() { scene S9; run "$EVNX" init --yes --dir packages/api; expect 0 "path created (--dir)"; run ls -A packages/api; }
+S9() { scene S9; run "$EVNX" init --yes --dir packages/api; expect 2 "FIXED E1j: a missing --dir folder is refused, not created"
+  check "...and nothing was created" bash -c "[ ! -e packages ]"
+  run mkdir -p packages/api; run "$EVNX" init --yes --dir packages/api; expect 0 "existing folder (--dir)"; run ls -A packages/api; }
 S10() { scene S10; echo "SECRET=real-value" > .env; run "$EVNX" init --with vite --yes; expect 0 "init with existing .env"; run cat .env
   check ".env unchanged (never overwritten)" grep -qx 'SECRET=real-value' .env; }
 S11() { echo; echo "================ S11 (interactive) ================"; echo "Not scripted. Run by hand: $EVNX init   then follow the runbook keys (Blank is pre-selected). Or use drive-pty.py."; }

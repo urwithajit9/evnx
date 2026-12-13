@@ -103,6 +103,10 @@ pub fn run(options: InitOptions) -> Result<()> {
     // of asked about. A menu still asks under --dry-run when nothing was named.
     let no_questions = yes || json;
 
+    // Before anything else reads the folder or the name (E1j, E1h).
+    check_folder(Path::new(&path))?;
+    check_env_name(Path::new(&path), env_name.as_deref())?;
+
     // Source scanning answers a different question from the rest of `init`: not
     // "what stack is this?" but "what does this code read?". It runs before the
     // mode selection because it replaces it entirely.
@@ -123,6 +127,13 @@ pub fn run(options: InitOptions) -> Result<()> {
     // Said before the banner: a stack or component that does not exist is an
     // argument problem, not a run that started and failed (WP-10).
     check_choices(&with, blueprint.as_deref())?;
+    // `--with nextjs,` and `--with " nextjs"`: the names, without the empty
+    // items and the spaces, so "from 1 component" counts what was named.
+    let with: Vec<String> = with
+        .iter()
+        .map(|w| w.trim().to_string())
+        .filter(|w| !w.is_empty())
+        .collect();
 
     if from_source {
         print_init_header();
@@ -289,10 +300,102 @@ pub fn run(options: InitOptions) -> Result<()> {
     Ok(())
 }
 
+/// Refuse a `-C/--dir` folder that does not exist (E1j).
+///
+/// ⚠️ It used to be created, silently, and set up: `evnx init -C apps/wbe` (a
+/// typo for `apps/web`) left a new folder with a `.env` in it and exited 0
+/// (F30-a). A folder to set up is one that exists, as for `git -C` and
+/// `cargo -C`; the message gives the command that creates it.
+fn check_folder(path: &Path) -> Result<()> {
+    use crate::core::verdict::stopped;
+    if path.is_dir() {
+        return Ok(());
+    }
+    let shown = path.display();
+    if path.exists() {
+        return Err(stopped(format!(
+            "'{shown}' is a file, not a folder.\n\n\
+             Set up the folder it is in instead:\n  evnx init --dir {}",
+            path.parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .map_or(".".to_string(), |p| p.display().to_string())
+        )));
+    }
+    Err(stopped(format!(
+        "folder '{shown}' does not exist: check the path, or create it first.\n\n\
+         To create it and set it up:\n  mkdir -p {quoted} && evnx init --dir {quoted}",
+        quoted = shell_word(&shown.to_string())
+    )))
+}
+
+/// `--env-name` takes a name, not a path (E1h).
+///
+/// ⚠️ The shared check said "for a file elsewhere use --env ../x", and `init`
+/// has no `--env`: the suggestion ended in a second error, whose own tip
+/// pointed back at `--env-name` (F28-b). For init the folder is `--dir`. Every
+/// other refusal of the name is the shared one, ended the way init's own
+/// refusals end (E4).
+fn check_env_name(dir: &Path, name: Option<&str>) -> Result<()> {
+    use crate::core::verdict::stopped;
+    let Some(name) = name else { return Ok(()) };
+    let trimmed = name.trim();
+    if trimmed.contains('/') || trimmed.contains('\\') {
+        let as_path = Path::new(trimmed);
+        let env = as_path
+            .file_name()
+            .map(|n| n.to_string_lossy().trim_start_matches(".env.").to_string())
+            .filter(|n| !n.is_empty() && n != ".." && n != ".")
+            .unwrap_or_else(|| "<name>".to_string());
+        let parent = as_path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        let folder = if dir == Path::new(".") {
+            parent.to_path_buf()
+        } else {
+            dir.join(parent)
+        };
+        return Err(stopped(format!(
+            "--env-name takes an environment name such as 'prod', not a path.\n\n\
+             To set up another folder, name it with --dir:\n  \
+             evnx init --dir {} --env-name {env}",
+            shell_word(&folder.display().to_string())
+        )));
+    }
+    crate::core::env_name::file_name(Some(name))
+        .map(|_| ())
+        .map_err(|e| stopped(format!("{e:#}")))
+}
+
+/// `s` as one shell word: quoted when it holds anything a shell would split or
+/// expand.
+fn shell_word(s: &str) -> String {
+    if !s.is_empty()
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-_./~+:@%".contains(c))
+    {
+        s.to_string()
+    } else {
+        format!("'{}'", s.replace('\'', r"'\''"))
+    }
+}
+
 /// Refuse a `--blueprint` or `--with` that names nothing evnx knows, before
 /// anything is printed. The messages are the ones the mode handlers give.
 fn check_choices(with: &[String], blueprint: Option<&str>) -> Result<()> {
     use crate::core::verdict::usage;
+    // E1e: `--with ""` and `--with " "` named no component, and went on to
+    // write a blank project with "0 variables from 1 component" (F14-a). A
+    // script that passes `--with "$COMPONENTS"` with the variable unset must
+    // get an error, not an empty set-up. Empty items beside real ones
+    // (`nextjs,`) are still dropped.
+    if !with.is_empty() && with.iter().all(|w| w.trim().is_empty()) {
+        return Err(crate::core::verdict::stopped(
+            "--with needs at least one component name.\n\n\
+             Name them:\n  evnx init --with nextjs,postgresql\n\
+             See them all:\n  evnx init --list-components",
+        ));
+    }
     if let Some(id) = blueprint {
         if crate::schema::loader::get_blueprint(id).is_none() {
             if crate::schema::component::find(id)?.is_some() {
