@@ -295,6 +295,11 @@ fn run() -> Result<Verdict, EvnxError> {
 
     // Route to command handler
     // ⚠️ Bound, not returned. See the exit-code handling at the end of `run`.
+    // E1i: `init --json` answers a failure with a JSON error on stdout too.
+    let init_json = matches!(
+        &cli.command,
+        Commands::Init(a) if a.output.resolved() == evnx::cli::args::Format::Json
+    );
     let outcome: anyhow::Result<Verdict> = match cli.command {
         Commands::Init(args) => {
             let InitArgs {
@@ -326,7 +331,13 @@ fn run() -> Result<Verdict, EvnxError> {
             } else {
                 match commands::init::target_config(Path::new(&path), config_source.as_deref()) {
                     Ok(loaded) => loaded.config,
-                    Err(e) => return Err(EvnxError::Config(e)),
+                    Err(e) => {
+                        let error = EvnxError::Config(e);
+                        if json {
+                            evnx::core::error::emit_json(&error);
+                        }
+                        return Err(error);
+                    }
                 }
             };
             commands::init::run(commands::init::InitOptions {
@@ -1546,5 +1557,9 @@ fn run() -> Result<Verdict, EvnxError> {
     // answered no is 4, a cloud failure 10–15, a restore written aside 5, the
     // rest 2), and `report`, in `main`, prints it and returns the code. No
     // command exits on its own.
-    outcome.map_err(EvnxError::from)
+    let result = outcome.map_err(EvnxError::from);
+    if let (true, Err(error)) = (init_json, &result) {
+        evnx::core::error::emit_json(error);
+    }
+    result
 }

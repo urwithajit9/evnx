@@ -403,6 +403,47 @@ fn print(error: &EvnxError) {
     }
 }
 
+/// The error as one JSON document on stdout, for a command run with `--json`
+/// whose script would otherwise read an empty stdout (E1i, F24-a):
+///
+/// ```json
+/// {"run": {...}, "error": {"code": "stopped", "exit": 2, "message": "..."}}
+/// ```
+///
+/// `code` is [`EvnxError::code`], `exit` the process exit code, `message` the
+/// text printed on stderr without colour. The stderr text is printed as well.
+pub fn emit_json(error: &EvnxError) {
+    let message = strip_ansi(&error.to_string());
+    let doc = serde_json::json!({
+        "error": {
+            "code": error.code(),
+            "exit": error.exit_code(),
+            "message": message.trim(),
+        }
+    });
+    // Nothing more can be done if stdout is gone: the exit code still says it.
+    let _ = crate::core::json::emit(&doc, 1, None);
+}
+
+/// `text` without terminal colour sequences (`ESC [ … letter`).
+fn strip_ansi(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\u{1b}' && chars.peek() == Some(&'[') {
+            chars.next();
+            for d in chars.by_ref() {
+                if d.is_ascii_alphabetic() {
+                    break;
+                }
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
 /// The one place a result becomes an exit code: print what is to be said, and
 /// return the code. `main` returns it, so every destructor runs.
 pub fn report(result: Result<Verdict, EvnxError>) -> ExitCode {
@@ -418,6 +459,11 @@ pub fn report(result: Result<Verdict, EvnxError>) -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn colour_is_taken_out_of_a_json_message() {
+        assert_eq!(strip_ansi("\u{1b}[36mevnx add\u{1b}[0m x"), "evnx add x");
+    }
 
     fn code_of(e: anyhow::Error) -> u8 {
         classify(e).exit_code()

@@ -198,3 +198,86 @@ fn harmless_repeats_are_accepted() {
     let out = init_in(d.path(), &["--yes", "--yes"]);
     assert!(out.status.success(), "{}", text_of(&out));
 }
+
+/// E1i (F24-a): with `--json`, a refusal is also a JSON document on stdout,
+/// so a script reading stdout gets an answer, not an empty string.
+#[test]
+fn a_refusal_with_json_is_a_json_error_on_stdout() {
+    let d = TempDir::new().unwrap();
+    std::fs::write(d.path().join(".env.example"), "MINE=1\n").unwrap();
+    let out = init_in(d.path(), &["--with", "redis", "--yes", "--json"]);
+    assert_eq!(out.status.code(), Some(2));
+    let v: serde_json::Value =
+        serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {}", text_of(&out)));
+    assert_eq!(v["error"]["code"], "stopped");
+    assert_eq!(v["error"]["exit"], 2);
+    let message = v["error"]["message"].as_str().unwrap();
+    assert!(message.contains("evnx add service redis"), "{message}");
+    assert!(!message.contains('\u{1b}'), "{message}");
+    // The text is still on stderr for a person.
+    assert!(String::from_utf8_lossy(&out.stderr).contains("already exists"));
+}
+
+/// E1i: a usage refusal (exit 2) and a needs-`--yes` stop (exit 4) too.
+#[test]
+fn every_init_failure_with_json_has_a_json_error() {
+    let d = TempDir::new().unwrap();
+    let out = init_in(d.path(), &["--with", "", "--json"]);
+    assert_eq!(out.status.code(), Some(2));
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(v["error"]["exit"], 2);
+
+    let out = init_in(d.path(), &["--json"]);
+    let code = out.status.code().unwrap();
+    assert_ne!(code, 0);
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(v["error"]["exit"], code);
+}
+
+/// F14-b: the refusal says "tracked in git" only when git tracks the file.
+#[test]
+fn the_refusal_says_tracked_only_when_it_is() {
+    let d = TempDir::new().unwrap();
+    std::fs::write(d.path().join(".env.example"), "MINE=1\n").unwrap();
+    let out = init_in(d.path(), &["--with", "redis", "--yes"]);
+    let text = text_of(&out);
+    assert!(!text.contains("tracked"), "{text}");
+    assert!(text.contains("evnx add service redis"), "{text}");
+
+    let git = |args: &[&str]| {
+        std::process::Command::new("git")
+            .args(args)
+            .current_dir(d.path())
+            .output()
+            .unwrap()
+    };
+    git(&["init", "-q"]);
+    git(&["add", ".env.example"]);
+    let text = text_of(&init_in(d.path(), &["--with", "redis", "--yes"]));
+    assert!(text.contains("tracked in git"), "{text}");
+}
+
+/// E1b with `--env-name` and `--dir`: the `evnx add` line acts on the same files.
+#[test]
+fn the_add_line_carries_dir_and_env_name() {
+    let d = TempDir::new().unwrap();
+    std::fs::create_dir(d.path().join("api")).unwrap();
+    std::fs::write(d.path().join("api/.env.example"), "MINE=1\n").unwrap();
+    let out = init_in(
+        d.path(),
+        &[
+            "--with",
+            "redis",
+            "--yes",
+            "--dir",
+            "api",
+            "--env-name",
+            "prod",
+        ],
+    );
+    let text = text_of(&out);
+    assert!(
+        text.contains("evnx add service redis --dir api --env-name prod"),
+        "{text}"
+    );
+}
