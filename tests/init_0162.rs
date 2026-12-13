@@ -98,3 +98,72 @@ fn a_missing_dir_is_refused_with_the_command_that_creates_it() {
     );
     assert!(entries(d.path()).is_empty());
 }
+
+/// E1d (F28-a): `--env-name` in a project with no default and no `.env`
+/// records the name, so the `validate` init tells you to run reads the file
+/// init wrote.
+#[test]
+fn env_name_is_recorded_so_the_next_validate_reads_it() {
+    let d = TempDir::new().unwrap();
+    let out = init_in(d.path(), &["--yes", "--env-name", "staging"]);
+    assert!(out.status.success(), "{}", text_of(&out));
+    let toml = std::fs::read_to_string(d.path().join(".evnx.toml")).unwrap();
+    assert!(toml.contains("env_name = \"staging\""), "{toml}");
+
+    let v = cargo_bin_cmd!("evnx")
+        .current_dir(d.path())
+        .arg("validate")
+        .output()
+        .unwrap();
+    assert_eq!(v.status.code(), Some(0), "{}", text_of(&v));
+}
+
+/// E1d: beside a plain `.env` the default is left alone (commands keep
+/// reading `.env`), and the next steps name the flag instead.
+#[test]
+fn env_name_beside_a_plain_env_keeps_the_default_and_names_the_flag() {
+    let d = TempDir::new().unwrap();
+    std::fs::write(d.path().join(".env"), "A=1\n").unwrap();
+    let out = init_in(d.path(), &["--yes", "--env-name", "prod"]);
+    assert!(out.status.success(), "{}", text_of(&out));
+    let toml = std::fs::read_to_string(d.path().join(".evnx.toml")).unwrap();
+    assert!(!toml.contains("env_name"), "{toml}");
+    assert!(
+        text_of(&out).contains("evnx validate --env-name prod"),
+        "{}",
+        text_of(&out)
+    );
+}
+
+/// E1d: `--dry-run` lists the default it would record.
+#[test]
+fn a_dry_run_lists_the_default_it_would_record() {
+    let d = TempDir::new().unwrap();
+    let out = init_in(d.path(), &["--dry-run", "--yes", "--env-name", "staging"]);
+    assert!(out.status.success(), "{}", text_of(&out));
+    assert!(
+        text_of(&out).contains("would set [defaults] env_name = \"staging\""),
+        "{}",
+        text_of(&out)
+    );
+    assert!(entries(d.path()).is_empty());
+}
+
+/// E1c (F26-a): with no terminal, a dry run's suggestions keep `--dry-run`,
+/// so copying one previews instead of writing.
+#[test]
+fn dry_run_suggestions_keep_dry_run() {
+    let d = TempDir::new().unwrap();
+    let out = init_in(d.path(), &["--dry-run"]);
+    let text = text_of(&out);
+    assert_eq!(out.status.code(), Some(4), "{text}");
+    let suggestions: Vec<&str> = text
+        .lines()
+        .filter(|l| l.trim_start().starts_with("evnx init --"))
+        .collect();
+    assert!(suggestions.len() >= 4, "{text}");
+    for line in suggestions {
+        assert!(line.contains("--dry-run"), "{line}");
+    }
+    assert!(entries(d.path()).is_empty());
+}

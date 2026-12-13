@@ -154,7 +154,7 @@ pub(crate) fn plan_write(target: &Target, vars: &VarCollection) -> Result<Planne
         gitignore: gitignore_pending(root),
         contract: contract_pending(target, vars, vars)?,
         notices: super::shared::notice_lines(target),
-        defaults: None,
+        defaults: super::shared::default_to_set(target),
     })
 }
 
@@ -177,7 +177,7 @@ pub(crate) fn plan_keep(target: &Target, whole: &VarCollection) -> Result<Planne
         gitignore: gitignore_pending(root),
         contract: contract_pending(target, &VarCollection::default(), whole)?,
         notices: super::shared::notice_lines(target),
-        defaults: None,
+        defaults: super::shared::default_to_set(target),
     })
 }
 
@@ -208,7 +208,7 @@ pub(crate) fn plan_append(
         gitignore: gitignore_pending(root),
         contract: contract_pending(target, &plan.requested, whole)?,
         notices: super::shared::notice_lines(target),
-        defaults: None,
+        defaults: super::shared::default_to_set(target),
     })
 }
 

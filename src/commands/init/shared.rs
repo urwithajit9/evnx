@@ -370,10 +370,51 @@ pub(crate) fn keep<'a>(
     whole: &VarCollection,
 ) -> impl FnOnce() + 'a + use<'a> {
     let recorded = super::contract::record(target, written, whole);
+    let defaulted = default_to_set(target).map(|name| {
+        let done = super::adopt::set_default(target, &name);
+        (name, done)
+    });
     move || {
         recorded();
+        match defaulted {
+            Some((name, Ok(config))) => ui::success(format!(
+                "{} sets [defaults] env_name = \"{name}\": validate, sync and diff read {}",
+                ui::short_path(&config),
+                target.env_file
+            )),
+            Some((_, Err(e))) => ui::warning(format!(
+                "could not set [defaults] env_name: {e:#}; pass --env-name to later commands"
+            )),
+            None => {}
+        }
         notices(target);
     }
+}
+
+/// The `[defaults] env_name` an `--env-name` run records (E1d), if any.
+///
+/// ⚠️ `init --env-name staging` wrote `.env.staging` and nothing else, so the
+/// next step it printed, `evnx validate`, looked for `.env` and failed
+/// ("./.env not found", exit 2; F28-a). Adoption already recorded the name.
+/// Now a run that names an environment records it too, when the project has
+/// no default yet and no plain `.env` (one that has `.env` keeps reading it;
+/// its next steps name `--env-name` instead).
+pub(crate) fn default_to_set(target: &Target) -> Option<String> {
+    let name = target.env_name.as_deref()?;
+    let name = crate::core::env_name::file_name(Some(name))
+        .ok()?
+        .trim_start_matches(".env.")
+        .to_string();
+    if target.config.defaults.env_name.is_some() || target.root.join(".env").exists() {
+        return None;
+    }
+    // Set already on disk (adoption writes it first, then keeps the contract).
+    let on_disk = crate::core::config::find(&target.root)
+        .filter(|p| !target.here || p.parent() == std::path::absolute(&target.root).ok().as_deref())
+        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|t| t.parse::<toml_edit::DocumentMut>().ok())
+        .is_some_and(|d| d.get("defaults").and_then(|t| t.get("env_name")).is_some());
+    (!on_disk).then_some(name)
 }
 
 /// The template's own variables, for a contract made from a template init

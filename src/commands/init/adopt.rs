@@ -248,7 +248,7 @@ pub(crate) fn handle(target: &Target, opts: WriteOptions, found: &Found) -> Resu
 /// `[defaults] env_name = "<name>"` in the `.evnx.toml` this project's
 /// contract goes to, created when there is none. Comments, order and every
 /// other key survive (`toml_edit`, as `cloud::binding` does).
-fn set_default(target: &Target, name: &str) -> Result<std::path::PathBuf> {
+pub(crate) fn set_default(target: &Target, name: &str) -> Result<std::path::PathBuf> {
     let path = match super::contract::plan(target)? {
         super::contract::Contract::Create(p)
         | super::contract::Contract::Record(p)

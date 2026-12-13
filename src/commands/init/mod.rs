@@ -228,14 +228,37 @@ pub fn run(options: InitOptions) -> Result<()> {
         // this was the one door that did not (I-014). Exit code 4 (D3). "A
         // terminal" means stdin and stderr, outside CI (I-299, DQ-30).
         if !shared::can_ask() {
+            // E1c: under `--dry-run` every suggestion keeps `--dry-run`. They
+            // dropped it, so copying one from a preview wrote files (F26-a).
+            let dry = if dry_run { " --dry-run" } else { "" };
+            let rows = [
+                (format!("evnx init --yes{dry}"), "blank files"),
+                (
+                    format!("evnx init --yes{dry} --blueprint <id>"),
+                    "a named stack (evnx init --list-blueprints)",
+                ),
+                (
+                    format!("evnx init --yes{dry} --with <a,b,c>"),
+                    "components (evnx init --list-components)",
+                ),
+                (
+                    format!("evnx init --detect{dry}"),
+                    "what the project's manifests declare",
+                ),
+                (
+                    format!("evnx init --from-source{dry}"),
+                    "the variables the code reads",
+                ),
+            ];
+            let width = rows.iter().map(|(c, _)| c.len()).max().unwrap_or(0) + 4;
+            let lines: Vec<String> = rows
+                .iter()
+                .map(|(c, d)| format!("  {c:<width$}{d}"))
+                .collect();
             return Err(crate::core::verdict::stopped_needs_yes(format!(
-                "{}.\n\n\
-                 Name what you want instead:\n  \
-                 evnx init --yes                     blank files\n  \
-                 evnx init --yes --blueprint <id>    a named stack\n  \
-                 evnx init --yes --with <a,b,c>      components (evnx init --list-components)\n  \
-                 evnx init --detect                  what the project's manifests declare",
-                shared::no_question_reason("there is no terminal to show the menu on")
+                "{}.\n\nName what you want instead:\n{}",
+                shared::no_question_reason("there is no terminal to show the menu on"),
+                lines.join("\n")
             )));
         }
 
@@ -269,6 +292,29 @@ pub fn run(options: InitOptions) -> Result<()> {
         }
     };
 
+    // Which `validate` the next steps name: plain when the env file init
+    // writes is the one commands read, with `--env-name` when it is not
+    // (E1d). Worked out before the run records a default.
+    let validate_cmd = match target.env_name.as_deref() {
+        Some(_)
+            if shared::default_to_set(&target).is_none()
+                && Some(target.env_file.as_str())
+                    != target
+                        .config
+                        .defaults
+                        .env_name
+                        .as_deref()
+                        .map(|n| format!(".env.{n}"))
+                        .as_deref() =>
+        {
+            format!(
+                "evnx validate --env-name {}",
+                target.env_file.trim_start_matches(".env.")
+            )
+        }
+        _ => "evnx validate".to_string(),
+    };
+
     // Step 2: Route to handler
     let outcome = match mode {
         Mode::Blank => blank::handle(&target, opts, verbose)?,
@@ -294,6 +340,7 @@ pub fn run(options: InitOptions) -> Result<()> {
             &target.env_file,
             !target.no_contract,
             empty,
+            &validate_cmd,
         );
     }
     print_docs_hint(&docs::INIT);
@@ -439,7 +486,15 @@ fn print_init_header() {
     );
 }
 
-fn print_next_steps_ui(dir: &Path, template: &str, env_file: &str, contract: bool, empty: bool) {
+fn print_next_steps_ui(
+    dir: &Path,
+    template: &str,
+    env_file: &str,
+    contract: bool,
+    empty: bool,
+    validate: &str,
+) {
+    let validate = format!("Run '{validate}' to check configuration");
     let edit = if empty {
         "Add variables: evnx add custom NAME=value (or evnx add for a menu)".to_string()
     } else {
@@ -453,7 +508,7 @@ fn print_next_steps_ui(dir: &Path, template: &str, env_file: &str, contract: boo
         print_next_steps(&[
             &edit,
             &commit,
-            "Run 'evnx validate' to check configuration",
+            &validate,
             "Use 'evnx add' to add more variables later",
         ]);
         return;
@@ -466,7 +521,7 @@ fn print_next_steps_ui(dir: &Path, template: &str, env_file: &str, contract: boo
         &commit,
         ".evnx.toml is the contract 'evnx validate' checks: safe to delete \
          ('evnx init --no-contract' skips it)",
-        "Run 'evnx validate' to check configuration",
+        &validate,
         "Use 'evnx add' to add more variables later",
     ]);
 }
