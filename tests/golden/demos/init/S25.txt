@@ -18,7 +18,7 @@ $ evnx init --with nextjs,postgresql --yes --dir old
 Next steps:
   1. Fill in the placeholder values in .env: evnx set --fill --dir old
   2. Commit old/.env.example, old/.gitignore and old/.evnx.toml (the contract validate checks; --no-contract skips it); never commit old/.env
-  3. Check it: evnx validate --dir old
+  3. Check it: cd old && evnx validate
   4. Add more later: evnx add --dir old
   Docs: https://docs.evnx.dev/cli/commands/init
 [exit 0]
@@ -40,7 +40,7 @@ $ evnx init --yes --dir clone
 Next steps:
   1. Fill in the placeholder values in .env: evnx set --fill --dir clone
   2. Commit clone/.env.example, clone/.gitignore and clone/.evnx.toml (the contract validate checks; --no-contract skips it); never commit clone/.env
-  3. Check it: evnx validate --dir clone
+  3. Check it: cd clone && evnx validate
   4. Add more later: evnx add --dir clone
   Docs: https://docs.evnx.dev/cli/commands/init
 [exit 0]

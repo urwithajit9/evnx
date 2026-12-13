@@ -42,7 +42,7 @@ $ evnx init --detect --dir compose
 Next steps:
   1. Fill in the placeholder values in .env: evnx set --fill --dir compose
   2. Commit compose/.env.example, compose/.gitignore and compose/.evnx.toml (the contract validate checks; --no-contract skips it); never commit compose/.env
-  3. Check it: evnx validate --dir compose
+  3. Check it: cd compose && evnx validate
   4. Add more later: evnx add --dir compose
   Docs: https://docs.evnx.dev/cli/commands/init
 [exit 0]

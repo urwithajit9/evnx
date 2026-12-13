@@ -29,7 +29,7 @@ $ evnx init --yes --dir packages/api
 Next steps:
   1. Add variables: evnx add custom NAME=value --dir packages/api (or evnx add --dir packages/api for a menu)
   2. Commit packages/api/.env.example, packages/api/.gitignore and packages/api/.evnx.toml (the contract validate checks; --no-contract skips it); never commit packages/api/.env
-  3. Check it: evnx validate --dir packages/api
+  3. Check it: cd packages/api && evnx validate
   Docs: https://docs.evnx.dev/cli/commands/init
 [exit 0]
   ok: existing folder (--dir) (exit 0)

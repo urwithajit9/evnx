@@ -16,7 +16,7 @@ $ evnx init --with redis --yes --dir new
 Next steps:
   1. Fill in the placeholder values in .env: evnx set --fill --dir new
   2. Commit new/.env.example, new/.gitignore and new/.evnx.toml (the contract validate checks; --no-contract skips it); never commit new/.env
-  3. Check it: evnx validate --dir new
+  3. Check it: cd new && evnx validate
   4. Add more later: evnx add --dir new
   Docs: https://docs.evnx.dev/cli/commands/init
 [exit 0]
@@ -38,7 +38,7 @@ $ evnx init --with redis --yes --dir vars
 Next steps:
   1. Fill in the placeholder values in .env: evnx set --fill --dir vars
   2. Commit vars/.env.example, vars/.gitignore and vars/.evnx.toml (the contract validate checks; --no-contract skips it); never commit vars/.env
-  3. Check it: evnx validate --dir vars
+  3. Check it: cd vars && evnx validate
   4. Add more later: evnx add --dir vars
   Docs: https://docs.evnx.dev/cli/commands/init
 [exit 0]
@@ -60,7 +60,7 @@ $ evnx init --with redis --yes --dir novars
 Next steps:
   1. Fill in the placeholder values in .env: evnx set --fill --dir novars
   2. Commit novars/.env.example, novars/.gitignore and novars/.evnx.toml (the contract validate checks; --no-contract skips it); never commit novars/.env
-  3. Check it: evnx validate --dir novars
+  3. Check it: cd novars && evnx validate
   4. Add more later: evnx add --dir novars
   Docs: https://docs.evnx.dev/cli/commands/init
 [exit 0]
@@ -81,7 +81,7 @@ $ evnx init --with nextjs --yes --dir mono/apps/web
 Next steps:
   1. Fill in the placeholder values in .env: evnx set --fill --dir mono/apps/web
   2. Commit mono/apps/web/.env.example, mono/apps/web/.gitignore and mono/apps/web/.evnx.toml (the contract validate checks; --no-contract skips it); never commit mono/apps/web/.env
-  3. Check it: evnx validate --dir mono/apps/web
+  3. Check it: cd mono/apps/web && evnx validate
   4. Add more later: evnx add --dir mono/apps/web
   Docs: https://docs.evnx.dev/cli/commands/init
 [exit 0]

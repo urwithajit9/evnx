@@ -551,7 +551,16 @@ fn print_next_steps_ui(
     } else {
         String::new()
     };
-    let validate = format!("Check it: {validate}{at}");
+    // `validate` has no --dir: it reads the folder it runs in. Found by the
+    // replay of the manual pass (T28): "evnx validate --dir a" was an error.
+    let validate = if elsewhere {
+        format!(
+            "Check it: cd {} && {validate}",
+            shell_word(&dir.display().to_string())
+        )
+    } else {
+        format!("Check it: {validate}")
+    };
     let edit = if empty {
         format!("Add variables: evnx add custom NAME=value{at} (or evnx add{at} for a menu)")
     } else {
