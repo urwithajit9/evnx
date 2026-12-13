@@ -1,0 +1,137 @@
+
+================ T02 ================
+Help
+
+$ evnx init --help
+Interactive project setup — the template, .env and the .evnx.toml contract.
+
+Choose what goes in the template:
+  (nothing named)   a menu: blank files, a blueprint, or step by step
+  --blueprint <id>  a named stack (`t3_modern`, `rust_high_perf`)
+  --with <a,b,c>    components (list them: --list-components)
+  --detect          what package.json, compose files and friends declare
+  --from-source     the variables the code reads
+
+Writes into the template the project uses (`[defaults] example`, else
+.env.example, .env.sample or .env.template), creates `.env` from it,
+protects `.env` in `.gitignore`, and writes `.evnx.toml` with a [vars]
+entry per variable. A folder without its own `.evnx.toml` gets one,
+even inside a repository whose root has one. An existing `.env` is
+never replaced, and when `init` keeps a template you already have it
+leaves `.env` as it is: run `evnx sync --direction reverse` to add the
+names `.env` lacks.
+
+Cancelling a question (Esc, q, or No) writes nothing and exits 0.
+
+Usage: evnx init [OPTIONS]
+
+Options:
+      --blueprint <ID>
+          Generate from a named stack blueprint, e.g. `t3_modern`.
+          
+          Selects Blueprint mode without prompting. An unknown id is an error that lists the valid ones, so this doubles as the way to see them.
+          
+          A blueprint is a shorthand for a component list — `t3_modern` is `--with nextjs,postgresql,clerk,aws_s3,stripe,github_actions,vercel`.
+
+      --with <LIST>...
+          Name the components directly, e.g. `--with nextjs,postgresql,stripe`.
+          
+          Ten fixed blueprints cannot span the stacks people have — "Django + Kafka + Clerk" needed someone to add a `django_kafka_clerk` stack before it could be expressed. This names the pieces instead.
+          
+          Repeatable and comma-separated: `--with a,b --with c` is the same as `--with a,b,c`. An unknown name is an error that suggests near matches; `--list-components` prints them all.
+
+      --list-components
+          Print every component `--with` accepts, and exit.
+          
+          With --json, the list as one JSON document. `--yes` is accepted and changes nothing: listing never asks.
+
+      --list-blueprints
+          Print every blueprint `--blueprint` accepts, with its components, and exit.
+          
+          With --json, the list as one JSON document. Each blueprint is a shorthand for a `--with` list, shown beside it.
+
+      --detect
+          Accept what the project declares, without asking.
+          
+          Run interactively with no flags, `init` reads `package.json`, `docker-compose.yml` and friends and proposes what it finds. This is how a script says yes to that proposal.
+          
+          Detection is a heuristic — a `stripe` dependency in a test fixture looks exactly like one in a checkout flow. Prefer `--with` where the answer is known; this is for bootstrapping a project you trust.
+
+      --from-source
+          Build the template from the variables the code actually reads.
+          
+          Scans the project's source and compares it to `.env.example`, so it finds both what is missing and what is declared but named nowhere — the second being something no other evnx command can tell you, since they all treat `.env.example` as the definition of "required".
+          
+          A heuristic. Variables consumed entirely inside a library, and dynamic access like `process.env[key]`, are invisible in principle.
+          
+          Only ever appends, so it cannot be combined with --force.
+
+      --force
+          Overwrite the existing template (.env.example, or the one `[defaults] example` names).
+          
+          The template is normally a tracked, hand-maintained file, so init asks before replacing it and refuses outright under --yes. This is how a script says it meant to replace it. `.env` is never overwritten. Not valid with --from-source, which only appends.
+
+      --env-name <NAME>
+          Write `.env.<NAME>` instead of `.env`.
+          
+          `--env-name production` creates or fills `.env.production` from the template; the template and `.gitignore` are the project's, as without it. Defaults to `[defaults] env_name` from `.evnx.toml`.
+
+  -n, --dry-run
+          Show what would be written — the template, `.env`, `.gitignore` and `.evnx.toml` — and write nothing. Asks no confirmation; a menu is still shown when nothing was named, and with no terminal it stops (exit 4): name what to preview (--yes, --with, --blueprint).
+
+      --here
+          Make this folder a project of its own: write `.evnx.toml` here, even when the repository's root already has one, and take no `[defaults]` from it. Since 0.16.2 this is what init does anyway for a folder without its own `.evnx.toml`; the flag is kept for scripts
+
+      --no-contract
+          Write no `[vars]` contract into `.evnx.toml`: only the env files and `.gitignore`, as `cp .env.example .env` would. The contract is what `evnx validate` checks names and formats against; it is safe to delete, and `evnx spec init` writes one later. When init adopts named env files it still sets `[defaults] env_name`
+
+      --no-color
+          Disable colored output
+
+  -q, --quiet
+          Print nothing on success. Findings, warnings, errors and requested data still print
+
+  -v, --verbose
+          Enable verbose output
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+  -V, --version
+          Print version
+
+Output:
+      --format <FORMAT>
+          Output format
+          
+          [default: pretty]
+          [possible values: pretty, json]
+
+      --json
+          Print the result as one JSON document on stdout (needs --yes or --dry-run: it never asks). The same fields as `evnx add --json`.
+
+Files:
+  -C, --dir <DIR>
+          The folder to set up: the template, .env, .gitignore and .evnx.toml are written there. It must exist. Defaults to the current folder
+
+Confirmation:
+  -y, --yes
+          Ask nothing. With nothing named: blank files, or, beside an existing template, .env from it. With --blueprint, --with or --detect: that stack.
+
+Exit codes:
+    0  Ran, nothing to report
+    2  Could not run: usage, config, I/O, or refused before any change
+    4  Declined: answered no, or a confirmation was needed and could not be asked (no terminal, or CI set) and there was no --yes
+  130  Interrupted with Ctrl+C
+  141  Output closed early (broken pipe)
+
+Full guide: https://docs.evnx.dev/cli/commands/init
+[exit 0]
+  ok: init --help (exit 0)
+  ok: F02-a: the five ways to choose, not 'Three modes'
+  ok: F02-d: --dir says the folder must exist
+  ok: F05-b: cancelling exits 0, said in the help
+  ok: exit codes block lists 130
+  ok: nothing written
+
+================ summary: 6 ok, 0 mismatch   ================

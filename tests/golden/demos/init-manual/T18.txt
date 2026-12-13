@@ -1,0 +1,30 @@
+
+================ T18 ================
+Browser prefixes
+
+$ evnx init --with nextjs,supabase --yes --dir a  (output not shown)
+[exit 0]
+  ok: Next.js + Supabase (exit 0)
+
+$ evnx init --with vite,supabase --yes --dir b  (output not shown)
+[exit 0]
+  ok: Vite + Supabase (exit 0)
+
+$ evnx init --blueprint mern_v2 --yes --dir c  (output not shown)
+[exit 0]
+  ok: mern_v2 (exit 0)
+
+$ bash -c grep -ohE '^(NEXT_PUBLIC|VITE)_[A-Z0-9_]+' a/.env.example b/.env.example
+NEXT_PUBLIC_APP_URL
+NEXT_PUBLIC_API_URL
+NEXT_PUBLIC_SUPABASE_ANON_KEY
+NEXT_PUBLIC_SUPABASE_URL
+VITE_SUPABASE_ANON_KEY
+VITE_SUPABASE_URL
+VITE_API_BASE_URL
+[exit 0]
+  ok: Vite gets no NEXT_PUBLIC_
+  ok: E2c F18-a: browser names and the anon key are not secret
+  ok: E2c F19-b: MongoDB and Redis URLs are secret
+
+================ summary: 6 ok, 0 mismatch   ================

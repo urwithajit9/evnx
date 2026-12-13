@@ -136,8 +136,10 @@ fn t_i002b_next_public_names_appear_only_on_nextjs() {
             .collect();
         if fw == "nextjs" {
             assert!(
+                // 0.16.2 (E2a): NEXT_PUBLIC_VERCEL_ENV is Vercel's own and
+                // no longer written; Clerk's browser copy stays.
                 example.contains("NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=")
-                    && example.contains("NEXT_PUBLIC_VERCEL_ENV="),
+                    && !example.contains("NEXT_PUBLIC_VERCEL_ENV="),
                 "Next.js keeps its browser names:\n{example}"
             );
         } else {
@@ -233,20 +235,18 @@ fn t_i236_a_destructuring_from_another_object_is_not_a_read() {
 
 /// The blueprint ids, from the unknown-blueprint list.
 fn blueprints() -> Vec<String> {
+    // `--list-blueprints` since 0.16.2 (E5); the unknown-id list now ends with
+    // the shared stop line.
     let out = run(
         std::path::Path::new("."),
-        &["init", "--blueprint", "x", "--yes"],
+        &["init", "--list-blueprints", "--json"],
     );
-    let ids: Vec<String> = out
-        .all()
-        .lines()
-        .skip_while(|l| !l.starts_with("Available blueprints:"))
-        .skip(1)
-        .filter_map(|l| l.split_whitespace().next().map(str::to_string))
-        .take_while(|id| {
-            id.chars()
-                .all(|c| c.is_ascii_lowercase() || c == '_' || c.is_ascii_digit())
-        })
+    let v: serde_json::Value = serde_json::from_str(&out.stdout).expect("JSON");
+    let ids: Vec<String> = v["blueprints"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| b["id"].as_str().unwrap().to_string())
         .collect();
     assert!(ids.len() >= 10, "{ids:?}");
     ids
@@ -460,14 +460,18 @@ fn t_dq26_a_package_below_the_root_gets_its_own_contract() {
     .assert_code(0);
     assert!(
         p.read("apps/web/.evnx.toml")
-            .contains("[vars.NEXTAUTH_SECRET]")
+            .contains("[vars.NEXT_PUBLIC_APP_URL]")
     );
     assert!(!p.exists(".evnx.toml"));
 }
 
-/// DQ-26: a config found at or above the package is the one recorded into.
+/// DQ-26, changed in 0.16.2 (E3, owner 2026-12-13): a config above the package
+/// is another project's. The package gets its own; the root's is unchanged.
+///
+/// ⚠️ It used to record into the root's, and the root's `validate` then
+/// demanded the package's names from the root `.env` (F32-a).
 #[test]
-fn t_dq26_a_config_above_the_package_is_recorded_into() {
+fn t_dq26_a_config_above_the_package_is_left_alone() {
     let p = Project::new()
         .git()
         .toml("[vars.ROOT_ONE]\nrequired = true\n")
@@ -476,9 +480,10 @@ fn t_dq26_a_config_above_the_package_is_recorded_into() {
         p.path(),
         &["init", "--with", "redis", "--yes", "--dir", "apps/web"],
     )
-    .assert_code(0);
-    assert!(p.read(".evnx.toml").contains("[vars.REDIS_URL]"));
-    assert!(!p.exists("apps/web/.evnx.toml"));
+    .assert_code(0)
+    .assert_contains("its own project");
+    assert!(!p.read(".evnx.toml").contains("[vars.REDIS_URL]"));
+    assert!(p.read("apps/web/.evnx.toml").contains("[vars.REDIS_URL]"));
 }
 
 #[test]
@@ -544,12 +549,28 @@ fn t_i296_env_local_is_said_to_be_read_first() {
 // ── DQ-33 (T-INIT-45): .envrc ─────────────────────────────────────────
 
 #[test]
-fn t_dq33_an_untracked_envrc_is_said_to_be_ignored() {
+/// 0.16.2 (F06-b, owner 2026-12-14): init writes `.env` and `.env.*`, so
+/// `.envrc` is no longer ignored and there is nothing to say about it. Until
+/// then `.env*` hid it and init said how to re-include it (DQ-33).
+fn t_dq33_an_untracked_envrc_is_left_visible() {
     let p = Project::new().git().file(".envrc", "export A=1\n");
     run(p.path(), &["init", "--yes"])
         .assert_code(0)
+        .assert_not_contains("envrc");
+    assert!(!p.is_ignored(".envrc"));
+}
+
+/// An existing `.env*` block (older evnx) still hides `.envrc`, and init still
+/// says how to keep it (DQ-33): the block is not rewritten.
+#[test]
+fn t_dq33_an_old_wildcard_block_still_gets_the_envrc_hint() {
+    let p = Project::new().git().file(".envrc", "export A=1\n").file(
+        ".gitignore",
+        ".env*\n!.env*.example\n!.env*.sample\n!.env*.template\n",
+    );
+    run(p.path(), &["init", "--yes"])
+        .assert_code(0)
         .assert_contains("!.envrc");
-    assert!(p.is_ignored(".envrc"), "stays ignored (DQ-33)");
 }
 
 #[test]
@@ -711,7 +732,7 @@ fn t_in16_the_dry_run_text_names_each_file() {
         .assert_contains("Dry run: nothing was written.")
         .assert_contains(".env.example: would be created with 5 variables")
         .assert_contains(".env: would be created (0600) with 5 variables")
-        .assert_contains(".gitignore: would add .env*")
+        .assert_contains(".gitignore: would add .env, .env~, .env.*")
         .assert_contains(".evnx.toml: would be created with 5 variables in [vars]");
     assert!(!p.exists(".env.example") && !p.exists(".env") && !p.exists(".evnx.toml"));
 }
@@ -742,7 +763,8 @@ fn t_init_37_the_five_new_components_are_listed() {
         .filter(|l| l.starts_with("    ") && !l.trim().is_empty())
         .filter_map(|l| l.split_whitespace().next())
         .collect();
-    assert_eq!(ids.len(), 56, "{ids:?}");
+    // 58 since 0.16.2: `nextauth` and `jwt` (E2b).
+    assert_eq!(ids.len(), 58, "{ids:?}");
     for id in ["astro", "hono", "neon", "turnstile", "fly"] {
         assert!(ids.contains(&id), "{id}");
     }
@@ -791,7 +813,6 @@ fn t_init_37_a_server_stack_gets_no_copies() {
         "PORT",
         "DATABASE_URL",
         "DATABASE_URL_UNPOOLED",
-        "FLY_API_TOKEN",
         "TURNSTILE_SITE_KEY",
     ] {
         assert!(
@@ -805,6 +826,9 @@ fn t_init_37_a_server_stack_gets_no_copies() {
             .any(|l| l.starts_with("PUBLIC_") || l.starts_with("VITE_")),
         "{example}"
     );
+    // E2a: Fly's deploy token is a CI secret, listed as a comment only.
+    assert!(example.contains("\n# FLY_API_TOKEN=\n"), "{example}");
+    assert!(!p.read(".env").contains("FLY_API_TOKEN"));
 }
 
 #[test]
@@ -825,14 +849,15 @@ fn t_init_37_detect_proposes_the_new_components() {
 
 // ── I-302: the refusal over a template points to `evnx add` ───────────
 
-/// A stack named over an existing template is refused; the refusal says how
-/// to add the stack's variables to it instead (PLAN-INIT-0.10.16 §2, S04).
+/// A stack named over an existing template is refused; the refusal gives the
+/// exact command that adds what was asked for (PLAN-INIT-0.10.16 §2, S04;
+/// 0.16.2 F14-b: not a generic `<id>`).
 #[test]
 fn t_i302_the_refusal_over_a_template_names_evnx_add() {
     let p = Project::new().example("MINE=1\n");
-    run(p.path(), &["init", "--with", "redis", "--yes"])
+    run(p.path(), &["init", "--with", "redis,stripe", "--yes"])
         .assert_code(2)
         .assert_contains("--force")
-        .assert_contains("evnx add blueprint <id> or evnx add service <id>");
+        .assert_contains("evnx add service redis && evnx add service stripe");
     assert_eq!(p.read(".env.example"), "MINE=1\n");
 }

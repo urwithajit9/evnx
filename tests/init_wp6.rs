@@ -51,7 +51,8 @@ fn init4_the_next_steps_say_what_the_contract_is() {
     let p = Project::new().git().example("PORT=8080\n");
     run(p.path(), &["init", "--yes"])
         .assert_code(0)
-        .assert_contains(".evnx.toml is the contract 'evnx validate' checks: safe to delete");
+        // 0.16.2 (F06-a): part of the commit step, not a step of its own.
+        .assert_contains("(the contract validate checks; --no-contract skips it)");
 }
 
 #[test]
@@ -173,31 +174,21 @@ fn spec3_without_vars_json_says_it_was_skipped() {
 }
 
 /// Adopting `.env.development` with no template said "Create one from it:
-/// evnx sync --direction reverse", which fills an env file from a template and
-/// so exits 2 when there is none. Forward sync is what writes the template;
-/// the command is run as printed.
+/// evnx sync". Since 0.16.2 (F29-a) init creates the template itself, from
+/// the env file's names with placeholders, so nothing is left to run.
 #[test]
-fn adopting_with_no_template_names_the_sync_that_creates_it() {
+fn adopting_with_no_template_creates_it() {
     let p = Project::new()
         .git()
         .file(".env.development", "PORT=3000\nDEBUG=true\n");
     let out = run(p.path(), &["init", "--yes", "--env-name", "development"]);
     out.assert_code(0);
     out.assert_not_contains("--direction reverse");
-    let all = out.all();
-    let hint = all
-        .split("Create one from it:")
-        .nth(1)
-        .and_then(|rest| rest.lines().next())
-        .unwrap_or_else(|| panic!("no hint:\n{all}"))
-        .trim()
-        .to_string();
-    assert_eq!(hint, "evnx sync", "{all}");
-    let args: Vec<&str> = hint.split_whitespace().skip(1).collect();
-    run(p.path(), &args).assert_code(0);
+    out.assert_not_contains("Create one from it");
     let template = p.read(".env.example");
     assert!(
         template.contains("PORT=") && template.contains("DEBUG="),
         "{template}"
     );
+    assert!(p.read(".evnx.toml").contains("[vars.PORT]"));
 }

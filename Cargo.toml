@@ -89,6 +89,10 @@ indexmap = { version = "2.1", features = ["serde"] }
 
 # Interactive prompts
 dialoguer = "0.11"
+# Ctrl+C during init's questions: say "Aborted. Nothing was written." and
+# exit 130, as Esc and q say it (0.16.2, F05-a). dialoguer leaves SIGINT to
+# the default handler, which killed the process mid-menu without a word.
+ctrlc = "3"
 
 # Terminal output
 colored   = "2"

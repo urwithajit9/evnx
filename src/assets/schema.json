@@ -70,9 +70,7 @@
     "TWILIO_AUTH_TOKEN": "heuristic",
     "UPLOADTHING_SECRET": "uploadthing-secret-key",
     "VERCEL_TOKEN": "heuristic",
-    "VITE_API_BASE_URL": "public",
-    "VITE_APP_TITLE": "public",
-    "VITE_ENV": "public"
+    "VITE_API_BASE_URL": "public"
   },
 
   "languages": {
@@ -81,54 +79,41 @@
       "frameworks": {
         "nextjs": {
           "display_name": "Next.js",
-          "vars": [
-            "NEXT_PUBLIC_API_URL",
-            "NEXTAUTH_SECRET",
-            "NEXTAUTH_URL",
-            "NEXT_PUBLIC_APP_URL"
-          ],
+          "vars": ["NEXT_PUBLIC_API_URL", "NEXT_PUBLIC_APP_URL"],
           "descriptions": {
-            "NEXTAUTH_SECRET": "Secret for NextAuth.js session encryption (generate with openssl)",
-            "NEXTAUTH_URL": "Canonical URL for your app",
+            "NEXT_PUBLIC_API_URL": "Base URL the browser calls for your API (public: built into the client bundle)",
             "NEXT_PUBLIC_APP_URL": "Public app URL for client-side usage"
           },
           "defaults": {
-            "NEXTAUTH_URL": "http://localhost:3000",
+            "NEXT_PUBLIC_API_URL": "http://localhost:3000/api",
             "NEXT_PUBLIC_APP_URL": "http://localhost:3000"
           },
           "categories": {
-            "NEXTAUTH_SECRET": "Authentication",
-            "NEXTAUTH_URL": "Application",
             "NEXT_PUBLIC_API_URL": "API",
             "NEXT_PUBLIC_APP_URL": "Application"
           }
         },
         "vite": {
           "display_name": "Vite",
-          "vars": ["VITE_APP_TITLE", "VITE_API_BASE_URL", "VITE_ENV"],
+          "vars": ["VITE_API_BASE_URL"],
           "descriptions": {
-            "VITE_API_BASE_URL": "Base URL for API requests"
+            "VITE_API_BASE_URL": "Base URL for API requests (public: built into the client bundle)"
           },
           "defaults": {
-            "VITE_ENV": "development"
+            "VITE_API_BASE_URL": "http://localhost:3000/api"
           }
         },
         "express_fastify": {
           "display_name": "Express / Fastify",
-          "vars": [
-            "PORT",
-            "NODE_ENV",
-            "API_PREFIX",
-            "CORS_ORIGIN",
-            "JWT_SECRET"
-          ],
+          "vars": ["PORT", "NODE_ENV", "API_PREFIX", "CORS_ORIGIN"],
           "descriptions": {
-            "JWT_SECRET": "Secret for signing JWT tokens",
+            "API_PREFIX": "Path prefix the routes are mounted under",
             "CORS_ORIGIN": "Allowed CORS origins (comma-separated)"
           },
           "defaults": {
             "PORT": "3000",
             "NODE_ENV": "development",
+            "API_PREFIX": "/api",
             "CORS_ORIGIN": "http://localhost:3000"
           }
         },
@@ -339,11 +324,12 @@
           "DATABASE_URL": "postgresql://user:password@localhost:5432/dbname"
         },
         "descriptions": {
+          "DB_HOST": "Only if your code builds the connection from parts; DATABASE_URL covers it",
           "DB_PASSWORD": "Database password (use strong value in production)",
           "DATABASE_URL": "Full connection string (overrides individual DB_* vars)"
         },
         "category": "Database",
-        "required": ["DB_NAME", "DB_USER"]
+        "required": ["DATABASE_URL"]
       },
       "mysql_mariadb": {
         "display_name": "MySQL / MariaDB",
@@ -366,7 +352,7 @@
         "display_name": "MongoDB",
         "vars": ["MONGODB_URI", "MONGODB_DB_NAME"],
         "defaults": {
-          "MONGODB_URI": "mongodb://localhost:27017"
+          "MONGODB_URI": "mongodb://user:password@localhost:27017/app"
         },
         "category": "Database"
       },
@@ -382,8 +368,11 @@
         "defaults": {
           "REDIS_HOST": "localhost",
           "REDIS_PORT": "6379",
-          "REDIS_URL": "redis://localhost:6379/0",
+          "REDIS_URL": "redis://user:password@localhost:6379/0",
           "REDIS_DB": "0"
+        },
+        "descriptions": {
+          "REDIS_URL": "Full connection URL; REDIS_HOST, REDIS_PORT, REDIS_PASSWORD and REDIS_DB are only for code that builds it from parts"
         },
         "category": "Cache"
       },
@@ -404,7 +393,7 @@
           "SUPABASE_JWT_SECRET"
         ],
         "descriptions": {
-          "SUPABASE_ANON_KEY": "Public anon key for client-side usage",
+          "SUPABASE_ANON_KEY": "Public anon key for client-side usage (not a secret; row-level security protects the data). A browser framework also gets a prefixed copy",
           "SUPABASE_SERVICE_ROLE_KEY": "Secret service key (server-side only!)"
         },
         "category": "Backend-as-a-Service"
@@ -444,7 +433,7 @@
           "RABBITMQ_DEFAULT_PASS"
         ],
         "defaults": {
-          "RABBITMQ_URL": "amqp://localhost:5672"
+          "RABBITMQ_URL": "amqp://user:password@localhost:5672"
         },
         "category": "Message Queue"
       },
@@ -482,10 +471,32 @@
           "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY"
         ],
         "descriptions": {
-          "CLERK_PUBLISHABLE_KEY": "Public key for client-side Clerk SDK",
+          "CLERK_PUBLISHABLE_KEY": "Public key for server code; a browser framework also gets a prefixed copy with the same value",
           "CLERK_SECRET_KEY": "Secret key for server-side Clerk API"
         },
         "category": "Authentication"
+      },
+      "nextauth": {
+        "display_name": "Auth.js (NextAuth)",
+        "vars": ["NEXTAUTH_SECRET", "NEXTAUTH_URL"],
+        "descriptions": {
+          "NEXTAUTH_SECRET": "Secret for session encryption (generate with: openssl rand -base64 32). Auth.js v5 also reads AUTH_SECRET",
+          "NEXTAUTH_URL": "Canonical URL of the app (not needed on Vercel)"
+        },
+        "defaults": {
+          "NEXTAUTH_URL": "http://localhost:3000"
+        },
+        "category": "Authentication",
+        "required": ["NEXTAUTH_SECRET"]
+      },
+      "jwt": {
+        "display_name": "JWT signing",
+        "vars": ["JWT_SECRET"],
+        "descriptions": {
+          "JWT_SECRET": "Secret for signing JWT tokens (generate with: openssl rand -base64 32)"
+        },
+        "category": "Authentication",
+        "required": ["JWT_SECRET"]
       },
       "google_oauth": {
         "display_name": "Google OAuth",
@@ -519,7 +530,13 @@
         ],
         "descriptions": {
           "AWS_ACCESS_KEY_ID": "AWS access key (use IAM roles in production)",
-          "AWS_SECRET_ACCESS_KEY": "AWS secret key (never commit to version control)"
+          "AWS_SECRET_ACCESS_KEY": "AWS secret key (never commit to version control)",
+          "AWS_S3_REGION": "Region of the bucket",
+          "AWS_ENDPOINT": "Only for S3-compatible storage (Cloudflare R2, MinIO); leave empty for AWS"
+        },
+        "defaults": {
+          "AWS_S3_REGION": "us-east-1",
+          "AWS_ENDPOINT": ""
         },
         "category": "Cloud Storage"
       },
@@ -648,15 +665,9 @@
     },
     "vercel": {
       "display_name": "Vercel",
-      "vars": [
-        "VERCEL_TOKEN",
-        "VERCEL_ORG_ID",
-        "VERCEL_PROJECT_ID",
-        "NEXT_PUBLIC_VERCEL_ENV"
-      ],
-      "descriptions": {
-        "VERCEL_TOKEN": "API token for Vercel CLI deployments"
-      },
+      "vars": [],
+      "ci_secrets": ["VERCEL_TOKEN", "VERCEL_ORG_ID", "VERCEL_PROJECT_ID"],
+      "note": "Vercel sets VERCEL_ENV, VERCEL_URL and NEXT_PUBLIC_VERCEL_ENV itself; `vercel env pull` writes them locally. The IDs are in .vercel/project.json after `vercel link`",
       "category": "Deployment Platform"
     },
     "docker": {
@@ -678,12 +689,15 @@
     },
     "railway": {
       "display_name": "Railway",
-      "vars": ["RAILWAY_TOKEN", "RAILWAY_PROJECT_ID"],
+      "vars": [],
+      "ci_secrets": ["RAILWAY_TOKEN"],
+      "note": "Railway sets RAILWAY_PROJECT_ID, RAILWAY_ENVIRONMENT and the rest at runtime",
       "category": "Deployment Platform"
     },
     "github_actions": {
       "display_name": "GitHub Actions",
-      "vars": ["GITHUB_TOKEN", "ACTIONS_RUNTIME_TOKEN"],
+      "vars": [],
+      "note": "GitHub Actions creates GITHUB_TOKEN for each job (${{ secrets.GITHUB_TOKEN }}) and ACTIONS_RUNTIME_TOKEN for its own use; nothing to set here. Repository secrets live in Settings > Secrets and variables > Actions",
       "deployment_vars": ["APP_ENV", "STAGING_URL", "PRODUCTION_URL"],
       "oidc": [
         "AWS_ROLE_ARN",
@@ -694,7 +708,8 @@
     },
     "gitlab_ci": {
       "display_name": "GitLab CI",
-      "vars": ["CI_JOB_TOKEN", "CI_REGISTRY_USER", "CI_REGISTRY_PASSWORD"],
+      "vars": [],
+      "note": "GitLab sets CI_JOB_TOKEN, CI_REGISTRY_USER and CI_REGISTRY_PASSWORD for each job; nothing to set here",
       "predefined": ["CI_COMMIT_SHA", "CI_ENVIRONMENT_NAME", "CI_PIPELINE_ID"],
       "category": "CI/CD"
     },
@@ -734,10 +749,9 @@
     },
     "fly": {
       "display_name": "Fly.io",
-      "vars": ["FLY_API_TOKEN"],
-      "descriptions": {
-        "FLY_API_TOKEN": "Deploy token flyctl reads in CI (fly tokens create deploy); FLY_APP_NAME and FLY_REGION are set by Fly itself"
-      },
+      "vars": [],
+      "ci_secrets": ["FLY_API_TOKEN"],
+      "note": "FLY_API_TOKEN is the deploy token flyctl reads in CI (fly tokens create deploy); FLY_APP_NAME and FLY_REGION are set by Fly itself",
       "category": "Deployment Platform"
     }
   },
@@ -755,8 +769,8 @@
       "tags": ["fullstack", "typescript", "auth", "payments", "saas"]
     },
     "mern_v2": {
-      "name": "Modern MERN (Vite + Express + MongoDB)",
-      "description": "The classic SPA stack, updated with Vite & TypeScript.",
+      "name": "MERN API (Express + MongoDB + Redis + Auth0)",
+      "description": "Express API with MongoDB, a Redis cache, Auth0 login and Docker.",
       "components": {
         "language": "javascript_typescript",
         "framework": "express_fastify",
@@ -821,8 +835,8 @@
       "tags": ["fullstack", "serverless", "baas", "typescript"]
     },
     "django_enterprise": {
-      "name": "Django Secure (Django + Postgres + Celery)",
-      "description": "Enterprise-grade Python monolith with background tasks.",
+      "name": "Django Secure (Django + Postgres + RabbitMQ + Redis)",
+      "description": "Python monolith with a task queue broker (RabbitMQ), Redis and Sentry.",
       "components": {
         "language": "python",
         "framework": "django",

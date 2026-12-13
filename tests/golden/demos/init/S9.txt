@@ -2,24 +2,37 @@
 ================ S9 ================
 
 $ evnx init --yes --dir packages/api
+Error: folder 'packages/api' does not exist: check the path, or create it first.
+
+To create it and set it up:
+  mkdir -p packages/api && evnx init --dir packages/api
+
+evnx stopped before making changes (exit 2). Run one of the commands above.
+[exit 2]
+  ok: FIXED E1j: a missing --dir folder is refused, not created (exit 2)
+  ok: ...and nothing was created
+
+$ mkdir -p packages/api
+[exit 0]
+
+$ evnx init --yes --dir packages/api
 
   evnx init  Set up environment variables for your project
 
+  folder    packages/api
+
 ✓ Created .env.example (no variables yet)
-· Tip: Run 'evnx add' to add variables interactively
 ✓ Created .env from .env.example
-✓ Created .gitignore with .env*, !.env*.example, !.env*.sample, !.env*.template
+✓ Created .gitignore with .env, .env~, .env.*, !.env*.example, !.env*.sample, !.env*.template
   ✓ created packages/api/.evnx.toml with an empty [vars]: evnx add records new variables there
 
 Next steps:
-  1. Add variables: evnx add custom NAME=value (or evnx add for a menu)
-  2. Commit .env.example and .evnx.toml; never commit .env
-  3. .evnx.toml is the contract 'evnx validate' checks: safe to delete ('evnx init --no-contract' skips it)
-  4. Run 'evnx validate' to check configuration
-  5. Use 'evnx add' to add more variables later
+  1. Add variables: evnx add custom NAME=value --dir packages/api (or evnx add --dir packages/api for a menu)
+  2. Commit packages/api/.env.example, packages/api/.gitignore and packages/api/.evnx.toml (the contract validate checks; --no-contract skips it); never commit packages/api/.env
+  3. Check it: cd packages/api && evnx validate
   Docs: https://docs.evnx.dev/cli/commands/init
 [exit 0]
-  ok: path created (--dir) (exit 0)
+  ok: existing folder (--dir) (exit 0)
 
 $ ls -A packages/api
 .env
@@ -28,4 +41,4 @@ $ ls -A packages/api
 .gitignore
 [exit 0]
 
-================ summary: 1 ok, 0 mismatch   ================
+================ summary: 3 ok, 0 mismatch   ================

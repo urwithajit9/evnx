@@ -159,6 +159,18 @@ pub const ALIASES: &[(&str, &str)] = &[
     ("echo", "gin_echo"),
     ("next", "nextjs"),
     ("k8s", "kubernetes"),
+    // F38-c (0.16.2): the brand name where the id adds a word to it, as
+    // `postgres` and `pg` already work.
+    ("resend", "resend_email"),
+    ("openai", "openai_api"),
+    ("lemonsqueezy", "lemon_squeezy"),
+    ("spring", "spring_boot"),
+    ("s3", "aws_s3"),
+    ("gitlab", "gitlab_ci"),
+    // E2b: auth names left the framework components for these two.
+    ("authjs", "nextauth"),
+    ("next-auth", "nextauth"),
+    ("jsonwebtoken", "jwt"),
 ];
 
 /// The prefix a framework's browser bundle needs, by framework id.

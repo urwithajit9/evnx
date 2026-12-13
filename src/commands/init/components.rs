@@ -25,13 +25,18 @@ pub fn handle(
     for id in components {
         let id = id.trim();
         if component::find(id)?.is_none() && crate::schema::loader::get_blueprint(id).is_some() {
-            anyhow::bail!("{id} is a blueprint: use --blueprint {id}");
+            // E4 (F12-d, F28-c): refusals end with the line every init stop
+            // shares, saying nothing was written.
+            return Err(crate::core::verdict::stopped(format!(
+                "{id} is a blueprint: use --blueprint {id}"
+            )));
         }
     }
 
     // ⚠️ Resolve before anything is printed or written. An unknown name fails
     // here, with suggestions, rather than after a preview has implied it worked.
-    let vars = component::resolve(components).context("Failed to resolve components")?;
+    let vars = component::resolve(components)
+        .map_err(|e| crate::core::verdict::stopped(format!("{e:#}")))?;
 
     if verbose {
         println!(
@@ -61,7 +66,7 @@ pub fn handle(
             components.join(",")
         ))?;
         let confirm = super::shared::yes_no()
-            .with_prompt("Generate .env files with these variables?")
+            .with_prompt(target.write_question())
             .default(true)
             .interact_opt()?;
         if confirm != Some(true) {
@@ -69,6 +74,7 @@ pub fn handle(
         }
     }
 
+    target.hint_add("service", components);
     let example_content = formatter::format_env_example(&vars, true)?;
     let template_content = formatter::env_from_example(&example_content);
     write(
@@ -92,12 +98,42 @@ pub fn handle(
 ///
 /// This is the list the error message points at, so it has to be reachable
 /// without a project, without a prompt, and without side effects.
-pub fn list() -> Result<()> {
+///
+/// With `--json` (or `--format json`) the same list as one document on
+/// stdout. ⚠️ It printed the text list and exited 0, so a script asking for
+/// JSON got text and a success code (F04-a, E1f).
+pub fn list(json: bool) -> Result<()> {
+    if json {
+        let components: Vec<serde_json::Value> = component::catalogue()?
+            .iter()
+            .map(|c| {
+                let aliases: Vec<&str> = component::ALIASES
+                    .iter()
+                    .filter(|(_, id)| *id == c.id)
+                    .map(|(alias, _)| *alias)
+                    .collect();
+                serde_json::json!({
+                    "id": c.id,
+                    "name": c.display_name,
+                    "kind": c.kind.label(),
+                    "group": c.group,
+                    "aliases": aliases,
+                })
+            })
+            .collect();
+        return crate::core::json::emit(&serde_json::json!({ "components": components }), 1, None);
+    }
     print_catalogue()?;
     println!(
-        "\n  {}  evnx init --with {}\n",
+        "\n  {}  evnx init --with {}",
         glyph::ARROW.dimmed(),
         "nextjs,postgresql,stripe".dimmed()
+    );
+    // F03-a: a pointer to the named stacks.
+    println!(
+        "  {}  {}\n",
+        glyph::ARROW.dimmed(),
+        "named stacks of these: evnx init --list-blueprints".dimmed()
     );
     Ok(())
 }
@@ -156,6 +192,7 @@ pub fn handle_detected(
 ) -> Result<Outcome> {
     let ids: Vec<String> = found.iter().map(|d| d.component.clone()).collect();
     let vars = component::resolve(&ids).context("Failed to resolve detected components")?;
+    target.hint_add("service", &ids);
 
     // What detection saw and chose not to propose (I-240: sqlx with SQLite or
     // no database feature), so an absent database is explained, not a mystery.
@@ -163,32 +200,27 @@ pub fn handle_detected(
         ui::say(format!("  {}  {}", glyph::INFO.dimmed(), note.dimmed()));
     }
 
-    // ⚠️ Same files as before (DQ-5), different words. An empty "Detected"
-    // heading followed by "0 variables from 0 components" read like a
-    // malfunction; it is a normal outcome for a project evnx cannot read, and
-    // the user needs to know what to do instead (I-015).
+    // F19-d, F25-b (owner, 2026-12-14): nothing found writes nothing, as
+    // `--from-source` does, and says how to name components.
+    //
+    // ⚠️ It wrote a blank set-up and exited 0, so a CI step that ran
+    // `--detect` for a known stack got an empty project and a success code.
     if found.is_empty() {
         ui::say(format!(
-            "\n  {}  Nothing detected in this project. Writing an empty template.\n     {}\n",
+            "\n  {}  Nothing detected in this project. Nothing was written.\n     {}\n     {}\n",
             glyph::INFO.dimmed(),
             "Name components instead: evnx init --with <a,b,c>   (list: evnx init --list-components)"
-                .dimmed()
+                .dimmed(),
+            "Or start from blank files: evnx init --yes".dimmed()
         ));
-        let example_content = formatter::format_env_example(&vars, true)?;
-        let template_content = formatter::env_from_example(&example_content);
-        return write(
-            target,
-            &vars,
-            &example_content,
-            &template_content,
-            opts,
-            &|| {
-                ui::success(format!(
-                    "Created {} (no variables yet)",
-                    target.template_name()
-                ))
-            },
-        );
+        if opts.json {
+            let doc = serde_json::json!({
+                "dry_run": opts.dry_run, "written": false, "detected": [],
+                "template": target.template_name(),
+            });
+            crate::core::json::emit(&doc, 1, None)?;
+        }
+        return Ok(Outcome::KeptNothingWritten);
     }
 
     // The proposal is part of the question when init is about to ask; under
@@ -230,26 +262,31 @@ pub fn handle_detected(
     // Detection is a *proposal*, so accepting it without a human is opting in,
     // and there has to be a way to say so.
     if !opts.yes && !super::shared::can_ask() {
+        // F22-a: the plural, and the detected list ready to edit.
         return Err(crate::core::verdict::stopped_needs_yes(format!(
-            "detected {} components but {}.\n\n\
+            "detected {} but {}.\n\n\
              Accept them:   evnx init --detect\n\
-             Name them:     evnx init --with <a,b,c>\n\
+             Name them:     evnx init --with {}\n\
              Skip them:     evnx init --yes      (writes blank files)",
-            found.len(),
-            super::shared::no_question_reason("there is nobody to confirm with")
+            pluralize(found.len(), "component", "components"),
+            super::shared::no_question_reason("there is nobody to confirm with"),
+            ids.join(",")
         )));
     }
 
     if !opts.yes {
         let confirm = super::shared::yes_no()
-            .with_prompt("Generate .env files with these variables?")
+            .with_prompt(target.write_question())
             .default(true)
             .interact_opt()?;
         if confirm != Some(true) {
-            println!(
-                "  {}  nothing written — name them yourself with {}",
+            // F21-a: the abort line every path prints, then the detected
+            // list ready to edit.
+            super::shared::aborted();
+            eprintln!(
+                "  {}  to choose yourself, edit this list: {}",
                 glyph::INFO.dimmed(),
-                "evnx init --with <a,b,c>".cyan()
+                format!("evnx init --with {}", ids.join(",")).cyan()
             );
             return Ok(Outcome::Aborted);
         }
@@ -258,6 +295,7 @@ pub fn handle_detected(
     if verbose {
         println!("{} {} detected components", "[DEBUG]".dimmed(), ids.len());
     }
+    target.hint_add("service", &ids);
 
     let example_content = formatter::format_env_example(&vars, true)?;
     let template_content = formatter::env_from_example(&example_content);
@@ -314,6 +352,19 @@ pub fn handle_from_source(target: &Target, opts: WriteOptions, verbose: bool) ->
             scan.files_scanned
         ));
     }
+    // E5 (F23-c): reads whose name is computed cannot be proposed; say where
+    // they are, so the user knows what to check by hand.
+    if let Some(first) = scan.dynamic.first() {
+        let more = match scan.dynamic.len() {
+            1 => String::new(),
+            n => format!(" (and {} more)", n - 1),
+        };
+        ui::say(format!(
+            "  {}  {} at {first}{more}: the name is computed, so it is not proposed; add it yourself if it is a variable",
+            glyph::INFO.dimmed(),
+            pluralize(scan.dynamic.len(), "dynamic read", "dynamic reads")
+        ));
+    }
 
     if scan.found.is_empty() {
         ui::say(format!(
@@ -339,14 +390,35 @@ pub fn handle_from_source(target: &Target, opts: WriteOptions, verbose: bool) ->
     let mut vars = VarCollection::default();
     let mut annotated = 0usize;
     for v in &drift.missing {
-        let known = component::declaring(&v.name)?;
+        // E5 (F24-b): a prefixed name (`APP_DATABASE_URL`, from a
+        // pydantic-settings `env_prefix`) gets what the catalogue knows about
+        // the name after its first word, so its format and secret flag are
+        // inferred as for `DATABASE_URL`.
+        let mut catalogue_name = v.name.clone();
+        let mut known = component::declaring(&v.name)?;
+        if known.is_none() {
+            if let Some((_, rest)) = v.name.split_once('_') {
+                if let Some(c) = component::declaring(rest)? {
+                    catalogue_name = rest.to_string();
+                    known = Some(c);
+                }
+            }
+        }
         if known.is_some() {
             annotated += 1;
         }
         let from_catalogue = known
             .as_ref()
             .and_then(|c| component::resolve(std::slice::from_ref(&c.id)).ok())
-            .and_then(|collection| collection.vars.get(&v.name).cloned());
+            .and_then(|collection| collection.vars.get(&catalogue_name).cloned())
+            // F23-d: the catalogue's description and where the code reads it.
+            .map(|mut meta| {
+                meta.description = Some(match meta.description.take() {
+                    Some(d) => format!("{d} · read at {}", v.location),
+                    None => format!("read at {}", v.location),
+                });
+                meta
+            });
 
         vars.vars.insert(
             v.name.clone(),

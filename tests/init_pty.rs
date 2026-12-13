@@ -73,7 +73,7 @@ fn blueprint_from_the_menu_equals_the_flag() {
     run.wait_for("Choose a stack blueprint");
     run.press(&[ENTER]); // T3 Turbo, first in the list
     run.wait_for("Preview:");
-    run.wait_for("Generate .env files with these variables?");
+    run.wait_for("Write .env.example, .env, .gitignore and .evnx.toml?");
     run.press(&["y", ENTER]);
     let (_, code) = run.finish();
 
@@ -100,6 +100,8 @@ fn architect_from_the_menu_equals_with() {
     run.press(&[ENTER]); // JavaScript / TypeScript
     run.wait_for("Select your framework");
     run.press(&[DOWN, ENTER]); // Vite
+    run.wait_for("Filter services");
+    run.press(&[ENTER]); // E5 (F37-b): no filter, every service
     run.wait_for("Select services you'll use");
     // Supabase is the 6th item, Clerk the 13th (Down ×5, then ×7 more): Neon
     // joined the end of the databases in 0.10.16 (IN-14).
@@ -107,7 +109,7 @@ fn architect_from_the_menu_equals_with() {
     run.press(&[DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, SPACE, ENTER]);
     run.wait_for("Select deployment/infrastructure");
     run.press(&[DOWN, SPACE, ENTER]); // vercel, the 2nd item
-    run.wait_for("Generate .env files with these variables?");
+    run.wait_for("Write .env.example, .env, .gitignore and .evnx.toml?");
     run.press(&["y", ENTER]);
     let (_, code) = run.finish();
 
@@ -143,7 +145,7 @@ fn answering_no_writes_nothing() {
     run.press(&[DOWN, ENTER]);
     run.wait_for("Choose a stack blueprint");
     run.press(&[ENTER]);
-    run.wait_for("Generate .env files with these variables?");
+    run.wait_for("Write .env.example, .env, .gitignore and .evnx.toml?");
     run.press(&["n", ENTER]);
     let (rest, code) = run.finish();
 
@@ -169,7 +171,7 @@ fn an_abort_prints_no_next_steps() {
     run.press(&[DOWN, ENTER]);
     run.wait_for("Choose a stack blueprint");
     run.press(&[ENTER]);
-    run.wait_for("Generate .env files with these variables?");
+    run.wait_for("Write .env.example, .env, .gitignore and .evnx.toml?");
     run.press(&["n", ENTER]);
     let (rest, code) = run.finish();
 
@@ -178,11 +180,15 @@ fn an_abort_prints_no_next_steps() {
     assert!(!rest.contains("Next steps"), "{rest}");
 }
 
-/// N-01 (fixed in 0.10.1, group C) and DQ-4 (group E): keeping an existing
-/// template says so, gives no "Next steps", and offers to create `.env` from
-/// it. Answering yes makes a byte copy.
+/// E1b (0.16.2, owner decision): No to replacing the template stops there.
+/// Nothing is written, not `.gitignore`, not `.env`, not `.evnx.toml`, the
+/// exit is 0, and the line names the `evnx add` command for what was asked.
+///
+/// ⚠️ It used to update `.gitignore`, offer `.env` from the kept template and
+/// write a contract for it, without saying the blueprint was not added (N-01,
+/// DQ-4; F17-f, F17-g).
 #[test]
-fn keeping_the_template_offers_to_create_env() {
+fn keeping_the_template_writes_nothing_and_names_evnx_add() {
     let d = TempDir::new().unwrap();
     std::fs::write(d.path().join(".env.example"), "MINE=1\n").unwrap();
     let mut run = run_init(d.path(), &[]);
@@ -191,36 +197,31 @@ fn keeping_the_template_offers_to_create_env() {
     run.press(&[DOWN, ENTER]);
     run.wait_for("Choose a stack blueprint");
     run.press(&[ENTER]);
-    run.wait_for("Generate .env files with these variables?");
+    run.wait_for("Write .env.example, .env, .gitignore and .evnx.toml?");
     run.press(&["y", ENTER]);
     run.wait_for("exists. Overwrite it?");
     run.press(&["n", ENTER]);
-    let shown = run.wait_for("Create .env from your .env.example?");
-    run.press(&[ENTER]); // default: yes
     let (rest, code) = run.finish();
 
     assert_eq!(code, 0);
     assert!(
-        shown.contains("Kept the existing .env.example: it was not changed."),
-        "{shown}"
+        rest.contains("Kept .env.example. Nothing was written."),
+        "{rest}"
     );
-    assert!(rest.contains("Created .env from .env.example"), "{rest}");
-    assert!(!rest.contains("Created .env.example"), "{rest}");
+    assert!(rest.contains("evnx add blueprint "), "{rest}");
     assert!(!rest.contains("Next steps"), "{rest}");
     assert_eq!(
         std::fs::read_to_string(d.path().join(".env.example")).unwrap(),
         "MINE=1\n"
     );
-    assert_eq!(
-        std::fs::read_to_string(d.path().join(".env")).unwrap(),
-        "MINE=1\n"
-    );
-    assert!(d.path().join(".gitignore").exists());
+    for absent in [".env", ".gitignore", ".evnx.toml"] {
+        assert!(!d.path().join(absent).exists(), "{absent} was written");
+    }
 }
 
-/// DQ-4: answering no keeps today's behaviour, no `.env`.
+/// E1b in Blank mode: the same stop, and no `evnx add` line (nothing to add).
 #[test]
-fn keeping_the_template_and_declining_creates_no_env() {
+fn keeping_the_template_in_blank_mode_writes_nothing() {
     let d = TempDir::new().unwrap();
     std::fs::write(d.path().join(".env.example"), "MINE=1\n").unwrap();
     let mut run = run_init(d.path(), &[]);
@@ -229,13 +230,13 @@ fn keeping_the_template_and_declining_creates_no_env() {
     run.press(&[ENTER]); // Blank
     run.wait_for("exists. Overwrite it?");
     run.press(&["n", ENTER]);
-    run.wait_for("Create .env from your .env.example?");
-    run.press(&["n", ENTER]);
-    let (_, code) = run.finish();
+    let (rest, code) = run.finish();
 
     assert_eq!(code, 0);
+    assert!(rest.contains("Nothing was written."), "{rest}");
+    assert!(!rest.contains("evnx add"), "{rest}");
     assert!(!d.path().join(".env").exists());
-    assert!(d.path().join(".gitignore").exists());
+    assert!(!d.path().join(".gitignore").exists());
 }
 
 /// N-06 interactively: `--from-source` asks before creating `.env` beside an
@@ -281,7 +282,7 @@ fn escape_cancels_at_every_prompt() {
         ),
         (
             &[DOWN, ENTER, ENTER],
-            "Generate .env files with these variables?",
+            "Write .env.example, .env, .gitignore and .evnx.toml?",
             true,
             "confirm",
         ),
@@ -303,6 +304,13 @@ fn escape_cancels_at_every_prompt() {
         if *yes_no {
             run.cancel_yes_no();
         } else {
+            run.press(&[ESC]);
+        }
+        // E5 (F37-a, 0.16.2): in the Blueprint list and Architect, Esc goes
+        // back to the mode menu; a second Esc there leaves.
+        if keys.first() == Some(&DOWN) && !*yes_no {
+            std::thread::sleep(std::time::Duration::from_millis(150));
+            run.wait_for("How do you want to start?");
             run.press(&[ESC]);
         }
         let (rest, code) = run.finish();
@@ -373,7 +381,7 @@ fn prompts_end_in_a_single_colon() {
     run.press(&[ENTER]);
     // Everything after the prompt text: the list, then the prompt redrawn with
     // the answer ("Choose a stack blueprint: T3 Turbo …").
-    let shown = run.wait_for("Generate .env files with these variables?");
+    let shown = run.wait_for("Write .env.example, .env, .gitignore and .evnx.toml?");
     assert!(
         shown.contains("Choose a stack blueprint: T3 Turbo"),
         "{shown}"
@@ -399,6 +407,8 @@ fn architect_lists_show_names_not_ids() {
     run.press(&[ENTER]); // JavaScript / TypeScript
     run.wait_for("Select your framework");
     run.press(&[ENTER]); // Next.js
+    run.wait_for("Filter services");
+    run.press(&[ENTER]); // E5 (F37-b): no filter, every service
     run.wait_for("Select services you'll use");
     run.press(&[ENTER]); // none
     run.wait_for("Select deployment/infrastructure");
@@ -406,15 +416,18 @@ fn architect_lists_show_names_not_ids() {
     assert!(infra.contains("[Infra] AWS (Advanced)"), "{infra}");
     assert!(!infra.contains("aws_advanced"), "{infra}");
     run.press(&[ENTER]); // none
-    run.wait_for("Generate .env files with these variables?");
+    run.wait_for("Write .env.example, .env, .gitignore and .evnx.toml?");
     run.press(&["n", ENTER]);
     let (_, code) = run.finish();
     assert_eq!(code, 0);
 }
 
 /// N-07 (fixed in 0.10.1, group G3): Ctrl-C at a menu gives the cursor back.
-/// dialoguer hides it (`ESC[?25l`) while a menu is open; the process still ends
-/// as interrupted (SIGINT), and writes nothing.
+/// dialoguer hides it (`ESC[?25l`) while a menu is open.
+///
+/// 0.16.2 (F05-a, owner 2026-12-14): it then says what Esc and `q` say and
+/// exits 130, the shell's code for an interrupt. It used to die of SIGINT
+/// with no word that nothing was written.
 #[test]
 fn ctrl_c_at_a_menu_restores_the_cursor() {
     let d = TempDir::new().unwrap();
@@ -436,15 +449,13 @@ fn ctrl_c_at_a_menu_restores_the_cursor() {
     );
 
     assert!(
-        matches!(
-            status,
-            expectrl::process::unix::WaitStatus::Signaled(
-                _,
-                expectrl::process::unix::Signal::SIGINT,
-                _
-            )
-        ),
+        matches!(status, expectrl::process::unix::WaitStatus::Exited(_, 130)),
         "{status:?}"
+    );
+    assert!(
+        String::from_utf8_lossy(raw).contains("Aborted. Nothing was written."),
+        "{}",
+        String::from_utf8_lossy(raw)
     );
     for f in [".env", ".env.example", ".gitignore"] {
         assert!(!d.path().join(f).exists(), "{f} written");
@@ -465,7 +476,7 @@ fn y_enter_answers_exactly_one_question() {
     run.press(&[DOWN, ENTER]);
     run.wait_for("Choose a stack blueprint");
     run.press(&[ENTER]); // T3 Turbo
-    run.wait_for("Generate .env files with these variables?");
+    run.wait_for("Write .env.example, .env, .gitignore and .evnx.toml?");
     run.press(&["y", ENTER]);
     let shown = run.wait_for("exists. Overwrite it?");
     assert!(!shown.contains("Overwrite it? no"), "{shown}");
@@ -477,7 +488,7 @@ fn y_enter_answers_exactly_one_question() {
     assert!(!rest.contains("Kept the existing"), "{rest}");
     let example = std::fs::read_to_string(d.path().join(".env.example")).unwrap();
     assert!(
-        example.contains("NEXTAUTH_SECRET="),
+        example.contains("CLERK_SECRET_KEY="),
         "not overwritten:\n{example}"
     );
 }
@@ -582,4 +593,56 @@ fn t_i303_without_ci_a_missing_terminal_is_the_reason() {
         err.contains("there is no terminal to show the menu on"),
         "{err}"
     );
+}
+
+/// E5 (F37-a, 0.16.2): Esc in Architect or the Blueprint list goes back to
+/// the mode menu instead of quitting; Esc there then leaves, writing nothing.
+#[test]
+fn esc_in_a_mode_goes_back_to_the_menu() {
+    let d = TempDir::new().unwrap();
+    let mut run = run_init(d.path(), &[]);
+
+    run.wait_for("How do you want to start?");
+    run.press(&[DOWN, DOWN, ENTER]); // Architect
+    run.wait_for("Select your primary language");
+    run.press(&[ESC]);
+    run.wait_for("How do you want to start?");
+    run.press(&[DOWN, ENTER]); // Blueprint
+    run.wait_for("Choose a stack blueprint");
+    run.press(&[ESC]);
+    run.wait_for("How do you want to start?");
+    run.press(&[ESC]);
+    let (rest, code) = run.finish();
+    assert_eq!(code, 0);
+    assert!(rest.contains("Aborted. Nothing was written."), "{rest}");
+    assert!(!d.path().join(".env.example").exists());
+}
+
+/// E5 (F37-b, 0.16.2): the services list can be filtered first.
+#[test]
+fn the_services_list_can_be_filtered() {
+    let d = TempDir::new().unwrap();
+    let mut run = run_init(d.path(), &[]);
+
+    run.wait_for("How do you want to start?");
+    run.press(&[DOWN, DOWN, ENTER]); // Architect
+    run.wait_for("Select your primary language");
+    run.press(&[ENTER]);
+    run.wait_for("Select your framework");
+    run.press(&[ENTER]);
+    run.wait_for("Filter services");
+    run.type_line("stripe");
+    let shown = run.wait_for("Select services you'll use");
+    let list = run.wait_for("Stripe");
+    let all = format!("{shown}{list}");
+    assert!(!all.contains("PostgreSQL"), "{all}");
+    run.press(&[" ", ENTER]); // Stripe
+    run.wait_for("Select deployment/infrastructure");
+    run.press(&[ENTER]);
+    run.wait_for("Write .env.example");
+    run.press(&["y", ENTER]);
+    let (_, code) = run.finish();
+    assert_eq!(code, 0);
+    let example = std::fs::read_to_string(d.path().join(".env.example")).unwrap();
+    assert!(example.contains("STRIPE_SECRET_KEY="), "{example}");
 }

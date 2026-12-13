@@ -1,0 +1,7 @@
+
+================ T05 ================
+Interactive menu: Blank preselected; Esc, q, Ctrl+C
+  (interactive: covered by tests/init_pty.rs::escape_cancels_at_every_prompt)
+  (interactive: covered by tests/init_pty.rs::ctrl_c_at_a_menu_restores_the_cursor)
+
+================ summary: 0 ok, 0 mismatch   ================

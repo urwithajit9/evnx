@@ -427,6 +427,15 @@ pub struct Staged {
     holds_secrets: bool,
 }
 
+/// Whether this process has started replacing any file through here. An
+/// interrupt (init's Ctrl+C) says "Nothing was written" only while it is false.
+static ANY_COMMITTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// See [`ANY_COMMITTED`].
+pub fn anything_written() -> bool {
+    ANY_COMMITTED.load(std::sync::atomic::Ordering::SeqCst)
+}
+
 fn write(path: &Path, bytes: &[u8], mode: Mode, holds_secrets: bool) -> Result<Written> {
     stage(path, bytes, mode, holds_secrets)?.commit()
 }
@@ -570,6 +579,9 @@ impl Staged {
     /// is decided here, against what is at the target **now** — after a
     /// rotation moved the old file away, the new one is a new file.
     pub fn commit(self) -> Result<Written> {
+        // Before the rename, so an interrupt during it is not told "nothing
+        // was written".
+        ANY_COMMITTED.store(true, std::sync::atomic::Ordering::SeqCst);
         let existing = existing_file(&self.target)?;
         let final_mode = match (self.mode, &existing) {
             (Mode::Always(m), _) => Some(m),

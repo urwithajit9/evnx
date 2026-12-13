@@ -2495,21 +2495,31 @@ pub struct Cli {
 pub enum Commands {
     /// Interactive project setup — the template, .env and the .evnx.toml contract.
     ///
-    /// Three modes available:
-    /// • Blank: Create empty .env files (add variables later with `evnx add`)
-    /// • Blueprint: Use a pre-configured stack like "T3 Turbo" or "Rust High-Perf"
-    /// • Architect: Build your stack step-by-step (language → framework → services → infra)
+    /// Choose what goes in the template:
+    ///   (nothing named)   a menu: blank files, a blueprint, or step by step
+    ///   --blueprint <id>  a named stack (`t3_modern`, `rust_high_perf`)
+    ///   --with <a,b,c>    components (list them: --list-components)
+    ///   --detect          what package.json, compose files and friends declare
+    ///   --from-source     the variables the code reads
     ///
     /// Writes into the template the project uses (`[defaults] example`, else
-    /// .env.example, .env.sample or .env.template). An existing `.env` is never
-    /// replaced, and when `init` keeps a template you already have it leaves
-    /// `.env` as it is: it does not add the names `.env` lacks. Run
-    /// `evnx sync --direction reverse` to add them. `.evnx.toml` gets a [vars]
-    /// entry per variable, or the new names are recorded into the one in force.
+    /// .env.example, .env.sample or .env.template), creates `.env` from it,
+    /// protects `.env` in `.gitignore`, and writes `.evnx.toml` with a [vars]
+    /// entry per variable. A folder without its own `.evnx.toml` gets one,
+    /// even inside a repository whose root has one. An existing `.env` is
+    /// never replaced, and when `init` keeps a template you already have it
+    /// leaves `.env` as it is: run `evnx sync --direction reverse` to add the
+    /// names `.env` lacks.
+    ///
+    /// Cancelling a question (Esc, q, or No) writes nothing and exits 0.
+    #[command(verbatim_doc_comment)]
+    // Explicit: verbatim keeps the doc comment's final period in the summary,
+    // and no command's summary ends with one (B1).
+    #[command(about = "Interactive project setup — the template, .env and the .evnx.toml contract")]
     #[command(after_help = docs::INIT.after_help)]
-    #[command(mut_arg("dir", |a| a.help("Output path for .env files. Defaults to the current folder")))]
-    #[command(mut_arg("yes", |a| a.help("Skip all prompts. Creates blank .env files unless --blueprint names a stack.")))]
-    #[command(mut_arg("dry_run", |a| a.help("Show what would be written — the template, `.env`, `.gitignore` and `.evnx.toml` — and write nothing. Asks no confirmation; a menu is still shown when nothing was named.")))]
+    #[command(mut_arg("dir", |a| a.help("The folder to set up: the template, .env, .gitignore and .evnx.toml are written there. It must exist. Defaults to the current folder")))]
+    #[command(mut_arg("yes", |a| a.help("Ask nothing. With nothing named: blank files, or, beside an existing template, .env from it. With --blueprint, --with or --detect: that stack.")))]
+    #[command(mut_arg("dry_run", |a| a.help("Show what would be written — the template, `.env`, `.gitignore` and `.evnx.toml` — and write nothing. Asks no confirmation; a menu is still shown when nothing was named, and with no terminal it stops (exit 4): name what to preview (--yes, --with, --blueprint).")))]
     #[command(mut_arg("json", |a| a.help("Print the result as one JSON document on stdout (needs --yes or --dry-run: it never asks). The same fields as `evnx add --json`.")))]
     Init(Box<InitArgs>),
 
@@ -3002,7 +3012,7 @@ Full guide: https://docs.evnx.dev/cli/commands/migrate
 
         /// Repair what can be repaired, instead of only reporting it.
         ///
-        /// Fixes are conservative and local: `.gitignore` gains the `.env*`
+        /// Fixes are conservative and local: `.gitignore` gains the `.env` and `.env.*`
         /// entries `evnx init` writes, and every env file other users can read
         /// is set to 0600 — a symlinked one only when its target is inside the
         /// project. Every fix is checked again afterwards; one that did not
@@ -3275,8 +3285,22 @@ pub struct InitArgs {
     pub with: Vec<String>,
 
     /// Print every component `--with` accepts, and exit.
-    #[arg(long, conflicts_with_all = ["with", "blueprint", "yes"])]
+    ///
+    /// With --json, the list as one JSON document. `--yes` is accepted and
+    /// changes nothing: listing never asks.
+    // ⚠️ `--yes` was a conflict, so a CI script that adds `--yes` out of habit
+    // got an argument error for a listing (F04-b).
+    #[arg(long, conflicts_with_all = ["with", "blueprint"])]
     pub list_components: bool,
+
+    /// Print every blueprint `--blueprint` accepts, with its components,
+    /// and exit.
+    ///
+    /// With --json, the list as one JSON document. Each blueprint is a
+    /// shorthand for a `--with` list, shown beside it.
+    // E5 (F03-a, F12-e): the only way to see the ids was a wrong id.
+    #[arg(long, conflicts_with_all = ["with", "blueprint", "list_components"])]
+    pub list_blueprints: bool,
 
     /// Accept what the project declares, without asking.
     ///
@@ -3310,9 +3334,10 @@ pub struct InitArgs {
     #[arg(long, conflicts_with_all = ["with", "blueprint", "detect", "list_components", "force"])]
     pub from_source: bool,
 
-    /// Overwrite an existing .env.example.
+    /// Overwrite the existing template (.env.example, or the one
+    /// `[defaults] example` names).
     ///
-    /// `.env.example` is normally a tracked, hand-maintained file, so init
+    /// The template is normally a tracked, hand-maintained file, so init
     /// asks before replacing it and refuses outright under --yes. This is how
     /// a script says it meant to replace it. `.env` is never overwritten.
     /// Not valid with --from-source, which only appends.
@@ -3334,9 +3359,9 @@ pub struct InitArgs {
     pub output: args::OutputArgs,
 
     /// Make this folder a project of its own: write `.evnx.toml` here,
-    /// even when the repository's root already has one, and do not take
-    /// `[defaults]` from it. Without it, a folder inside a repository
-    /// records its names in the root's `.evnx.toml`.
+    /// even when the repository's root already has one, and take no
+    /// `[defaults]` from it. Since 0.16.2 this is what init does anyway for
+    /// a folder without its own `.evnx.toml`; the flag is kept for scripts.
     #[arg(long)]
     pub here: bool,
 

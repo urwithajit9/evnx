@@ -50,6 +50,10 @@ pub struct Target {
     pub here: bool,
     /// `--no-contract`: no `[vars]` written (INIT-4).
     pub no_contract: bool,
+    /// The `evnx add …` command that adds what this run was asked for to a
+    /// template it may not replace, set by the mode before it writes (E1b,
+    /// F14-b). `None` for Blank, which has nothing to add.
+    pub add_hint: std::cell::RefCell<Option<String>>,
 }
 
 impl Target {
@@ -63,6 +67,7 @@ impl Target {
             env_file: String::new(),
             here: false,
             no_contract: false,
+            add_hint: std::cell::RefCell::new(None),
         };
         target.resolve()?;
         Ok(target)
@@ -102,6 +107,39 @@ impl Target {
     /// The template as a person names it: `.env.example`, `.env.sample`, …
     pub fn template_name(&self) -> &str {
         &self.template.name
+    }
+
+    /// The confirmation question: every file a yes writes (F15-b). It said
+    /// "Generate .env files with these variables?", and a yes also wrote
+    /// `.gitignore` and `.evnx.toml`.
+    pub fn write_question(&self) -> String {
+        let mut files = vec![self.template_name().to_string(), self.env_file.clone()];
+        files.push(".gitignore".to_string());
+        if !self.no_contract {
+            files.push(".evnx.toml".to_string());
+        }
+        let last = files.pop().unwrap_or_default();
+        format!("Write {} and {last}?", files.join(", "))
+    }
+
+    /// Say which `evnx add` commands add this run's variables to a kept
+    /// template: `kind` is `service` or `blueprint`, one command per id. Each
+    /// carries `--dir` and `--env-name` when this run had them, so it acts on
+    /// the same files.
+    pub fn hint_add(&self, kind: &str, ids: &[String]) {
+        let mut extra = String::new();
+        if self.root != Path::new(".") && !self.root.as_os_str().is_empty() {
+            extra.push_str(&format!(" --dir {}", self.root.display()));
+        }
+        if let Some(name) = &self.env_name {
+            extra.push_str(&format!(" --env-name {name}"));
+        }
+        let line = ids
+            .iter()
+            .map(|id| format!("evnx add {kind} {id}{extra}"))
+            .collect::<Vec<_>>()
+            .join(" && ");
+        self.add_hint.replace(Some(line));
     }
 }
 
@@ -174,6 +212,11 @@ pub enum Outcome {
     Written,
     /// The user kept their existing `.env.example`; only `.gitignore` was updated.
     KeptExisting,
+    /// The user said No to replacing the template: nothing was written (E1b).
+    KeptNothingWritten,
+    /// Esc in the Blueprint list or an Architect step: back to the mode menu
+    /// (E5, F37-a). Nothing was written.
+    Back,
     /// The user cancelled; nothing was written.
     Aborted,
     /// `--dry-run`: the plan was printed; nothing was written.
@@ -199,13 +242,19 @@ pub fn can_ask() -> bool {
 /// Stop before a confirmation that cannot be asked ([`can_ask`]), naming the
 /// same command with `--yes`.
 pub fn require_terminal(example: &str) -> anyhow::Result<()> {
+    // E4 (F15-a): one closing line for every exit 4, the one T07/T08 end
+    // with: "evnx stopped before making changes (exit 4)". These two ended
+    // "No verdict: a question needed an answer…", which read like validate's
+    // verdict language and did not say nothing was written.
     if crate::utils::term::ci() {
-        return Err(crate::core::verdict::needs_yes(format!(
+        return Err(crate::core::verdict::stopped_needs_yes(format!(
             "{CI_REASON}.\n\nAdd --yes to write without asking:\n  {example}"
         )));
     }
     if !can_ask() {
-        return Err(crate::utils::prompt::no_terminal(example));
+        return Err(crate::core::verdict::stopped_needs_yes(format!(
+            "there is no terminal to ask on.\n\nAdd --yes to write without asking:\n  {example}"
+        )));
     }
     Ok(())
 }
@@ -250,9 +299,29 @@ pub fn target_config(path: &Path, announced: Option<&Path>) -> Result<crate::cor
     Ok(loaded)
 }
 
+/// Ctrl+C during init (F05-a, owner 2026-12-14): the line Esc and `q` print,
+/// then exit 130, the shell's code for an interrupt.
+///
+/// ⚠️ dialoguer leaves SIGINT to the default handler: the process died
+/// mid-menu, with the menu left on screen and the cursor hidden, and no word
+/// that nothing was written. Once a file has been written the line says so
+/// instead. Installed once; a second call (tests, a library caller) is a no-op.
+pub fn handle_interrupt() {
+    crate::utils::term::exit_on_interrupt(|| {
+        if crate::core::safe_write::anything_written() {
+            "Interrupted. Some files were already written."
+        } else {
+            "Aborted. Nothing was written."
+        }
+    });
+}
+
 /// Print the one line every cancel path shares, and say so in the type.
+///
+/// stderr, with the rest of what init says to a person (F07-a): on stdout it
+/// reached a script, and in a pipe arrived after the "Docs:" line.
 pub fn aborted() -> Outcome {
-    println!("{}", "Aborted. Nothing was written.".yellow());
+    eprintln!("{}", "Aborted. Nothing was written.".yellow());
     Outcome::Aborted
 }
 
@@ -271,7 +340,7 @@ pub(crate) fn write(
     // so an existing template is refused here exactly as under --yes.
     let planned = if opts.dry_run || opts.json {
         if target.template_path().exists() && !opts.force {
-            return Err(refusal(&target.template_path()));
+            return Err(refusal(target));
         }
         Some(super::report::plan_write(target, vars)?)
     } else {
@@ -295,7 +364,7 @@ pub(crate) fn write(
             &template_vars(target)?,
             || {},
         )?,
-        Outcome::Aborted | Outcome::DryRun => {}
+        Outcome::Aborted | Outcome::DryRun | Outcome::KeptNothingWritten | Outcome::Back => {}
     }
     emit(planned.as_ref(), opts, &target.root)?;
     Ok(outcome)
@@ -330,14 +399,29 @@ pub(crate) fn emit(
 /// ⚠️ It named `--force` and removing the file, both of which lose what is
 /// there. The way to add a stack's variables to a template you keep is
 /// `evnx add`, and the refusal did not say so (I-302).
-fn refusal(example_path: &Path) -> anyhow::Error {
+///
+/// ⚠️ It said "it is a tracked file" whatever git said, and named `evnx add
+/// blueprint <id> or evnx add service <id>` rather than the command for what
+/// was asked (F14-b, F21-b). It now says tracked only when git tracks it, and
+/// gives the exact command when the mode set one ([`Target::hint_add`]).
+fn refusal(target: &Target) -> anyhow::Error {
+    let example_path = target.template_path();
+    let name = target.template_name();
+    let why = if crate::core::gitignore::is_tracked(&target.root, name) {
+        "it is tracked in git and may be hand-maintained"
+    } else {
+        "it may be hand-maintained"
+    };
+    let add = target
+        .add_hint
+        .borrow()
+        .clone()
+        .unwrap_or_else(|| "evnx add service <id>  (or: evnx add blueprint <id>)".to_string());
     crate::core::verdict::stopped(format!(
         "{} already exists.\n\n\
-         Refusing to overwrite it without being asked to — it is a tracked file \
-         and the contents may be hand-maintained.\n\
-         Re-run with --force to replace it, or remove it first.\n\
-         To add the variables to it instead, keeping what is there: \
-         evnx add blueprint <id> or evnx add service <id>.",
+         Refusing to overwrite it without being asked to: {why}.\n\n\
+         To add the variables to it, keeping what is there:\n  {add}\n\
+         To replace it:\n  the same command with --force",
         example_path.display()
     ))
 }
@@ -370,10 +454,51 @@ pub(crate) fn keep<'a>(
     whole: &VarCollection,
 ) -> impl FnOnce() + 'a + use<'a> {
     let recorded = super::contract::record(target, written, whole);
+    let defaulted = default_to_set(target).map(|name| {
+        let done = super::adopt::set_default(target, &name);
+        (name, done)
+    });
     move || {
         recorded();
+        match defaulted {
+            Some((name, Ok(config))) => ui::success(format!(
+                "{} sets [defaults] env_name = \"{name}\": validate, sync and diff read {}",
+                ui::short_path(&config),
+                target.env_file
+            )),
+            Some((_, Err(e))) => ui::warning(format!(
+                "could not set [defaults] env_name: {e:#}; pass --env-name to later commands"
+            )),
+            None => {}
+        }
         notices(target);
     }
+}
+
+/// The `[defaults] env_name` an `--env-name` run records (E1d), if any.
+///
+/// ⚠️ `init --env-name staging` wrote `.env.staging` and nothing else, so the
+/// next step it printed, `evnx validate`, looked for `.env` and failed
+/// ("./.env not found", exit 2; F28-a). Adoption already recorded the name.
+/// Now a run that names an environment records it too, when the project has
+/// no default yet and no plain `.env` (one that has `.env` keeps reading it;
+/// its next steps name `--env-name` instead).
+pub(crate) fn default_to_set(target: &Target) -> Option<String> {
+    let name = target.env_name.as_deref()?;
+    let name = crate::core::env_name::file_name(Some(name))
+        .ok()?
+        .trim_start_matches(".env.")
+        .to_string();
+    if target.config.defaults.env_name.is_some() || target.root.join(".env").exists() {
+        return None;
+    }
+    // Set already on disk (adoption writes it first, then keeps the contract).
+    let on_disk = crate::core::config::find(&target.root)
+        .filter(|p| !target.here || p.parent() == std::path::absolute(&target.root).ok().as_deref())
+        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|t| t.parse::<toml_edit::DocumentMut>().ok())
+        .is_some_and(|d| d.get("defaults").and_then(|t| t.get("env_name")).is_some());
+    (!on_disk).then_some(name)
 }
 
 /// The template's own variables, for a contract made from a template init
@@ -387,13 +512,15 @@ pub(crate) fn template_vars(target: &Target) -> Result<VarCollection> {
     let Some(map) = crate::commands::add::shared::read_assignments(&target.template_path())? else {
         return Ok(vars);
     };
+    let comments = comments_above(&target.template_path());
     for (name, value) in map {
         let required = crate::commands::spec::infer::required(&name, value.expose());
+        let description = comments.get(&name).cloned();
         vars.vars.insert(
             name,
             VarMetadata {
                 example_value: value.expose().to_string(),
-                description: None,
+                description,
                 category: None,
                 required,
                 source: VarSource::BlueprintOverride,
@@ -401,6 +528,59 @@ pub(crate) fn template_vars(target: &Target) -> Result<VarCollection> {
         );
     }
     Ok(vars)
+}
+
+/// The comment directly above each assignment in the template at `path`,
+/// as its description (E5, F10-b): `# Stripe secret key (from the
+/// dashboard)` above `STRIPE_SECRET_KEY=` becomes its `[vars]` description
+/// instead of `# description = ""`.
+///
+/// One or more `# ` lines with no blank line between them and the name.
+/// A section heading (`# ── … ──`) and evnx's own markers (`(required)`,
+/// `Generated by evnx`) are not descriptions.
+fn comments_above(path: &Path) -> std::collections::HashMap<String, String> {
+    let mut out = std::collections::HashMap::new();
+    let Ok(text) = fs::read_to_string(path) else {
+        return out;
+    };
+    let mut pending: Vec<String> = Vec::new();
+    for line in text.lines() {
+        let t = line.trim();
+        if let Some(c) = t.strip_prefix('#') {
+            let c = c.trim();
+            let ours = c.contains("──")
+                || c.starts_with("Generated by evnx")
+                || c.is_empty()
+                || c.contains('=');
+            if ours {
+                pending.clear();
+            } else {
+                let c = c
+                    .trim_end_matches("(required)")
+                    .trim_end_matches("(required - must be set)")
+                    .trim();
+                if !c.is_empty() {
+                    pending.push(c.to_string());
+                }
+            }
+            continue;
+        }
+        if t.is_empty() {
+            pending.clear();
+            continue;
+        }
+        let name = t
+            .trim_start_matches("export ")
+            .split('=')
+            .next()
+            .unwrap_or("")
+            .trim();
+        if !pending.is_empty() && !name.is_empty() {
+            out.insert(name.to_string(), pending.join(" "));
+        }
+        pending.clear();
+    }
+    out
 }
 
 /// INIT-1: a value in the kept template that looks like a live credential
@@ -492,9 +672,19 @@ fn set_up(target: &Target, name: &str) -> Result<Outcome> {
                 if let Some(line) = gitignore_line {
                     ui::say(line);
                 }
-                ui::success(format!(
-                    "already set up: {name} and {env} are here, and neither was changed"
-                ));
+                // E1a (F35-a): a ✓ beside "{env} can be committed" read as
+                // all clear. The line now says set up only when git ignores it.
+                let exposure = crate::core::gitignore::exposure(&target.root, env);
+                if exposure == crate::core::gitignore::Exposure::Protected {
+                    ui::success(format!(
+                        "already set up: {name} and {env} are here, and neither was changed"
+                    ));
+                } else {
+                    ui::warning(format!(
+                        "{name} and {env} are here, but {env} is not protected: \
+                         a commit can include it"
+                    ));
+                }
                 say_names_env_lacks(target, env);
                 warn_if_env_is_still_committable(&target.root, env);
             },
@@ -675,7 +865,7 @@ pub(crate) fn write_files(
     // Questions before writes: a refusal or a cancel leaves nothing behind.
     if example_path.exists() && !opts.force {
         if opts.yes {
-            return Err(refusal(&example_path));
+            return Err(refusal(target));
         }
 
         let overwrite = yes_no()
@@ -687,18 +877,18 @@ pub(crate) fn write_files(
         match overwrite {
             None => return Ok((aborted(), Box::new(|| {}))),
             Some(false) => {
-                let gitignore_line = update_gitignore(output_path)?;
-                crate::utils::ui::say(
-                    format!("Kept the existing {name}: it was not changed.").yellow(),
-                );
-                if let Some(line) = gitignore_line {
-                    crate::utils::ui::say(line);
+                // E1b (owner decision 2026-12-13): No keeps the template and
+                // writes nothing, as `--yes` does, and says how to add what
+                // was asked for.
+                //
+                // ⚠️ It went on to write `.gitignore` and a contract for the
+                // kept template, exited 0, and never said the components the
+                // user had just confirmed were not added (F17-f, F17-g).
+                ui::say(format!("Kept {name}. Nothing was written.").yellow());
+                if let Some(add) = target.add_hint.borrow().as_deref() {
+                    ui::say(format!("  To add these variables to it:  {}", add.cyan()));
                 }
-                // Keeping the template used to end here with no `.env`, while
-                // the closing lines told the user to edit one (N-01, DQ-4).
-                env_from_template(output_path, &target.template, &target.env_file, true)?;
-                warn_if_env_is_still_committable(output_path, &target.env_file);
-                return Ok((Outcome::KeptExisting, Box::new(|| {})));
+                return Ok((Outcome::KeptNothingWritten, Box::new(|| {})));
             }
             Some(true) => {}
         }
@@ -836,8 +1026,15 @@ pub(crate) fn env_from_template(
     }
 
     let gitignore_line = update_gitignore(output_path)?;
-    let bytes = fs::read(&example_path)
+    let mut bytes = fs::read(&example_path)
         .with_context(|| format!("Failed to read: {}", example_path.display()))?;
+    // A byte copy, except the template's "Set in CI, not here" block: those
+    // names are CI secrets, and `.env` is not where they go (E2a).
+    if let Ok(text) = std::str::from_utf8(&bytes) {
+        if text.contains(crate::schema::formatter::CI_HEADING) {
+            bytes = crate::schema::formatter::without_ci_block(text).into_bytes();
+        }
+    }
     create_env(&env_path, &bytes)?;
 
     if let Some(line) = gitignore_line {
@@ -913,10 +1110,7 @@ mod tests {
 
         let gitignore = fs::read_to_string(dir.path().join(".gitignore"))
             .expect(".gitignore must already exist when the env write fails");
-        assert!(
-            gitignore.lines().any(|l| l.trim() == ".env*"),
-            "{gitignore}"
-        );
+        assert!(gitignore.lines().any(|l| l.trim() == ".env"), "{gitignore}");
         assert!(!dir.path().join(".env").exists());
     }
 
@@ -991,8 +1185,8 @@ mod tests {
         assert!(
             content
                 .lines()
-                .any(|l| l.trim() == ".env*" && !l.trim_start().starts_with('#')),
-            "`.env*` must be present as a real rule, not only inside a comment:\n{content}"
+                .any(|l| l.trim() == ".env" && !l.trim_start().starts_with('#')),
+            "`.env` must be present as a real rule, not only inside a comment:\n{content}"
         );
         assert!(
             content.contains("# Remember: never commit .env"),
@@ -1011,7 +1205,7 @@ mod tests {
 
         assert_eq!(first, second, "a second run must not duplicate entries");
         assert_eq!(
-            first.lines().filter(|l| l.trim() == ".env*").count(),
+            first.lines().filter(|l| l.trim() == ".env").count(),
             1,
             "the rule must appear exactly once:\n{first}"
         );

@@ -45,6 +45,7 @@ pub(crate) fn record(
     let verbose = target.verbose;
     let template = target.template_name().to_string();
     let skipped = target.no_contract;
+    let above = left_above(target);
     let mut counts = None;
     let done = if skipped {
         Ok(Outcome::AlreadyDeclared)
@@ -69,6 +70,12 @@ pub(crate) fn record(
                 counts.unwrap_or_default(),
                 verbose,
             );
+            if let Some(above) = above.filter(|_| !ui::is_quiet()) {
+                eprintln!(
+                    "     its own project: {} was not changed; evnx commands in this folder read this one",
+                    ui::short_path(&above)
+                );
+            }
         }
         Ok(outcome) => writeback::report(&outcome, verbose),
         Err((path, e)) => could_not(&path, &e),
@@ -149,10 +156,10 @@ pub(crate) enum Contract {
 }
 
 pub(crate) fn plan(target: &Target) -> anyhow::Result<Contract> {
-    // `--here`: a config above this folder is not this project's.
-    let found = config::find(&target.root).filter(|found| {
-        !target.here || found.parent() == std::path::absolute(&target.root).ok().as_deref()
-    });
+    // E3 (owner, 2026-12-13): only the target folder's own config. A config
+    // above it is another project's; the folder gets its own, as `--here`
+    // always did (F32-a).
+    let found = above_or_own(target).filter(|found| is_own(target, found));
     let Some(path) = found else {
         // Absolute, as `find` returns one, so it is shown like every other
         // config line (`.evnx.toml`, not `./.evnx.toml`).
@@ -165,6 +172,21 @@ pub(crate) fn plan(target: &Target) -> anyhow::Result<Contract> {
     } else {
         Contract::Append(path)
     })
+}
+
+/// The `.evnx.toml` in force for `target`, which may be above it.
+fn above_or_own(target: &Target) -> Option<std::path::PathBuf> {
+    config::find(&target.root)
+}
+
+/// Whether `config` is the target folder's own.
+fn is_own(target: &Target, config: &Path) -> bool {
+    config.parent() == std::path::absolute(&target.root).ok().as_deref()
+}
+
+/// A config above the target that this run leaves alone, to say so (E3).
+pub(crate) fn left_above(target: &Target) -> Option<std::path::PathBuf> {
+    above_or_own(target).filter(|found| !is_own(target, found))
 }
 
 fn could_not(path: &Path, e: &anyhow::Error) {

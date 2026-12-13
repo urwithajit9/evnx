@@ -304,9 +304,14 @@ fn init_here_writes_the_folders_own_config_inside_a_repository() {
     std::fs::create_dir_all(p.path().join("web")).unwrap();
     std::fs::write(p.path().join("web/.env.example"), "API_URL=\n").unwrap();
     support::run(&p.path().join("web"), &["init", "--yes"]).assert_code(0);
-    // Without --here the root's config stays the one in force: no second
-    // file below it (I-177). What init records into it is WP-6's question.
-    assert!(!p.exists("web/.evnx.toml"));
+    // 0.16.2 (E3): without --here too. The folder gets its own config and
+    // the root's is unchanged (F32-a); --here is kept for scripts.
+    assert!(p.read("web/.evnx.toml").contains("API_URL"));
+    assert_eq!(
+        root_before,
+        p.read(".evnx.toml"),
+        "init wrote the root's config"
+    );
 }
 
 // ─── WP-6: init adopts the named-only layout (FLD-10) ───────────────────────
@@ -319,7 +324,7 @@ fn named_only_init_adopts_and_validate_then_needs_no_flags() {
 
     let out = l.evnx(&["init", "--yes"]);
     out.assert_code(0);
-    out.assert_contains("adopted .env.prod");
+    out.assert_contains("Adopted .env.prod");
     out.assert_not_contains("Generate");
     let toml = l.read(".evnx.toml");
     assert!(toml.contains("[defaults]\nenv_name = \"prod\""), "{toml}");
@@ -381,7 +386,7 @@ fn several_named_env_files_need_env_name_to_adopt() {
     out.assert_contains("evnx init --yes --env-name prod");
     let out = l.evnx(&["init", "--yes", "--env-name", "staging"]);
     out.assert_code(0);
-    out.assert_contains("adopted .env.staging");
+    out.assert_contains("Adopted .env.staging");
     assert!(l.read(".evnx.toml").contains("env_name = \"staging\""));
 }
 

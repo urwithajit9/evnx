@@ -154,7 +154,12 @@ impl Plan {
 
     /// Neither file needs anything.
     pub fn is_empty(&self) -> bool {
-        self.to_example.vars.is_empty() && self.to_env.vars.is_empty()
+        self.to_example.vars.is_empty() && self.to_env.vars.is_empty() && !self.writes_ci_block()
+    }
+
+    /// The template gets CI secrets or platform notes as comments (E2a).
+    pub fn writes_ci_block(&self) -> bool {
+        !self.to_example.ci_secrets.is_empty() || !self.to_example.notes.is_empty()
     }
 
     /// Names `.env` gets that `.env.example` already had: the gap between the
@@ -284,6 +289,31 @@ pub fn plan_with(
         ..Plan::default()
     };
 
+    // E2a: CI secrets and platform notes go to the template as comments, once.
+    // A name the template already lists (`# VERCEL_TOKEN=` or set) or a note
+    // it already has is not written again.
+    let template_text =
+        std::fs::read_to_string(plan.template.path(output_path)).unwrap_or_default();
+    let listed = |name: &str| {
+        template_text.lines().any(|l| {
+            let l = l.trim_start().trim_start_matches('#').trim_start();
+            l.strip_prefix(name)
+                .is_some_and(|r| r.trim_start().starts_with('='))
+        })
+    };
+    plan.to_example.ci_secrets = requested
+        .ci_secrets
+        .iter()
+        .filter(|n| !listed(n))
+        .cloned()
+        .collect();
+    plan.to_example.notes = requested
+        .notes
+        .iter()
+        .filter(|n| !template_text.contains(n.as_str()))
+        .cloned()
+        .collect();
+
     let mut names: Vec<&String> = requested.vars.keys().collect();
     names.sort_unstable();
     for name in names {
@@ -334,12 +364,12 @@ fn env_only(
 ) -> Result<()> {
     let env = read_assignments(&output_path.join(&plan.env_file))?;
     if env.is_none() && !create_env_file {
-        plan.to_example.vars.clear();
+        plan.to_example = Default::default();
         plan.to_env.vars.clear();
         return Ok(());
     }
     let env = env.unwrap_or_default();
-    plan.to_example.vars.clear();
+    plan.to_example = Default::default();
     plan.conflicts.clear();
     plan.present.clear();
     plan.to_env.vars.clear();
@@ -435,7 +465,7 @@ pub fn apply_files(
     let mut applied = Applied::default();
     let example_path = plan.template.path(output_path);
     let env_path = output_path.join(&plan.env_file);
-    let write_example = !plan.to_example.vars.is_empty();
+    let write_example = !plan.to_example.vars.is_empty() || plan.writes_ci_block();
     let write_env = (plan.env_exists || plan.create_env_file) && !plan.to_env.vars.is_empty();
 
     // 1. Every target writable, before anything is written.
@@ -514,7 +544,8 @@ pub fn apply_files(
             // `add` stopped writing them (I-024).
             println!("{} Appended to {}", "[DEBUG]".dimmed(), env_path.display());
         }
-    } else if !plan.env_exists {
+    } else if !plan.env_exists && !plan.to_example.vars.is_empty() {
+        // Only comments written (a CI-only component, E2a): no `.env` for them.
         if let Some(ask) = create_env {
             applied.env_created = crate::commands::init::shared::env_from_template(
                 output_path,
@@ -901,6 +932,21 @@ fn json_doc(plan: &Plan, dry_run: bool, applied: &Applied, extra: &JsonExtra) ->
         },
         "contract": extra.contract,
         "notices": Vec::<String>::new(),
+        // 0.16.2 (F27-b), as `init --json`: what happened to each file.
+        "template_action": if !plan.to_example.vars.is_empty() || plan.writes_ci_block() {
+            if extra.template_existed { "appended" } else { "created" }
+        } else {
+            "unchanged"
+        },
+        "gitignore_action": match (
+            dry_run || applied.env_created || plan.create_env_file,
+            extra.gitignore.is_empty(),
+            extra.gitignore_existed,
+        ) {
+            (true, false, true) => "appended",
+            (true, false, false) => "created",
+            _ => "unchanged",
+        },
     })
 }
 
@@ -909,6 +955,9 @@ pub struct JsonExtra {
     /// What `.gitignore` gains if this run creates `.env`.
     gitignore: Vec<String>,
     contract: serde_json::Value,
+    /// The template and `.gitignore` existed before this run.
+    template_existed: bool,
+    gitignore_existed: bool,
 }
 
 impl JsonExtra {
@@ -923,6 +972,8 @@ impl JsonExtra {
             contract: crate::commands::spec::writeback::pending(output_path, &plan.recordable())?
                 .0
                 .json(),
+            template_existed: plan.template.path(output_path).exists(),
+            gitignore_existed: output_path.join(".gitignore").exists(),
         })
     }
 }

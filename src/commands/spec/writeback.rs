@@ -253,10 +253,11 @@ pub fn report(outcome: &Outcome, verbose: bool) {
                 );
                 return;
             }
+            // F32-d: a real plural.
             eprintln!(
-                "  {} added {} variable(s) to [vars] in {}",
+                "  {} added {} to [vars] in {}",
                 ui::glyph::OK.green(),
-                names.len(),
+                crate::utils::string::count(names.len(), "variable"),
                 ui::short_path(config)
             );
             if let Some(target) = through {
@@ -296,7 +297,10 @@ mod tests {
                 },
             );
         }
-        VarCollection { vars }
+        VarCollection {
+            vars,
+            ..Default::default()
+        }
     }
 
     fn project(config: Option<&str>) -> TempDir {

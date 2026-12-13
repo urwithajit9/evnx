@@ -235,13 +235,7 @@ fn init_blueprint_t3_modern_generates_expected_vars() {
     let example = read_env_example(dir.path()).unwrap();
 
     // Now that the stack is named, assert the stack — not "any blueprint".
-    for var in [
-        "NEXTAUTH_URL",
-        "NEXTAUTH_SECRET",
-        "NEXT_PUBLIC_APP_URL",
-        "DATABASE_URL",
-        "CLERK_SECRET_KEY",
-    ] {
+    for var in ["NEXT_PUBLIC_APP_URL", "DATABASE_URL", "CLERK_SECRET_KEY"] {
         assert!(
             example.contains(var),
             "t3_modern must define {var}:\n{example}"
@@ -357,8 +351,13 @@ fn init_blueprint_django_enterprise() {
 // File Operations Tests
 // ─────────────────────────────────────────────────────────────
 
+/// E1j: a `--dir` that does not exist is refused, not created (F30-a).
+///
+/// ⚠️ This test used to assert the opposite: `--dir deep/nested/project` made
+/// the whole path and set it up. A typo in `--dir` (`apps/wbe`) then left a
+/// stray project with a `.env` in it, exit 0.
 #[test]
-fn init_creates_nested_directory() {
+fn init_refuses_a_dir_that_does_not_exist() {
     let dir = TempDir::new().unwrap();
     let nested_path = dir.path().join("deep").join("nested").join("project");
 
@@ -367,16 +366,12 @@ fn init_creates_nested_directory() {
         .arg("--yes")
         .arg("--dir")
         .arg(&nested_path)
-        .write_stdin("0\n") // Blank mode
         .assert()
-        .success();
+        .code(2)
+        .stderr(predicate::str::contains("does not exist"))
+        .stderr(predicate::str::contains("mkdir -p"));
 
-    // Verify directory was created
-    assert!(nested_path.exists(), "Nested directory should be created");
-    assert!(
-        nested_path.join(".env.example").exists(),
-        ".env.example should exist in nested path"
-    );
+    assert!(!dir.path().join("deep").exists(), "nothing may be created");
 }
 
 #[test]
@@ -405,12 +400,14 @@ fn init_updates_gitignore() {
         gitignore.contains("# My project"),
         "The user's own comments should be preserved"
     );
-    // Was `.env` + `.env.local`; now one pattern covering every env file, which
-    // is what stops `.env.production` being committable.
-    assert!(
-        gitignore.lines().any(|l| l.trim() == ".env*"),
-        "Should add the .env* rule:\n{gitignore}"
-    );
+    // Was `.env` + `.env.local`, then `.env*`; since 0.16.2 `.env` and
+    // `.env.*` (F06-b): every env file (`.env.production`) without `.envrc`.
+    for rule in [".env", ".env~", ".env.*"] {
+        assert!(
+            gitignore.lines().any(|l| l.trim() == rule),
+            "Should add the {rule} rule:\n{gitignore}"
+        );
+    }
     assert!(
         gitignore.lines().any(|l| l.trim() == "!.env*.example"),
         "Should keep .env.example committable:\n{gitignore}"
@@ -459,14 +456,18 @@ fn init_gitignores_every_env_file_but_not_the_template() {
     let gitignore = std::fs::read_to_string(dir.path().join(".gitignore")).unwrap();
     let rules: Vec<&str> = gitignore.lines().map(str::trim).collect();
 
-    assert!(rules.contains(&".env*"), "{gitignore}");
+    // 0.16.2 (F06-b): `.env` and `.env.*`, not `.env*`, which hid `.envrc`.
+    for rule in [".env", ".env~", ".env.*"] {
+        assert!(rules.contains(&rule), "{rule}:\n{gitignore}");
+    }
+    assert!(!rules.contains(&".env*"), "{gitignore}");
     for exempt in ["!.env*.example", "!.env*.sample", "!.env*.template"] {
         assert!(rules.contains(&exempt), "missing {exempt}:\n{gitignore}");
     }
 
     // Order is load-bearing: a negation before the pattern it carves out of
     // does nothing in gitignore.
-    let glob = rules.iter().position(|r| *r == ".env*").unwrap();
+    let glob = rules.iter().position(|r| *r == ".env.*").unwrap();
     let negation = rules.iter().position(|r| *r == "!.env*.example").unwrap();
     assert!(
         glob < negation,
@@ -969,7 +970,8 @@ fn a_path_that_is_a_file_is_refused() {
     let out = init_in(d.path(), &["--yes", "--dir", "afile"]);
 
     assert_eq!(out.status.code(), Some(2), "{}", text_of(&out));
-    assert!(text_of(&out).contains("Failed to create directory"));
+    // E1j: said before anything is written.
+    assert!(text_of(&out).contains("is a file, not a folder"));
     assert!(!d.path().join(".env").exists());
     assert!(!d.path().join(".gitignore").exists());
 }
@@ -1065,11 +1067,12 @@ fn list_components_prints_the_whole_catalogue_once() {
     let mut b: Vec<String> = listed.iter().map(|s| s.to_string()).collect();
     b.sort();
     assert_eq!(a, b, "catalogue and --list-components disagree");
-    // 56 since 0.10.16: astro, hono, neon, turnstile, fly (IN-14, DQ-25).
+    // 56 since 0.10.16: astro, hono, neon, turnstile, fly (IN-14, DQ-25);
+    // 58 since 0.16.2: nextauth, jwt (E2b).
     assert_eq!(
         ids.len(),
-        56,
-        "catalogue size moved; update the docs that say 56"
+        58,
+        "catalogue size moved; update the docs that say 58"
     );
 }
 
@@ -1172,7 +1175,7 @@ fn no_terminal_names_the_flags_to_use() {
 /// I-015 (fixed in 0.10.1, group A6; was `known_i015_*`): nothing detected says
 /// so, and writes the same file as 0.10.0 did (DQ-5: message only).
 #[test]
-fn nothing_detected_says_so_and_writes_the_same_file() {
+fn nothing_detected_says_so_and_writes_nothing() {
     let d = TempDir::new().unwrap();
     let out = init_in(d.path(), &["--detect"]);
     assert!(out.status.success());
@@ -1182,15 +1185,12 @@ fn nothing_detected_says_so_and_writes_the_same_file() {
         "{stdout}"
     );
     assert!(!stdout.contains("0 components"), "{stdout}");
-    // 0.10.0 wrote a template holding only the dated footer; so does 0.10.1.
-    let example = std::fs::read_to_string(d.path().join(".env.example")).unwrap();
-    assert!(
-        example
-            .lines()
-            .filter(|l| !l.trim().is_empty())
-            .all(|l| l.starts_with("# Generated by evnx ")),
-        "{example}"
-    );
+    // 0.16.2 (F19-d, F25-b, owner 2026-12-14): nothing found writes nothing,
+    // as --from-source does. Until then a template holding only the footer.
+    assert!(stdout.contains("Nothing was written."), "{stdout}");
+    for f in [".env.example", ".env", ".gitignore", ".evnx.toml"] {
+        assert!(!d.path().join(f).exists(), "{f} written");
+    }
 }
 
 /// N-06 (fixed in 0.10.1, group E; was `known_n06_*`): appending to an existing
@@ -1207,10 +1207,7 @@ fn from_source_append_writes_gitignore_and_env() {
     );
 
     let gitignore = std::fs::read_to_string(d.path().join(".gitignore")).unwrap();
-    assert!(
-        gitignore.lines().any(|l| l.trim() == ".env*"),
-        "{gitignore}"
-    );
+    assert!(gitignore.lines().any(|l| l.trim() == ".env"), "{gitignore}");
     assert_eq!(
         std::fs::read(d.path().join(".env")).unwrap(),
         std::fs::read(d.path().join(".env.example")).unwrap(),
@@ -1247,6 +1244,8 @@ fn from_source_never_replaces_an_existing_env() {
 #[test]
 fn short_p_is_path() {
     let d = TempDir::new().unwrap();
+    // E1j: the folder has to exist; `--dir` no longer creates it.
+    std::fs::create_dir_all(d.path().join("packages/api")).unwrap();
     let out = init_in(d.path(), &["--dir", "packages/api", "--yes"]);
     assert!(out.status.success(), "{}", text_of(&out));
     assert!(d.path().join("packages/api/.env.example").exists());
@@ -1522,8 +1521,8 @@ fn a_closed_stdout_never_leaves_env_unprotected() {
             let gitignore = std::fs::read_to_string(d.path().join(".gitignore"))
                 .unwrap_or_else(|_| panic!("run {run}: .env written without .gitignore"));
             assert!(
-                gitignore.lines().any(|l| l.trim() == ".env*"),
-                "run {run}: .gitignore lacks .env*:\n{gitignore}"
+                gitignore.lines().any(|l| l.trim() == ".env"),
+                "run {run}: .gitignore lacks .env:\n{gitignore}"
             );
         }
     }
@@ -1603,9 +1602,10 @@ fn a_gitignore_that_re_includes_env_is_reported() {
             .unwrap();
         assert!(out.status.success());
         let text = text_of(&out);
-        // The shared wording since 0.10.16 (utils::protect, E6).
+        // The shared wording since 0.10.16 (utils::protect, E6); since 0.16.2
+        // it names the line (E1a) and drops "still" (F35-b).
         assert!(
-            text.contains("'.env' is still not ignored: a later rule re-includes it"),
+            text.contains("'.env' is not ignored: .gitignore line"),
             "git={with_git}: {text}"
         );
         assert_eq!(
@@ -1619,7 +1619,7 @@ fn a_gitignore_that_re_includes_env_is_reported() {
     let d = TempDir::new().unwrap();
     let out = init_in(d.path(), &["--yes"]);
     assert!(
-        !text_of(&out).contains("still not ignored"),
+        !text_of(&out).contains("is not ignored"),
         "{}",
         text_of(&out)
     );

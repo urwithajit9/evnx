@@ -549,10 +549,16 @@ pub fn finish_line(
     pb: &indicatif::ProgressBar,
     message: impl Into<std::borrow::Cow<'static, str>>,
 ) {
-    pb.finish_with_message(message);
-    if !pb.is_hidden() {
-        eprintln!();
+    // E6 (F09-c, 0.16.2): cleared and printed as a plain line. indicatif
+    // drew the finished line padded with spaces to the terminal's width,
+    // which came along when the output was copied.
+    if pb.is_hidden() {
+        pb.finish_with_message(message);
+        return;
     }
+    let message = message.into();
+    pb.finish_and_clear();
+    eprintln!(" {message}");
 }
 
 // ─────────────────────────────────────────────────────────────

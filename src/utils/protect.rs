@@ -270,13 +270,42 @@ pub fn warn_if_exposed(project_root: &Path, entry: &str) -> gitignore::Exposure 
                 )
             };
             if has_rule(entry) || (entry.starts_with(".env") && has_rule(".env*")) {
-                warn_still_unignored(entry);
+                match reinclude_line(&gitignore_path, entry) {
+                    Some((number, line)) => {
+                        ui::warning(format!(
+                            "'{entry}' is not ignored: .gitignore line {number} \
+                             re-includes it: {line}"
+                        ));
+                        ui::warning_detail(format!(
+                            "     →  remove that line, or check with: git check-ignore -v {entry}"
+                        ));
+                    }
+                    None => warn_still_unignored(entry),
+                }
             } else {
                 warn_not_in_gitignore(entry);
             }
         }
     }
     exposure
+}
+
+/// The last `!` line of `.gitignore` that matches `entry` (1-based number, the
+/// line as written): the rule that undoes the ignore (E1a, F35-a). Patterns
+/// are matched on the file name with `*` and `?`; a rule from a nested
+/// `.gitignore` or a global excludes file is not found here, and the warning
+/// then falls back to `git check-ignore -v`.
+pub fn reinclude_line(gitignore_path: &Path, entry: &str) -> Option<(usize, String)> {
+    let text = std::fs::read_to_string(gitignore_path).ok()?;
+    text.lines()
+        .enumerate()
+        .filter_map(|(i, raw)| {
+            let line = raw.trim();
+            let pattern = line.strip_prefix('!')?.trim_start_matches('/');
+            let pattern = pattern.strip_prefix("**/").unwrap_or(pattern);
+            crate::core::glob::glob_match(pattern, entry).then(|| (i + 1, line.to_string()))
+        })
+        .last()
 }
 
 /// `entry` holds values and no `.gitignore` rule covers it.
@@ -298,7 +327,7 @@ pub fn warn_tracked(entry: &str) {
 /// `entry` was added to `.gitignore` and git still does not ignore it.
 pub fn warn_still_unignored(entry: &str) {
     ui::warning(format!(
-        "'{entry}' is still not ignored: a later rule re-includes it. \
+        "'{entry}' is not ignored: a later rule re-includes it. \
          Check with: git check-ignore -v {entry}"
     ));
 }

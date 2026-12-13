@@ -1,5 +1,5 @@
 use crate::schema::models::VarCollection;
-use crate::utils::ui::{info, print_header, success};
+use crate::utils::ui::{print_header, success};
 use anyhow::Result;
 
 use super::shared::{Outcome, Target, WriteOptions, write};
@@ -30,8 +30,9 @@ pub fn handle(target: &Target, opts: WriteOptions, _verbose: bool) -> Result<Out
             // Not "empty": the template carries two comment lines on purpose,
             // and a user who opens it after being told it is empty has reason
             // to distrust every other message (I-004).
+            // F06-a: the "Tip: evnx add" line went; step 1 of the next steps
+            // says it.
             success(format!("Created {name} (no variables yet)"));
-            info("Tip: Run 'evnx add' to add variables interactively");
         },
     )
 }

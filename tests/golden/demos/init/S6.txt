@@ -2,21 +2,25 @@
 ================ S6 ================
 
 $ evnx init --with vite,supabse --yes
-Error: Failed to resolve components: unknown component 'supabse'
+Error: unknown component 'supabse'
 
 Did you mean: supabase
 
 Run `evnx init --list-components` for the full list.
+
+evnx stopped before making changes (exit 2). Run one of the commands above.
 [exit 2]
   ok: typo is refused (exit 2)
   ok: typo gets a suggestion
 
 $ evnx init --with postgre --yes
-Error: Failed to resolve components: unknown component 'postgre'
+Error: unknown component 'postgre'
 
 Did you mean: postgresql
 
 Run `evnx init --list-components` for the full list.
+
+evnx stopped before making changes (exit 2). Run one of the commands above.
 [exit 2]
   ok: prefix hint works (exit 2)
 

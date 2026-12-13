@@ -10,7 +10,7 @@ $ evnx validate
      .evnx.toml
      →  Did you mean `secret`?
 
-  ✗  A looks like a placeholder
+  ✗  A is empty
      ./.env
 
   !  ./.env is not covered by .gitignore — `git add .` would commit it

@@ -9,9 +9,10 @@ Error: there is no terminal to show the menu on.
 
 Name what you want instead:
   evnx init --yes                     blank files
-  evnx init --yes --blueprint <id>    a named stack
+  evnx init --yes --blueprint <id>    a named stack (evnx init --list-blueprints)
   evnx init --yes --with <a,b,c>      components (evnx init --list-components)
   evnx init --detect                  what the project's manifests declare
+  evnx init --from-source             the variables the code reads
 
 evnx stopped before making changes (exit 4). Run one of the commands above.
 [exit 4]
@@ -28,12 +29,13 @@ $ bash -c 'evnx' init --with stripe </dev/null
 3 variables
   • service ×3
   Categories: Payments
-Error: there is no terminal to confirm with.
+    Payments: STRIPE_PUBLIC_KEY, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET
+Error: there is no terminal to ask on.
 
 Add --yes to write without asking:
   evnx init --with stripe --yes
 
-No verdict: a question needed an answer and there is no terminal to ask on. This is not a clean result.
+evnx stopped before making changes (exit 4). Run one of the commands above.
 [exit 4]
   ok: --with without --yes and no terminal (D3) (exit 4)
   ok: ...says to add --yes

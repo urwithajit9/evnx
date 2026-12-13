@@ -6,17 +6,18 @@ $ evnx init --with redis --yes --dir new
 
   evnx init  Set up environment variables for your project
 
+  folder    new
+
 ✓ Created .env.example with 5 variables from 1 component
 ✓ Created .env from .env.example
-✓ Created .gitignore with .env*, !.env*.example, !.env*.sample, !.env*.template
-  ✓ 5 names from .env.example → new/.evnx.toml (1 secret, 3 with a format)
+✓ Created .gitignore with .env, .env~, .env.*, !.env*.example, !.env*.sample, !.env*.template
+  ✓ 5 names from .env.example → new/.evnx.toml (2 secret, 3 with a format)
 
 Next steps:
   1. Fill in the placeholder values in .env: evnx set --fill --dir new
-  2. Commit .env.example and .evnx.toml; never commit .env
-  3. .evnx.toml is the contract 'evnx validate' checks: safe to delete ('evnx init --no-contract' skips it)
-  4. Run 'evnx validate' to check configuration
-  5. Use 'evnx add' to add more variables later
+  2. Commit new/.env.example, new/.gitignore and new/.evnx.toml (the contract validate checks; --no-contract skips it); never commit new/.env
+  3. Check it: cd new && evnx validate
+  4. Add more later: evnx add --dir new
   Docs: https://docs.evnx.dev/cli/commands/init
 [exit 0]
   ok: init in a repo (exit 0)
@@ -27,17 +28,18 @@ $ evnx init --with redis --yes --dir vars
 
   evnx init  Set up environment variables for your project
 
+  folder    vars
+
 ✓ Created .env.example with 5 variables from 1 component
 ✓ Created .env from .env.example
-✓ Created .gitignore with .env*, !.env*.example, !.env*.sample, !.env*.template
-  ✓ added 5 variable(s) to [vars] in vars/.evnx.toml
+✓ Created .gitignore with .env, .env~, .env.*, !.env*.example, !.env*.sample, !.env*.template
+  ✓ added 5 variables to [vars] in vars/.evnx.toml
 
 Next steps:
   1. Fill in the placeholder values in .env: evnx set --fill --dir vars
-  2. Commit .env.example and .evnx.toml; never commit .env
-  3. .evnx.toml is the contract 'evnx validate' checks: safe to delete ('evnx init --no-contract' skips it)
-  4. Run 'evnx validate' to check configuration
-  5. Use 'evnx add' to add more variables later
+  2. Commit vars/.env.example, vars/.gitignore and vars/.evnx.toml (the contract validate checks; --no-contract skips it); never commit vars/.env
+  3. Check it: cd vars && evnx validate
+  4. Add more later: evnx add --dir vars
   Docs: https://docs.evnx.dev/cli/commands/init
 [exit 0]
   ok: beside a contract (exit 0)
@@ -48,17 +50,18 @@ $ evnx init --with redis --yes --dir novars
 
   evnx init  Set up environment variables for your project
 
+  folder    novars
+
 ✓ Created .env.example with 5 variables from 1 component
 ✓ Created .env from .env.example
-✓ Created .gitignore with .env*, !.env*.example, !.env*.sample, !.env*.template
-  ✓ 5 names from .env.example → novars/.evnx.toml (1 secret, 3 with a format)
+✓ Created .gitignore with .env, .env~, .env.*, !.env*.example, !.env*.sample, !.env*.template
+  ✓ 5 names from .env.example → novars/.evnx.toml (2 secret, 3 with a format)
 
 Next steps:
   1. Fill in the placeholder values in .env: evnx set --fill --dir novars
-  2. Commit .env.example and .evnx.toml; never commit .env
-  3. .evnx.toml is the contract 'evnx validate' checks: safe to delete ('evnx init --no-contract' skips it)
-  4. Run 'evnx validate' to check configuration
-  5. Use 'evnx add' to add more variables later
+  2. Commit novars/.env.example, novars/.gitignore and novars/.evnx.toml (the contract validate checks; --no-contract skips it); never commit novars/.env
+  3. Check it: cd novars && evnx validate
+  4. Add more later: evnx add --dir novars
   Docs: https://docs.evnx.dev/cli/commands/init
 [exit 0]
   ok: beside a config without [vars] (exit 0)
@@ -68,17 +71,18 @@ $ evnx init --with nextjs --yes --dir mono/apps/web
 
   evnx init  Set up environment variables for your project
 
-✓ Created .env.example with 4 variables from 1 component
+  folder    mono/apps/web
+
+✓ Created .env.example with 2 variables from 1 component
 ✓ Created .env from .env.example
-✓ Created .gitignore with .env*, !.env*.example, !.env*.sample, !.env*.template
-  ✓ 4 names from .env.example → mono/apps/web/.evnx.toml (1 secret, 3 with a format)
+✓ Created .gitignore with .env, .env~, .env.*, !.env*.example, !.env*.sample, !.env*.template
+  ✓ 2 names from .env.example → mono/apps/web/.evnx.toml (0 secret, 2 with a format)
 
 Next steps:
   1. Fill in the placeholder values in .env: evnx set --fill --dir mono/apps/web
-  2. Commit .env.example and .evnx.toml; never commit .env
-  3. .evnx.toml is the contract 'evnx validate' checks: safe to delete ('evnx init --no-contract' skips it)
-  4. Run 'evnx validate' to check configuration
-  5. Use 'evnx add' to add more variables later
+  2. Commit mono/apps/web/.env.example, mono/apps/web/.gitignore and mono/apps/web/.evnx.toml (the contract validate checks; --no-contract skips it); never commit mono/apps/web/.env
+  3. Check it: cd mono/apps/web && evnx validate
+  4. Add more later: evnx add --dir mono/apps/web
   Docs: https://docs.evnx.dev/cli/commands/init
 [exit 0]
   ok: a package below the git root (exit 0)

@@ -211,7 +211,7 @@ fn add_blueprint_skips_conflicting_vars() {
 
     // Other T3 vars should be added
     assert!(
-        example.contains("NEXTAUTH_SECRET="),
+        example.contains("NEXT_PUBLIC_APP_URL="),
         "Should add Next.js vars despite conflict"
     );
     assert!(
@@ -517,16 +517,22 @@ fn assignments(text: &str) -> usize {
 fn add_service_happy_path_for_each_group() {
     for (id, said) in [
         ("postgresql", "Added 6 variables for PostgreSQL"),
-        // 3, not 4: `NEXT_PUBLIC_VERCEL_ENV` only in a Next.js project
-        // (I-002b, DQ-23); this one has no framework.
-        ("vercel", "Added 3 variables for Vercel"),
-        ("nextjs", "Added 4 variables for Next.js"),
+        // 0.16.2 (E2a): Vercel's three are CI secrets, listed as comments, so
+        // the template gets no assignment; `NEXT_PUBLIC_VERCEL_ENV` is Vercel's
+        // own and no longer written.
+        ("vercel", "Listed 3 CI secrets in .env.example as comments"),
+        ("nextjs", "Added 2 variables for Next.js"),
     ] {
         let p = Project::new();
         run(p.path(), &["add", "service", id, "--yes"])
             .assert_code(0)
             .assert_contains(said);
-        let n: usize = said.split_whitespace().nth(1).unwrap().parse().unwrap();
+        // Comments are not assignments: Vercel's CI secrets add none.
+        let n: usize = if id == "vercel" {
+            0
+        } else {
+            said.split_whitespace().nth(1).unwrap().parse().unwrap()
+        };
         assert_eq!(assignments(&p.read(".env.example")), n, "{id}");
     }
 }
@@ -767,7 +773,7 @@ fn framework_needs_no_language() {
         let p = Project::new();
         run(p.path(), &["add", "framework", id, "--yes"])
             .assert_code(0)
-            .assert_contains("Added 4 variables for Next.js");
+            .assert_contains("Added 2 variables for Next.js");
     }
     let p = Project::new();
     run(

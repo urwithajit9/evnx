@@ -27,13 +27,13 @@ S1() { scene S1; run "$EVNX" init --yes; expect 0 "blank init"; run ls -A; run c
 S2() { scene S2; run "$EVNX" init --yes; run "$EVNX" init --yes; expect 0 "FIXED DQ-31 (R-init): a second init --yes is already set up, not a refusal"; echo "KEEP=1" > .env; run "$EVNX" init --yes --force; expect 0 "--force replaces .env.example"; run cat .env
   check ".env still holds KEEP=1 (never overwritten)" grep -qx 'KEEP=1' .env; }
 S3() { scene S3; run "$EVNX" init --list-components; expect 0 "list components"
-  check "56 components (R-init, IN-14: astro, hono, neon, turnstile, fly)" bash -c "[ \$('$EVNX' init --list-components | grep -cE '^    [a-z_0-9]+ ') -eq 56 ]"
+  check "58 components (R-init, IN-14: astro, hono, neon, turnstile, fly; 0.16.2 E2b: nextauth, jwt)" bash -c "[ \$('$EVNX' init --list-components | grep -cE '^    [a-z_0-9]+ ') -eq 58 ]"
   check "aliases are listed" bash -c "'$EVNX' init --list-components | grep -q 'PostgreSQL (also: postgres, pg)'"; }
 S4() { scene S4; run "$EVNX" init --with vite,supabase,clerk,vercel --yes; expect 0 "pulse stack"; run cat .env.example
-  check "15 variables (R-init, I-002b: Clerk's and Vercel's NEXT_PUBLIC_ names are Next.js only)" bash -c "[ \$(grep -cE '^[A-Z][A-Z0-9_]*=' .env.example) -eq 15 ]"
+  check "10 variables (R-init, I-002b: Clerk's and Vercel's NEXT_PUBLIC_ names are Next.js only; 0.16.2 E2a/E2b: Vercel's are CI secrets, Vite's generic names gone)" bash -c "[ \$(grep -cE '^[A-Z][A-Z0-9_]*=' .env.example) -eq 10 ]"
   check "VITE_ copies present" bash -c "grep -q '^VITE_SUPABASE_URL=' .env.example && grep -q '^VITE_SUPABASE_ANON_KEY=' .env.example && grep -q '^VITE_CLERK_PUBLISHABLE_KEY=' .env.example"
   check "originals kept" bash -c "grep -q '^SUPABASE_URL=' .env.example && grep -q '^CLERK_PUBLISHABLE_KEY=' .env.example"; }
-S5() { scene S5; run "$EVNX" init --blueprint t3_modern --yes; expect 0 "t3_modern"; check "28 variables" bash -c "[ \$(grep -cE '^[A-Z][A-Z0-9_]*=' .env.example) -eq 28 ]"; run "$EVNX" init --blueprint nope --yes; expect 2 "unknown blueprint lists ids"; }
+S5() { scene S5; run "$EVNX" init --blueprint t3_modern --yes; expect 0 "t3_modern"; check "20 variables (0.16.2: NextAuth, runner and Vercel names left the stack)" bash -c "[ \$(grep -cE '^[A-Z][A-Z0-9_]*=' .env.example) -eq 20 ]"; run "$EVNX" init --blueprint nope --yes; expect 2 "unknown blueprint lists ids"; }
 S6() { scene S6; run "$EVNX" init --with vite,supabse --yes; expect 2 "typo is refused"; check "typo gets a suggestion" bash -c "'$EVNX' init --with vite,supabse --yes 2>&1 | grep -q 'Did you mean: supabase'"
   run "$EVNX" init --with postgre --yes; expect 2 "prefix hint works"
   run "$EVNX" init --blueprint mern_v2 --with stripe --yes; expect 2 "conflict"; run "$EVNX" init --detect --with stripe --yes; expect 2 "conflict"; }
@@ -45,7 +45,9 @@ S8() { scene S8; mkdir src; printf 'export const a = import.meta.env.VITE_SUPABA
   printf 'OLD_UNUSED=1\n' > .env.example; run "$EVNX" init --from-source --yes; expect 0 "append to existing"; run cat .env.example
   check "existing line kept" grep -qx 'OLD_UNUSED=1' .env.example
   run "$EVNX" init --from-source --yes --force; expect 2 "--force with --from-source is refused"; }
-S9() { scene S9; run "$EVNX" init --yes --dir packages/api; expect 0 "path created (--dir)"; run ls -A packages/api; }
+S9() { scene S9; run "$EVNX" init --yes --dir packages/api; expect 2 "FIXED E1j: a missing --dir folder is refused, not created"
+  check "...and nothing was created" bash -c "[ ! -e packages ]"
+  run mkdir -p packages/api; run "$EVNX" init --yes --dir packages/api; expect 0 "existing folder (--dir)"; run ls -A packages/api; }
 S10() { scene S10; echo "SECRET=real-value" > .env; run "$EVNX" init --with vite --yes; expect 0 "init with existing .env"; run cat .env
   check ".env unchanged (never overwritten)" grep -qx 'SECRET=real-value' .env; }
 S11() { echo; echo "================ S11 (interactive) ================"; echo "Not scripted. Run by hand: $EVNX init   then follow the runbook keys (Blank is pre-selected). Or use drive-pty.py."; }
@@ -56,7 +58,7 @@ S12() { scene S12; run bash -c "echo '1' | '$EVNX' init"; expect 4 "no terminal 
 S13() { scene S13; run "$EVNX" -q init --yes; expect 0 "quiet init"
   check "-q prints nothing" bash -c "rm -f .env* .gitignore; [ -z \"\$('$EVNX' -q init --yes 2>&1)\" ]"; }
 S14() { scene S14; echo "Agent-style run: no terminal, flags only, machine-checkable exit codes"; run "$EVNX" init --with nextjs,postgresql,stripe --yes </dev/null; expect 0 "agent init"; run "$EVNX" init --with nextjs --yes </dev/null; expect 2 "agent re-run is refused, not silently overwritten"
-  check "FIXED I-302 (R-init): the refusal names evnx add, which keeps the template" bash -c "'$EVNX' init --with nextjs --yes </dev/null 2>&1 | grep -q 'evnx add blueprint <id> or evnx add service <id>'"; }
+  check "FIXED I-302 (R-init): the refusal names evnx add, which keeps the template" bash -c "'$EVNX' init --with nextjs --yes </dev/null 2>&1 | grep -q 'evnx add service nextjs'"; }
 S15() { scene S15; echo "Aliases write exactly what the id writes"; run "$EVNX" init --with next,pg --yes; expect 0 "aliases next,pg"
   mkdir ids && (cd ids && "$EVNX" init --with nextjs,postgresql --yes >/dev/null 2>&1)
   check "same file as nextjs,postgresql" bash -c "diff <(grep -v '^# Generated' .env.example) <(grep -v '^# Generated' ids/.env.example)"
@@ -70,14 +72,14 @@ S16() { scene S16; echo "Browser copies: public values only"; run "$EVNX" init -
 # closed before evnx writes. With head, whether evnx hit the closed pipe depended on timing (T-067).
 S17() { scene S17; echo "Piped into head: files complete, quiet exit 141"; run bash -c "{ sleep 0.3; '$EVNX' init --with nextjs --yes; } | true; exit \${PIPESTATUS[0]}"
   check "exit 141 on a closed pipe" bash -c "rm -rf p && mkdir p && cd p && git init -q && { sleep 0.3; '$EVNX' init --with nextjs --yes; } | true; [ \${PIPESTATUS[0]} -eq 141 ]"
-  check ".gitignore exists whenever .env does" bash -c "cd p && [ ! -f .env ] || grep -qx '.env\\*' .gitignore"
+  check ".gitignore exists whenever .env does" bash -c "cd p && [ ! -f .env ] || grep -qx '.env' .gitignore"
   # p and q are repositories so the contract is theirs, not the scene folder's.
   check "RM-03: all four files, .evnx.toml included" bash -c "cd p && [ -f .env ] && [ -f .env.example ] && [ -f .gitignore ] && [ -f .evnx.toml ]"
   check "RM-03: the same for a blueprint" bash -c "rm -rf q && mkdir q && cd q && git init -q && { sleep 0.3; '$EVNX' init --blueprint t3_modern --yes; } | true; [ -f .env ] && [ -f .env.example ] && [ -f .gitignore ] && [ -f .evnx.toml ]"; }
 S18() { scene S18; echo ".env from a template you already have"; mkdir src; printf 'const a = process.env.NEW_ONE;\n' > src/a.ts; printf 'HAND=1\n' > .env.example
   run "$EVNX" init --from-source --yes; expect 0 "from-source beside a template"
   check ".env is a copy of the template" cmp -s .env .env.example
-  check ".gitignore written" grep -qx '.env\*' .gitignore; }
+  check ".gitignore written (.env, .env.*: 0.16.2 F06-b)" grep -qx '.env' .gitignore; }
 
 # R-init (0.10.16, 2026-10-22): S19-S26 lock the open issues and the DQ-26..DQ-33 decisions. Each KNOWN check
 # holds on 0.10.15 and flips to FIXED with its fix (plan: local/init/plan/PLAN-INIT-0.10.16.md in the review package).
@@ -127,8 +129,8 @@ S24() { scene S24; echo "Other env files"; repo named; printf '[defaults]\nenv_n
   check "FIXED I-296: the env files left unchanged are named, with how to check one" bash -c "grep -q 'env.production' multi.out && grep -q 'validate --env-name production' multi.out"
   repo rc; printf 'export A=1\n' > rc/.envrc
   logrun rc.out "$EVNX" init --yes --dir rc; expect 0 "beside a direnv .envrc"
-  check ".envrc is ignored by .env* (stays, DQ-33)" git -C rc check-ignore -q .envrc
-  check "FIXED I-174 (R-init, DQ-33): one line says so, and how to commit it" grep -q '!.envrc' rc.out; }
+  check ".envrc is not ignored (0.16.2 F06-b: .env and .env.*, not .env*)" bash -c "! git -C rc check-ignore -q .envrc"
+  check "nothing to say about .envrc (I-174's hint is for an old .env* block)" bash -c "! grep -q envrc rc.out"; }
 S25() { scene S25; echo "An existing .env; a fresh clone"; repo old; printf 'DATABASE_URL=postgres://real@db/app\nSECRET_KEY=s3cr3t\n' > old/.env
   run "$EVNX" init --with nextjs,postgresql --yes --dir old; expect 0 "beside a real .env"
   check ".env values kept" bash -c "grep -qx 'SECRET_KEY=s3cr3t' old/.env && [ \$(grep -c '^DATABASE_URL=' old/.env) -eq 1 ]"

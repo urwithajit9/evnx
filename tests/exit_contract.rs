@@ -31,7 +31,7 @@ use std::path::PathBuf;
 use support::surface::{Entry, entries};
 use support::{Project, run};
 
-const ALLOWED: &[u64] = &[0, 1, 2, 4, 5, 10, 11, 12, 13, 14, 15, 141];
+const ALLOWED: &[u64] = &[0, 1, 2, 4, 5, 10, 11, 12, 13, 14, 15, 130, 141];
 
 /// Commands that take `--yes` and never ask anything that can be declined.
 /// ⚠️ Accepted for consistency (WP-8); the code wins over the flag.

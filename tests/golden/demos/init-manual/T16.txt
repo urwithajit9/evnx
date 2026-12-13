@@ -1,0 +1,33 @@
+
+================ T16 ================
+Flag conflicts
+
+$ evnx init --with nextjs --blueprint t3_modern
+error: the argument '--with <LIST>...' cannot be used with '--blueprint <ID>'
+
+Usage: evnx init --with <LIST>...
+
+For more information, try '--help'.
+[exit 2]
+  ok: --with + --blueprint (exit 2)
+
+$ evnx init --detect --with nextjs
+error: the argument '--detect' cannot be used with '--with <LIST>...'
+
+Usage: evnx init --detect
+
+For more information, try '--help'.
+[exit 2]
+  ok: --detect + --with (exit 2)
+
+$ evnx init --json --format pretty --yes
+error: the argument '--json' cannot be used with '--format <FORMAT>'
+
+Usage: evnx init --json --yes
+
+For more information, try '--help'.
+[exit 2]
+  ok: --json + --format pretty (exit 2)
+  ok: nothing written
+
+================ summary: 4 ok, 0 mismatch   ================

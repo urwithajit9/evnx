@@ -1,0 +1,37 @@
+
+================ T04 ================
+Listing with other flags
+
+$ evnx init --list-components --yes  (output not shown)
+[exit 0]
+  ok: F04-b: --yes is accepted with a listing (exit 0)
+
+$ bash -c 'evnx' init --list-components --json | jq -e '.components | length'
+58
+[exit 0]
+  ok: F04-a: --json is JSON (exit 0)
+
+$ evnx init --list-components --format json  (output not shown)
+[exit 0]
+  ok: --format json (exit 0)
+
+$ evnx init --list-components --with nextjs
+error: the argument '--list-components' cannot be used with '--with <LIST>...'
+
+Usage: evnx init --list-components
+
+For more information, try '--help'.
+[exit 2]
+  ok: with --with: conflict (exit 2)
+
+$ evnx init --list-components --blueprint t3_modern
+error: the argument '--list-components' cannot be used with '--blueprint <ID>'
+
+Usage: evnx init --list-components
+
+For more information, try '--help'.
+[exit 2]
+  ok: with --blueprint: conflict (exit 2)
+  ok: nothing written
+
+================ summary: 6 ok, 0 mismatch   ================

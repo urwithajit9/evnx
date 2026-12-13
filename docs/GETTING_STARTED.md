@@ -128,7 +128,7 @@ Preview:
   • service ×18
   • infra ×6
   Categories: API, Application, Authentication, CI/CD, Cloud Storage, Database, Deployment Platform, Payments
-Generate .env files with these variables? yes
+Write .env.example, .env, .gitignore and .evnx.toml? yes
 ✓ Created .env from template
 ✓ Created .gitignore with .env*, !.env*.example, !.env*.sample, !.env*.template
 ✓ Created .env.example with 28 variables

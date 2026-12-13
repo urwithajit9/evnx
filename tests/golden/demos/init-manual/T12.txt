@@ -1,0 +1,71 @@
+
+================ T12 ================
+Blueprint ids
+
+$ evnx init --blueprint nope --yes
+Error: Unknown blueprint 'nope'.
+
+Available blueprints:
+  t3_modern              T3 Turbo (Next.js + Clerk + Prisma)
+  mern_v2                MERN API (Express + MongoDB + Redis + Auth0)
+  fastapi_ai             AI/ML Backend (FastAPI + Redis + S3)
+  rust_high_perf         Rust Speedstack (Axum + SQLx + Postgres)
+  laravel_monolith       Laravel V-Stack (Laravel + Vue + MySQL)
+  go_microservice        Go Cloud Native (Gin + Kafka + Postgres)
+  supabase_fullstack     Supabase Starter (Next.js + Supabase)
+  django_enterprise      Django Secure (Django + Postgres + RabbitMQ + Redis)
+  firebase_mobile        App Backend (Node + Firebase)
+  content_marketing      SEO Content Stack (Nuxt + S3 + Stripe)
+
+evnx stopped before making changes (exit 2). Run one of the commands above.
+[exit 2]
+  ok: unknown id (exit 2)
+
+$ evnx init --blueprint t3_modrn --yes
+Error: Unknown blueprint 't3_modrn'.
+
+Did you mean: t3_modern
+
+Available blueprints:
+  t3_modern              T3 Turbo (Next.js + Clerk + Prisma)
+  mern_v2                MERN API (Express + MongoDB + Redis + Auth0)
+  fastapi_ai             AI/ML Backend (FastAPI + Redis + S3)
+  rust_high_perf         Rust Speedstack (Axum + SQLx + Postgres)
+  laravel_monolith       Laravel V-Stack (Laravel + Vue + MySQL)
+  go_microservice        Go Cloud Native (Gin + Kafka + Postgres)
+  supabase_fullstack     Supabase Starter (Next.js + Supabase)
+  django_enterprise      Django Secure (Django + Postgres + RabbitMQ + Redis)
+  firebase_mobile        App Backend (Node + Firebase)
+  content_marketing      SEO Content Stack (Nuxt + S3 + Stripe)
+
+evnx stopped before making changes (exit 2). Run one of the commands above.
+[exit 2]
+  ok: typo: did you mean (exit 2)
+
+$ evnx init --blueprint nextjs --yes
+Error: nextjs is a component: use --with nextjs
+
+evnx stopped before making changes (exit 2). Run one of the commands above.
+[exit 2]
+  ok: a component: use --with (exit 2)
+
+$ evnx init --blueprint  --yes
+Error: --blueprint needs an id.
+
+See them all:
+  evnx init --list-blueprints
+
+evnx stopped before making changes (exit 2). Run one of the commands above.
+[exit 2]
+  ok: F12-c: needs an id (exit 2)
+  ok: nothing written
+
+$ evnx init --blueprint T3 Turbo --yes --dry-run  (output not shown)
+[exit 0]
+  ok: F12-a: a display name is accepted (exit 0)
+
+$ evnx init --blueprint T3_MODERN --yes --dry-run  (output not shown)
+[exit 0]
+  ok: F12-b: any case (exit 0)
+
+================ summary: 7 ok, 0 mismatch   ================

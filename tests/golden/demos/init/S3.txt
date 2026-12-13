@@ -25,7 +25,7 @@ $ evnx init --list-components
   php
     laravel                  Laravel
   java_kotlin
-    spring_boot              Spring Boot
+    spring_boot              Spring Boot (also: spring)
 
   SERVICE
   databases
@@ -44,10 +44,12 @@ $ evnx init --list-components
   auth_providers
     auth0                    Auth0
     clerk                    Clerk
+    nextauth                 Auth.js (NextAuth) (also: authjs, next-auth)
+    jwt                      JWT signing (also: jsonwebtoken)
     google_oauth             Google OAuth
     turnstile                Cloudflare Turnstile
   storage
-    aws_s3                   AWS S3
+    aws_s3                   AWS S3 (also: s3)
     cloudinary               Cloudinary
     uploadthing              UploadThing
   monitoring_logging
@@ -57,13 +59,13 @@ $ evnx init --list-components
   payments
     stripe                   Stripe
     razorpay                 Razorpay
-    lemon_squeezy            Lemon Squeezy
+    lemon_squeezy            Lemon Squeezy (also: lemonsqueezy)
   ai_ml
-    openai_api               OpenAI API
+    openai_api               OpenAI API (also: openai)
     anthropic                Anthropic (Claude)
     huggingface              Hugging Face
   email_sms
-    resend_email             Resend
+    resend_email             Resend (also: resend)
     sendgrid                 SendGrid
     twilio                   Twilio
 
@@ -75,17 +77,18 @@ $ evnx init --list-components
     kubernetes               Kubernetes (also: k8s)
     railway                  Railway
     github_actions           GitHub Actions
-    gitlab_ci                GitLab CI
+    gitlab_ci                GitLab CI (also: gitlab)
     azure_devops             Azure DevOps
     aws_advanced             AWS (Advanced)
     docker_advanced          Docker (Advanced)
     fly                      Fly.io
 
   →  evnx init --with nextjs,postgresql,stripe
+  →  named stacks of these: evnx init --list-blueprints
 
 [exit 0]
   ok: list components (exit 0)
-  ok: 56 components (R-init, IN-14: astro, hono, neon, turnstile, fly)
+  ok: 58 components (R-init, IN-14: astro, hono, neon, turnstile, fly; 0.16.2 E2b: nextauth, jwt)
   ok: aliases are listed
 
 ================ summary: 3 ok, 0 mismatch   ================

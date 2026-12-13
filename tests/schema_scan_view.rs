@@ -32,7 +32,8 @@ fn variables(v: &serde_json::Value, out: &mut BTreeSet<String>) {
     match v {
         serde_json::Value::Object(map) => {
             for (k, v) in map {
-                if k == "vars" {
+                // E2a: CI secrets are declared too, as template comments.
+                if k == "vars" || k == "ci_secrets" {
                     out.extend(
                         v.as_array()
                             .into_iter()
@@ -46,6 +47,21 @@ fn variables(v: &serde_json::Value, out: &mut BTreeSet<String>) {
         }
         serde_json::Value::Array(items) => items.iter().for_each(|i| variables(i, out)),
         _ => {}
+    }
+}
+
+/// Every component `note`, joined.
+fn notes(v: &serde_json::Value) -> String {
+    match v {
+        serde_json::Value::Object(map) => map
+            .iter()
+            .map(|(k, v)| match (k.as_str(), v.as_str()) {
+                ("note", Some(text)) => format!("{text}\n"),
+                _ => notes(v),
+            })
+            .collect(),
+        serde_json::Value::Array(items) => items.iter().map(notes).collect(),
+        _ => String::new(),
     }
 }
 
@@ -116,7 +132,7 @@ fn the_section_exists_and_the_rest_of_the_file_is_unchanged_in_shape() {
         Some(ScanView::Rule("stripe-live-secret-key"))
     );
     assert_eq!(scan_view("NEXTAUTH_SECRET"), Some(ScanView::Heuristic));
-    assert_eq!(scan_view("VITE_APP_TITLE"), Some(ScanView::Public));
+    assert_eq!(scan_view("VITE_API_BASE_URL"), Some(ScanView::Public));
     assert_eq!(scan_view("PORT"), None);
 }
 
@@ -139,7 +155,14 @@ fn every_secret_variable_has_an_entry_and_every_entry_a_variable() {
         "secret or public variables with no `scan` entry in schema.json: {missing:?}"
     );
 
-    let orphans: Vec<&String> = entries.keys().filter(|k| !vars.contains(*k)).collect();
+    // 0.16.2 E2a: a name the runner or platform sets itself (GITHUB_TOKEN) is
+    // no longer a variable, but a component's `note` names it and `scan`
+    // still recognises it in a file.
+    let notes = notes(&schema());
+    let orphans: Vec<&String> = entries
+        .keys()
+        .filter(|k| !vars.contains(*k) && !notes.contains(k.as_str()))
+        .collect();
     assert!(
         orphans.is_empty(),
         "`scan` entries for variables no component declares: {orphans:?}"

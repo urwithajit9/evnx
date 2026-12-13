@@ -226,9 +226,29 @@ pub fn ci() -> bool {
     std::env::var("CI").is_ok_and(|v| is_ci_value(&v))
 }
 
+/// Whether a `CI` value means "this is CI". Empty and the usual ways of
+/// saying no (`0`, `false`, `no`, `off`, any case) do not.
+///
+/// ⚠️ `no` and `off` counted as CI: `CI=no evnx init` refused with "CI is
+/// set" while `CI=0` and `CI=false` showed the menu (F38-a).
 fn is_ci_value(v: &str) -> bool {
     let v = v.trim();
-    !v.is_empty() && v != "0" && !v.eq_ignore_ascii_case("false")
+    !v.is_empty()
+        && !["0", "false", "no", "off"]
+            .iter()
+            .any(|off| v.eq_ignore_ascii_case(off))
+}
+
+/// On Ctrl+C: show the cursor a prompt hid, print `message()` on stderr, and
+/// exit 130 (128 + SIGINT, what a shell reports for an interrupt). For `init`
+/// (0.16.2, F05-a). Installed once per process; a second call does nothing.
+pub fn exit_on_interrupt(message: fn() -> &'static str) {
+    use colored::Colorize;
+    let _ = ctrlc::set_handler(move || {
+        eprintln!("\x1b[?25h");
+        eprintln!("{}", message().yellow());
+        std::process::exit(130);
+    });
 }
 
 #[cfg(test)]
@@ -236,11 +256,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn ci_is_set_by_any_value_but_empty_zero_or_false() {
-        for v in ["true", "1", "yes", "TRUE"] {
+    fn ci_is_set_by_any_value_but_empty_zero_false_no_or_off() {
+        for v in ["true", "1", "yes", "TRUE", "on"] {
             assert!(is_ci_value(v), "{v}");
         }
-        for v in ["", " ", "0", "false", "False"] {
+        for v in ["", " ", "0", "false", "False", "no", "NO", "off", "Off"] {
             assert!(!is_ci_value(v), "{v:?}");
         }
     }

@@ -66,6 +66,8 @@ pub(crate) struct Planned {
     pub notices: Vec<String>,
     /// `[defaults] env_name` the run sets: adoption only (FLD-10).
     pub defaults: Option<String>,
+    /// `.gitignore` did not exist when the plan was made (F27-b).
+    pub gitignore_was_new: bool,
 }
 
 /// The `.gitignore` entries init would add.
@@ -154,7 +156,8 @@ pub(crate) fn plan_write(target: &Target, vars: &VarCollection) -> Result<Planne
         gitignore: gitignore_pending(root),
         contract: contract_pending(target, vars, vars)?,
         notices: super::shared::notice_lines(target),
-        defaults: None,
+        defaults: super::shared::default_to_set(target),
+        gitignore_was_new: !target.root.join(".gitignore").exists(),
     })
 }
 
@@ -177,7 +180,8 @@ pub(crate) fn plan_keep(target: &Target, whole: &VarCollection) -> Result<Planne
         gitignore: gitignore_pending(root),
         contract: contract_pending(target, &VarCollection::default(), whole)?,
         notices: super::shared::notice_lines(target),
-        defaults: None,
+        defaults: super::shared::default_to_set(target),
+        gitignore_was_new: !target.root.join(".gitignore").exists(),
     })
 }
 
@@ -208,7 +212,8 @@ pub(crate) fn plan_append(
         gitignore: gitignore_pending(root),
         contract: contract_pending(target, &plan.requested, whole)?,
         notices: super::shared::notice_lines(target),
-        defaults: None,
+        defaults: super::shared::default_to_set(target),
+        gitignore_was_new: !target.root.join(".gitignore").exists(),
     })
 }
 
@@ -227,6 +232,10 @@ pub(crate) fn print_dry_run(p: &Planned, root: &Path) {
     let t = &at(&p.template);
     let env = at(&p.env_file);
     match p.template_action {
+        // F26-d: no dangling ": " when there are no names.
+        TemplateAction::Create if p.added.is_empty() => {
+            println!("  {t}: would be created with no variables yet")
+        }
         TemplateAction::Create => {
             println!(
                 "  {t}: would be created with {}: {}",
@@ -316,6 +325,8 @@ pub(crate) struct InitReport<'a> {
     pub env_committable: bool,
     /// The project folder the dry-run listing names files under.
     pub root: &'a Path,
+    /// `.gitignore` did not exist before this run (worked out in [`InitReport::new`]).
+    pub gitignore_was_new: bool,
 }
 
 impl<'a> InitReport<'a> {
@@ -325,6 +336,7 @@ impl<'a> InitReport<'a> {
             dry_run,
             env_committable: !dry_run && !gitignore::env_file_is_protected(root, &plan.env_file),
             root,
+            gitignore_was_new: plan.gitignore_was_new,
         }
     }
 }
@@ -351,8 +363,25 @@ impl serde::Serialize for InitReport<'_> {
             },
             "notices": p.notices,
         });
-        // Only when set, so every other run's document is as it was.
         let mut doc = doc;
+        // E5 (F27-b): what happened to the template, so a script can tell a
+        // replaced hand-written template (--force) from a new one. `gitignore`
+        // lists the lines added; `gitignore_action` says whether the file was
+        // created or appended to.
+        doc["template_action"] = serde_json::json!(match p.template_action {
+            TemplateAction::Create => "created",
+            TemplateAction::Replace => "replaced",
+            TemplateAction::Append => "appended",
+            TemplateAction::Keep => "kept",
+        });
+        doc["gitignore_action"] = serde_json::json!(if p.gitignore.is_empty() {
+            "unchanged"
+        } else if !self.gitignore_was_new {
+            "appended"
+        } else {
+            "created"
+        });
+        // Only when set, so every other run's document is as it was.
         if let Some(name) = &p.defaults {
             doc["defaults"] = serde_json::json!({ "env_name": name });
         }
@@ -391,12 +420,14 @@ mod tests {
             },
             notices: Vec::new(),
             defaults: None,
+            gitignore_was_new: true,
         };
         let report = InitReport {
             plan: &plan,
             dry_run: true,
             env_committable: false,
             root: Path::new("."),
+            gitignore_was_new: true,
         };
         crate::core::output::canary::assert_report_clean(&canary, &report);
     }

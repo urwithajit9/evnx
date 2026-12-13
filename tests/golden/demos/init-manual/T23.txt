@@ -1,0 +1,48 @@
+
+================ T23 ================
+--from-source, JavaScript
+
+$ evnx init --from-source --yes
+
+  evnx init  Set up environment variables for your project
+
+
+  scanned 1 source file
+  ·  1 dynamic read at src/app.js:6: the name is computed, so it is not proposed; add it yourself if it is a variable
+
+  5 variables read by the code
+     PORT                         src/app.js:2
+     REDIS_URL                    src/app.js:4
+     STRIPE_SECRET_KEY            src/app.js:2
+     VITE_API_URL                 src/app.js:3
+
+  1 already in .env.example  ·  4 new  ·  1 unused
+     !  UNUSED_VAR is in .env.example but named nowhere in the source
+✓ Created .gitignore with .env, .env~, .env.*, !.env*.example, !.env*.sample, !.env*.template
+✓ Created .env from .env.example
+✓ Added 4 variables from the source
+  ✓ 6 names from .env.example → .evnx.toml (2 secret, 2 with a format)
+[exit 0]
+  ok: appends what the code reads (exit 0)
+  ok: F23-c: the computed read is located
+  ok: F23-d: a catalogued name keeps 'read at'
+
+$ evnx init --from-source --yes
+  config    .evnx.toml
+
+  evnx init  Set up environment variables for your project
+
+
+  scanned 1 source file
+  ·  1 dynamic read at src/app.js:6: the name is computed, so it is not proposed; add it yourself if it is a variable
+
+  5 variables read by the code
+
+  5 already in .env.example  ·  1 unused
+     !  UNUSED_VAR is in .env.example but named nowhere in the source
+
+  ✓  .env.example already covers the source.
+[exit 0]
+  ok: a rerun changes nothing (exit 0)
+
+================ summary: 4 ok, 0 mismatch   ================

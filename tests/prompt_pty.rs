@@ -22,14 +22,14 @@ use support::pty::{DOWN, ENTER, Pty};
 
 const BACKSPACE: &str = "\x7f";
 
-/// `init` up to "Generate .env files with these variables? [Y/n]".
+/// `init` up to "Write .env.example, .env, .gitignore and .evnx.toml? [Y/n]".
 fn at_generate_question(p: &Project) -> Pty {
     let mut run = Pty::spawn(p.path(), &["init"]);
     run.wait_for("How do you want to start?");
     run.press(&[DOWN, ENTER]);
     run.wait_for("Choose a stack blueprint");
     run.press(&[ENTER]); // T3 Turbo
-    run.wait_for("Generate .env files with these variables?");
+    run.wait_for("Write .env.example, .env, .gitignore and .evnx.toml?");
     run.wait_for("[Y/n]");
     run.wait_for_echo_off();
     run
@@ -47,7 +47,7 @@ fn t_i264_the_answer_shows_before_enter() {
         "`n` was not shown after the hint before Enter"
     );
     run.press(&[ENTER]);
-    run.wait_for("Generate .env files with these variables? no");
+    run.wait_for("Write .env.example, .env, .gitignore and .evnx.toml? no");
     let (rest, code) = run.finish();
     assert_eq!(code, 0, "{rest}");
     assert!(!p.exists(".env.example"), "answered no: nothing written");
@@ -73,7 +73,7 @@ fn t_i264_backspace_takes_the_answer_back() {
     );
     run.press(&[BACKSPACE, ENTER]);
     // Enter with nothing typed takes the default, Yes.
-    run.wait_for("Generate .env files with these variables? yes");
+    run.wait_for("Write .env.example, .env, .gitignore and .evnx.toml? yes");
     let (rest, code) = run.finish();
     assert_eq!(code, 0, "{rest}");
     assert!(p.exists(".env.example"), "the default (yes) was taken");

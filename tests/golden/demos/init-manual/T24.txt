@@ -1,0 +1,49 @@
+
+================ T24 ================
+--from-source, pydantic
+
+$ evnx init --from-source --yes --dir a
+
+  evnx init  Set up environment variables for your project
+
+  folder    a
+
+
+  scanned 1 source file
+
+  3 variables read by the code
+     DATABASE_URL                 settings.py:3
+     DEBUG                        settings.py:5
+     SECRET_KEY                   settings.py:4
+
+  0 already in .env.example  ·  3 new
+✓ Added 3 variables from the source
+✓ Created .env from .env.example
+✓ Created .gitignore with .env, .env~, .env.*, !.env*.example, !.env*.sample, !.env*.template
+  ✓ 3 names from .env.example → a/.evnx.toml (2 secret, 2 with a format)
+[exit 0]
+  ok: fields (exit 0)
+
+$ evnx init --from-source --yes --dir b
+
+  evnx init  Set up environment variables for your project
+
+  folder    b
+
+
+  scanned 1 source file
+
+  2 variables read by the code
+     APP_DATABASE_URL             settings.py:4
+     APP_PORT                     settings.py:5
+
+  0 already in .env.example  ·  2 new
+✓ Added 2 variables from the source
+✓ Created .env from .env.example
+✓ Created .gitignore with .env, .env~, .env.*, !.env*.example, !.env*.sample, !.env*.template
+  ✓ 2 names from .env.example → b/.evnx.toml (1 secret, 2 with a format)
+[exit 0]
+  ok: env_prefix (exit 0)
+  ok: F24-b: APP_DATABASE_URL gets a url format
+
+================ summary: 3 ok, 0 mismatch   ================

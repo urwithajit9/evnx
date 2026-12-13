@@ -1,0 +1,84 @@
+
+================ T10 ================
+A fresh clone: template only
+
+$ evnx init --yes
+
+  evnx init  Set up environment variables for your project
+
+· .env.example is the project's template: kept as it is
+✓ Created .gitignore with .env, .env~, .env.*, !.env*.example, !.env*.sample, !.env*.template
+✓ Created .env from .env.example
+  ✓ 3 names from .env.example → .evnx.toml (1 secret, 2 with a format)
+
+Next steps:
+  1. Fill in the placeholder values in .env: evnx set --fill
+  2. Commit .env.example, .gitignore and .evnx.toml (the contract validate checks; --no-contract skips it); never commit .env
+  3. Check it: evnx validate
+  4. Add more later: evnx add
+  Docs: https://docs.evnx.dev/cli/commands/init
+[exit 0]
+  ok: keeps the template (exit 0)
+  ok: template byte-for-byte
+  ok: .env is a copy of it
+
+$ cat .evnx.toml
+
+# ── Variable contract ───────────────────────────────────────────────
+# Written by `evnx init` for the variables it set up: `evnx validate`
+# checks the project against it. Review it, then commit it.
+#
+# Fields: required, description, format (url | int | port | bool | email |
+# regex:<pattern>), secret, environments. A commented line is a suggestion:
+# uncomment it to make it so. A field that is left out is "not declared".
+
+[vars.DATABASE_URL]
+description = "Database"
+required = true
+format = "url"
+# secret = true                            # leave out to let scan decide
+# environments = ["production"]            # leave out: every environment
+
+[vars.PORT]
+required = false
+format = "port"
+# description = ""
+# secret = true                            # leave out to let scan decide
+# environments = ["production"]            # leave out: every environment
+
+[vars.STRIPE_SECRET_KEY]
+description = "Stripe secret key (from the dashboard)"
+required = true
+secret = true
+# format =                                 # url | int | port | bool | email | regex:<pattern>
+# environments = ["production"]            # leave out: every environment
+[exit 0]
+  ok: E5 F10-b: the comment above a name is its description
+
+$ evnx align --check
+  config    .evnx.toml
+./.env  already aligned
+[exit 0]
+  ok: aligned (exit 0)
+
+$ evnx validate
+  config    .evnx.toml
+
+  evnx validate  Check environment configuration
+
+  ✗  STRIPE_SECRET_KEY is empty
+     ./.env
+     →  Get from Stripe Dashboard
+
+  1 error
+
+Next steps:
+  1. Review and fix the errors above
+  2. Fill in the placeholder values: evnx set --fill
+  3. Use --ignore issue_type to suppress specific warnings
+Validation failed: 1 error
+  Docs: https://docs.evnx.dev/cli/commands/validate
+[exit 1]
+  ok: E6 F10-e: the empty required key is named, as empty (exit 1)
+
+================ summary: 6 ok, 0 mismatch   ================

@@ -14,14 +14,14 @@ $ evnx spec init --with django,redis --stdout
 [vars.ALLOWED_HOSTS]
 # from Django
 description = "Comma-separated list of allowed host/domain names"
-required = true
+required = false
 # format =                                 # url | int | port | bool | email | regex:<pattern>
 # secret = true                            # leave out to let scan decide
 # environments = ["production"]            # leave out: every environment
 
 [vars.DATABASE_URL]
 # from Django
-required = true
+required = false
 # description = ""
 # format = "url"                           # left out: the sample value is not a URL
 # secret = true                            # leave out to let scan decide
@@ -29,7 +29,7 @@ required = true
 
 [vars.DEBUG]
 # from Django
-required = true
+required = false
 format = "bool"
 # description = ""
 # secret = true                            # leave out to let scan decide
@@ -37,7 +37,7 @@ format = "bool"
 
 [vars.DJANGO_SETTINGS_MODULE]
 # from Django
-required = true
+required = false
 # description = ""
 # format =                                 # url | int | port | bool | email | regex:<pattern>
 # secret = true                            # leave out to let scan decide
@@ -77,10 +77,10 @@ format = "port"
 
 [vars.REDIS_URL]
 # from Redis
+description = "Full connection URL; REDIS_HOST, REDIS_PORT, REDIS_PASSWORD and REDIS_DB are only for code that builds it from parts"
 required = false
 format = "url"
-# description = ""
-# secret = true                            # leave out to let scan decide
+secret = true
 # environments = ["production"]            # leave out: every environment
 
 [vars.SECRET_KEY]
@@ -133,14 +133,14 @@ $ evnx spec init --with  django , django --stdout
 [vars.ALLOWED_HOSTS]
 # from Django
 description = "Comma-separated list of allowed host/domain names"
-required = true
+required = false
 # format =                                 # url | int | port | bool | email | regex:<pattern>
 # secret = true                            # leave out to let scan decide
 # environments = ["production"]            # leave out: every environment
 
 [vars.DATABASE_URL]
 # from Django
-required = true
+required = false
 # description = ""
 # format = "url"                           # left out: the sample value is not a URL
 # secret = true                            # leave out to let scan decide
@@ -148,7 +148,7 @@ required = true
 
 [vars.DEBUG]
 # from Django
-required = true
+required = false
 format = "bool"
 # description = ""
 # secret = true                            # leave out to let scan decide
@@ -156,7 +156,7 @@ format = "bool"
 
 [vars.DJANGO_SETTINGS_MODULE]
 # from Django
-required = true
+required = false
 # description = ""
 # format =                                 # url | int | port | bool | email | regex:<pattern>
 # secret = true                            # leave out to let scan decide

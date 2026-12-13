@@ -270,7 +270,7 @@ fn the_question_counts_only_new_names_and_lists_conflicts() {
 fn an_abort_prints_no_next_steps() {
     let p = project();
     let mut s = Pty::spawn(p.path(), &["add", "blueprint", "mern_v2"]);
-    s.wait_for("Add these 18 variables to .env.example and .env?");
+    s.wait_for("Add these 17 variables to .env.example and .env?");
     s.press(&["n", ENTER]);
     let (rest, code) = s.finish();
     assert_eq!(code, 4, "{rest}");
@@ -326,7 +326,9 @@ fn escape_cancels_add_custom() {
 fn preview_groups_come_in_a_fixed_order() {
     for _ in 0..3 {
         let p = Project::new();
-        let mut s = Pty::spawn(p.path(), &["add", "blueprint", "t3_modern"]);
+        // mern_v2: it has all three groups. t3_modern lost its infra names in
+        // 0.16.2 (E2a: Vercel's are CI secrets, GitHub's are the runner's).
+        let mut s = Pty::spawn(p.path(), &["add", "blueprint", "mern_v2"]);
         let shown = s.wait_for("to .env.example?");
         let order: Vec<&str> = shown
             .lines()
@@ -402,12 +404,12 @@ fn a_missing_id_opens_a_picker() {
     let mut s = Pty::spawn(p.path(), &["add", "blueprint"]);
     s.wait_for("Which blueprint?");
     s.wait_for("T3 Turbo");
-    s.press(&[DOWN, ENTER]); // the second: Modern MERN
-    s.wait_for("Add these 18 variables to .env.example and .env?");
+    s.press(&[DOWN, ENTER]); // the second: MERN API (renamed in 0.16.2, E2f)
+    s.wait_for("Add these 17 variables to .env.example and .env?");
     s.press(&["y", ENTER]);
     let (rest, code) = s.finish();
     assert_eq!(code, 0, "{rest}");
-    assert!(p.read(".env.example").contains("Modern MERN"));
+    assert!(p.read(".env.example").contains("MERN API"));
 }
 
 // ─────────────────────────────────────────────────────────────

@@ -1,0 +1,50 @@
+
+================ T15 ================
+--with without --yes
+
+$ evnx init --with nextjs
+
+  evnx init  Set up environment variables for your project
+
+
+  ✓  Next.js                framework
+
+2 variables
+  • framework ×2
+  Categories: API, Application
+    API: NEXT_PUBLIC_API_URL
+    Application: NEXT_PUBLIC_APP_URL
+Error: there is no terminal to ask on.
+
+Add --yes to write without asking:
+  evnx init --with nextjs --yes
+
+evnx stopped before making changes (exit 4). Run one of the commands above.
+[exit 4]
+  ok: no terminal (exit 4)
+
+$ env CI=1 evnx init --with nextjs
+
+  evnx init  Set up environment variables for your project
+
+
+  ✓  Next.js                framework
+
+2 variables
+  • framework ×2
+  Categories: API, Application
+    API: NEXT_PUBLIC_API_URL
+    Application: NEXT_PUBLIC_APP_URL
+Error: CI is set, so init does not ask.
+
+Add --yes to write without asking:
+  evnx init --with nextjs --yes
+
+evnx stopped before making changes (exit 4). Run one of the commands above.
+[exit 4]
+  ok: CI (exit 4)
+  ok: E5 F15-c: the preview lists the names
+  ok: nothing written
+  (interactive: covered by tests/init_pty.rs::y_enter_answers_exactly_one_question)
+
+================ summary: 4 ok, 0 mismatch   ================

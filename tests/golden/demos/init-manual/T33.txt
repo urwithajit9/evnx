@@ -1,0 +1,24 @@
+
+================ T33 ================
+--no-contract
+
+$ evnx init --yes --no-contract --dir p
+
+  evnx init  Set up environment variables for your project
+
+  folder    p
+
+✓ Created .env.example (no variables yet)
+✓ Created .env from .env.example
+✓ Created .gitignore with .env, .env~, .env.*, !.env*.example, !.env*.sample, !.env*.template
+
+Next steps:
+  1. Add variables: evnx add custom NAME=value --dir p (or evnx add --dir p for a menu)
+  2. Commit p/.env.example and p/.gitignore; never commit p/.env
+  3. Check it: cd p && evnx validate
+  Docs: https://docs.evnx.dev/cli/commands/init
+[exit 0]
+  ok: no contract (exit 0)
+  ok: no .evnx.toml
+
+================ summary: 2 ok, 0 mismatch   ================

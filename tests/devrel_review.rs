@@ -1277,13 +1277,19 @@ fn n1_what_init_generates_does_not_pass_validate_unfilled() {
         Some(1),
         "a generated .env full of unfilled credentials must not validate clean:\n{text}"
     );
-    for var in ["DB_PASSWORD", "NEXTAUTH_SECRET"] {
-        assert!(
-            text.contains(&format!("{var} looks like a placeholder")),
-            "{var} still holds a generated placeholder and must be named as one \
-             — not merely mentioned, which N2's weak-secret check would also do:\n{text}"
-        );
-    }
+    // 0.16.2: NextAuth left the Next.js component (E2b), and PostgreSQL
+    // requires DATABASE_URL, not its parts (E2e). The required URL with the
+    // template's sample password is the error; DB_PASSWORD, now optional, is
+    // still named, as a warning (E2h).
+    assert!(
+        text.contains("DATABASE_URL still has the sample password in its URL"),
+        "{text}"
+    );
+    assert!(
+        text.contains("DB_PASSWORD looks like a placeholder"),
+        "DB_PASSWORD still holds a generated placeholder and must be named as one \
+         — not merely mentioned, which N2's weak-secret check would also do:\n{text}"
+    );
 
     // A placeholder too long to trip the 32-character weak-secret floor, so
     // only the placeholder rule can catch it.
