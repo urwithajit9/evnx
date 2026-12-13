@@ -9,13 +9,13 @@ Did you mean: mern_v2
 
 Available blueprints:
   t3_modern              T3 Turbo (Next.js + Clerk + Prisma)
-  mern_v2                Modern MERN (Vite + Express + MongoDB)
+  mern_v2                MERN API (Express + MongoDB + Redis + Auth0)
   fastapi_ai             AI/ML Backend (FastAPI + Redis + S3)
   rust_high_perf         Rust Speedstack (Axum + SQLx + Postgres)
   laravel_monolith       Laravel V-Stack (Laravel + Vue + MySQL)
   go_microservice        Go Cloud Native (Gin + Kafka + Postgres)
   supabase_fullstack     Supabase Starter (Next.js + Supabase)
-  django_enterprise      Django Secure (Django + Postgres + Celery)
+  django_enterprise      Django Secure (Django + Postgres + RabbitMQ + Redis)
   firebase_mobile        App Backend (Node + Firebase)
   content_marketing      SEO Content Stack (Nuxt + S3 + Stripe)
 [exit 2]

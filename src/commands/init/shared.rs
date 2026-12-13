@@ -929,8 +929,15 @@ pub(crate) fn env_from_template(
     }
 
     let gitignore_line = update_gitignore(output_path)?;
-    let bytes = fs::read(&example_path)
+    let mut bytes = fs::read(&example_path)
         .with_context(|| format!("Failed to read: {}", example_path.display()))?;
+    // A byte copy, except the template's "Set in CI, not here" block: those
+    // names are CI secrets, and `.env` is not where they go (E2a).
+    if let Ok(text) = std::str::from_utf8(&bytes) {
+        if text.contains(crate::schema::formatter::CI_HEADING) {
+            bytes = crate::schema::formatter::without_ci_block(text).into_bytes();
+        }
+    }
     create_env(&env_path, &bytes)?;
 
     if let Some(line) = gitignore_line {

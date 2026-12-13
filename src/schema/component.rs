@@ -159,6 +159,10 @@ pub const ALIASES: &[(&str, &str)] = &[
     ("echo", "gin_echo"),
     ("next", "nextjs"),
     ("k8s", "kubernetes"),
+    // E2b: auth names left the framework components for these two.
+    ("authjs", "nextauth"),
+    ("next-auth", "nextauth"),
+    ("jsonwebtoken", "jwt"),
 ];
 
 /// The prefix a framework's browser bundle needs, by framework id.

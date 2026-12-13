@@ -119,6 +119,6 @@ mod tests {
         assert!(content.contains("DATABASE_URL=existing_value")); // Original preserved
 
         // But other vars from blueprint were added
-        assert!(content.contains("NEXTAUTH_SECRET=")); // Next.js var added
+        assert!(content.contains("NEXT_PUBLIC_APP_URL=")); // Next.js var added
     }
 }

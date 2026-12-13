@@ -6,10 +6,10 @@ $ evnx init --with next,pg --yes
 
   evnx init  Set up environment variables for your project
 
-✓ Created .env.example with 10 variables from 2 components
+✓ Created .env.example with 8 variables from 2 components
 ✓ Created .env from .env.example
 ✓ Created .gitignore with .env*, !.env*.example, !.env*.sample, !.env*.template
-  ✓ 10 names from .env.example → .evnx.toml (3 secret, 5 with a format)
+  ✓ 8 names from .env.example → .evnx.toml (2 secret, 4 with a format)
 
 Next steps:
   1. Fill in the placeholder values in .env: evnx set --fill
@@ -30,13 +30,13 @@ Did you mean: t3_modern
 
 Available blueprints:
   t3_modern              T3 Turbo (Next.js + Clerk + Prisma)
-  mern_v2                Modern MERN (Vite + Express + MongoDB)
+  mern_v2                MERN API (Express + MongoDB + Redis + Auth0)
   fastapi_ai             AI/ML Backend (FastAPI + Redis + S3)
   rust_high_perf         Rust Speedstack (Axum + SQLx + Postgres)
   laravel_monolith       Laravel V-Stack (Laravel + Vue + MySQL)
   go_microservice        Go Cloud Native (Gin + Kafka + Postgres)
   supabase_fullstack     Supabase Starter (Next.js + Supabase)
-  django_enterprise      Django Secure (Django + Postgres + Celery)
+  django_enterprise      Django Secure (Django + Postgres + RabbitMQ + Redis)
   firebase_mobile        App Backend (Node + Firebase)
   content_marketing      SEO Content Stack (Nuxt + S3 + Stripe)
 [exit 2]

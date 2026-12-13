@@ -235,13 +235,7 @@ fn init_blueprint_t3_modern_generates_expected_vars() {
     let example = read_env_example(dir.path()).unwrap();
 
     // Now that the stack is named, assert the stack — not "any blueprint".
-    for var in [
-        "NEXTAUTH_URL",
-        "NEXTAUTH_SECRET",
-        "NEXT_PUBLIC_APP_URL",
-        "DATABASE_URL",
-        "CLERK_SECRET_KEY",
-    ] {
+    for var in ["NEXT_PUBLIC_APP_URL", "DATABASE_URL", "CLERK_SECRET_KEY"] {
         assert!(
             example.contains(var),
             "t3_modern must define {var}:\n{example}"
@@ -1067,11 +1061,12 @@ fn list_components_prints_the_whole_catalogue_once() {
     let mut b: Vec<String> = listed.iter().map(|s| s.to_string()).collect();
     b.sort();
     assert_eq!(a, b, "catalogue and --list-components disagree");
-    // 56 since 0.10.16: astro, hono, neon, turnstile, fly (IN-14, DQ-25).
+    // 56 since 0.10.16: astro, hono, neon, turnstile, fly (IN-14, DQ-25);
+    // 58 since 0.16.2: nextauth, jwt (E2b).
     assert_eq!(
         ids.len(),
-        56,
-        "catalogue size moved; update the docs that say 56"
+        58,
+        "catalogue size moved; update the docs that say 58"
     );
 }
 

@@ -43,7 +43,7 @@ pub struct Guess {
 /// committed template is either a placeholder or a leak (INIT-1).
 pub fn required(name: &str, template_value: &str) -> bool {
     classify::is_placeholder(name, template_value, Strictness::Lenient)
-        || classify::is_secret_name(name, Strictness::Strict)
+        || is_secret(name, template_value)
         || is_sample_url(template_value)
 }
 
@@ -91,9 +91,44 @@ pub fn guess(name: &str, sample: &str) -> Guess {
     Guess {
         format,
         left_out,
-        secret: classify::is_secret_name(name, Strictness::Strict)
-            || classify::url_password(v).is_some(),
+        secret: is_secret(name, v),
     }
+}
+
+/// The prefixes a browser framework builds into the client bundle. A value
+/// under one is public by construction, so it is never a secret (E2c, F18-a).
+pub const BROWSER_PREFIXES: &[&str] = &[
+    "NEXT_PUBLIC_",
+    "VITE_",
+    "PUBLIC_",
+    "NUXT_PUBLIC_",
+    "REACT_APP_",
+    "EXPO_PUBLIC_",
+    "GATSBY_",
+];
+
+/// Whether `name` (with sample `value`) is a secret in a contract.
+///
+/// - A browser-prefixed name never is: it ships in the client bundle.
+/// - A key that is public by design is not (`*_ANON_KEY`, `*_PUBLISHABLE_KEY`,
+///   `*_SITE_KEY`).
+/// - A URL with a password in it is (DEC-SP10). A connection string becomes
+///   secret through its value, which is why the catalogue's defaults show
+///   `user:password@` (E2c, owner 2026-12-13).
+/// - Otherwise the strict name rule.
+pub fn is_secret(name: &str, value: &str) -> bool {
+    let upper = name.to_ascii_uppercase();
+    if BROWSER_PREFIXES.iter().any(|p| upper.starts_with(p)) {
+        return false;
+    }
+    if ["_ANON_KEY", "_PUBLISHABLE_KEY", "_SITE_KEY", "_PUBLIC_KEY"]
+        .iter()
+        .any(|s| upper.ends_with(s))
+    {
+        return false;
+    }
+    classify::is_secret_name(name, Strictness::Strict)
+        || classify::url_password(value.trim()).is_some()
 }
 
 /// The format a value has the shape of, or `None` when nothing is obvious.
@@ -143,6 +178,37 @@ fn shape_of(name: &str, v: &str) -> Option<Format> {
     }
 
     None
+}
+
+#[cfg(test)]
+mod e2c_tests {
+    use super::*;
+
+    #[test]
+    fn browser_names_and_public_keys_are_not_secret() {
+        for name in [
+            "NEXT_PUBLIC_SUPABASE_ANON_KEY",
+            "VITE_STRIPE_SECRET_LOOKALIKE",
+            "SUPABASE_ANON_KEY",
+            "CLERK_PUBLISHABLE_KEY",
+            "STRIPE_PUBLIC_KEY",
+            "TURNSTILE_SITE_KEY",
+        ] {
+            assert!(!is_secret(name, ""), "{name}");
+        }
+    }
+
+    #[test]
+    fn connection_strings_are_secret_when_they_carry_a_password() {
+        for name in ["MONGODB_URI", "REDIS_URL", "DATABASE_URL", "AMQP_URL"] {
+            assert!(
+                is_secret(name, "redis://user:password@localhost:6379/0"),
+                "{name}"
+            );
+            assert!(!is_secret(name, "redis://localhost:6379/0"), "{name}");
+        }
+        assert!(is_secret("STRIPE_SECRET_KEY", ""));
+    }
 }
 
 #[cfg(test)]

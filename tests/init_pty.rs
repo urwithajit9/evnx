@@ -476,7 +476,7 @@ fn y_enter_answers_exactly_one_question() {
     assert!(!rest.contains("Kept the existing"), "{rest}");
     let example = std::fs::read_to_string(d.path().join(".env.example")).unwrap();
     assert!(
-        example.contains("NEXTAUTH_SECRET="),
+        example.contains("CLERK_SECRET_KEY="),
         "not overwritten:\n{example}"
     );
 }

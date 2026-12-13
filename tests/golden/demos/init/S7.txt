@@ -12,12 +12,12 @@ $ evnx init --detect --yes
   ✓  Stripe                 stripe                  package.json
   ✓  Vite                   vite                    package.json
 
-  16 variables from 4 components
+  14 variables from 4 components
 
-✓ Created .env.example with 16 variables
+✓ Created .env.example with 14 variables
 ✓ Created .env from .env.example
 ✓ Created .gitignore with .env*, !.env*.example, !.env*.sample, !.env*.template
-  ✓ 16 names from .env.example → .evnx.toml (7 secret, 3 with a format)
+  ✓ 14 names from .env.example → .evnx.toml (5 secret, 3 with a format)
 
 Next steps:
   1. Fill in the placeholder values in .env: evnx set --fill

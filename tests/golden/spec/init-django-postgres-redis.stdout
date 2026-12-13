@@ -10,7 +10,7 @@
 [vars.ALLOWED_HOSTS]
 # from Django
 description = "Comma-separated list of allowed host/domain names"
-required = true
+required = false
 # format =                                 # url | int | port | bool | email | regex:<pattern>
 # secret = true                            # leave out to let scan decide
 # environments = ["production"]            # leave out: every environment
@@ -25,15 +25,15 @@ secret = true
 
 [vars.DB_HOST]
 # from PostgreSQL
+description = "Only if your code builds the connection from parts; DATABASE_URL covers it"
 required = false
-# description = ""
 # format =                                 # url | int | port | bool | email | regex:<pattern>
 # secret = true                            # leave out to let scan decide
 # environments = ["production"]            # leave out: every environment
 
 [vars.DB_NAME]
 # from PostgreSQL
-required = true
+required = false
 # description = ""
 # format =                                 # url | int | port | bool | email | regex:<pattern>
 # secret = true                            # leave out to let scan decide
@@ -57,7 +57,7 @@ format = "port"
 
 [vars.DB_USER]
 # from PostgreSQL
-required = true
+required = false
 # description = ""
 # format =                                 # url | int | port | bool | email | regex:<pattern>
 # secret = true                            # leave out to let scan decide
@@ -65,7 +65,7 @@ required = true
 
 [vars.DEBUG]
 # from Django
-required = true
+required = false
 format = "bool"
 # description = ""
 # secret = true                            # leave out to let scan decide
@@ -73,7 +73,7 @@ format = "bool"
 
 [vars.DJANGO_SETTINGS_MODULE]
 # from Django
-required = true
+required = false
 # description = ""
 # format =                                 # url | int | port | bool | email | regex:<pattern>
 # secret = true                            # leave out to let scan decide
@@ -113,10 +113,10 @@ format = "port"
 
 [vars.REDIS_URL]
 # from Redis
+description = "Full connection URL; REDIS_HOST, REDIS_PORT, REDIS_PASSWORD and REDIS_DB are only for code that builds it from parts"
 required = false
 format = "url"
-# description = ""
-# secret = true                            # leave out to let scan decide
+secret = true
 # environments = ["production"]            # leave out: every environment
 
 [vars.SECRET_KEY]

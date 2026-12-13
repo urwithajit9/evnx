@@ -75,7 +75,7 @@ fn a3_frameworks() {
     .assert_code(0);
     run(p.path(), &["add", "framework", "nextjs", "--yes"])
         .assert_code(0)
-        .assert_contains("Added 4 variables for Next.js");
+        .assert_contains("Added 2 variables for Next.js");
     run(
         p.path(),
         &[

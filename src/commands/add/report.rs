@@ -38,6 +38,10 @@ pub struct PlanView {
     env_file: String,
     is_empty: bool,
     env_only: Vec<String>,
+    /// CI secrets written to the template as comments (E2a).
+    ci_secrets: Vec<String>,
+    /// The template gets a platform note or CI secrets.
+    ci_block: bool,
 }
 
 impl PlanView {
@@ -56,6 +60,8 @@ impl PlanView {
             env_file: plan.env_file.clone(),
             is_empty: plan.is_empty(),
             env_only: plan.env_only().into_iter().map(String::from).collect(),
+            ci_secrets: plan.to_example.ci_secrets.clone(),
+            ci_block: plan.writes_ci_block(),
         }
     }
 
@@ -204,12 +210,36 @@ fn report_added(plan: &PlanView, noun: &str, what: &str) {
             String::new()
         };
         ui::success(format!("Added {}{tail}", sentence(added)));
+    } else if plan.ci_block {
+        // E2a: only comments were written; say what they are.
+    } else if plan.to_env.is_empty() && plan.requested == 0 {
+        // E2a: a component with no variables (Vercel, GitHub Actions).
+        ui::info(format!(
+            "Nothing to add: {} already says what to set in CI",
+            plan.template
+        ));
     } else if plan.to_env.is_empty() {
         ui::info(format!(
             "Nothing to add: {} already in {}",
             sentence(plan.requested),
             plan.template
         ));
+    }
+    if plan.ci_block {
+        if plan.ci_secrets.is_empty() {
+            ui::success(format!(
+                "Added a note to {}: the platform sets its own variables",
+                plan.template
+            ));
+        } else {
+            ui::success(format!(
+                "Listed {} in {} as comments: {} (set as CI secrets, not in {})",
+                count(plan.ci_secrets.len(), "CI secret"),
+                plan.template,
+                plan.ci_secrets.join(", "),
+                plan.env_file
+            ));
+        }
     }
     if plan.env_exists && !plan.env_only.is_empty() {
         ui::info(format!(

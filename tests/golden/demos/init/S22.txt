@@ -9,7 +9,7 @@ $ evnx init --with redis --yes --dir new
 ✓ Created .env.example with 5 variables from 1 component
 ✓ Created .env from .env.example
 ✓ Created .gitignore with .env*, !.env*.example, !.env*.sample, !.env*.template
-  ✓ 5 names from .env.example → new/.evnx.toml (1 secret, 3 with a format)
+  ✓ 5 names from .env.example → new/.evnx.toml (2 secret, 3 with a format)
 
 Next steps:
   1. Fill in the placeholder values in .env: evnx set --fill --dir new
@@ -51,7 +51,7 @@ $ evnx init --with redis --yes --dir novars
 ✓ Created .env.example with 5 variables from 1 component
 ✓ Created .env from .env.example
 ✓ Created .gitignore with .env*, !.env*.example, !.env*.sample, !.env*.template
-  ✓ 5 names from .env.example → novars/.evnx.toml (1 secret, 3 with a format)
+  ✓ 5 names from .env.example → novars/.evnx.toml (2 secret, 3 with a format)
 
 Next steps:
   1. Fill in the placeholder values in .env: evnx set --fill --dir novars
@@ -68,10 +68,10 @@ $ evnx init --with nextjs --yes --dir mono/apps/web
 
   evnx init  Set up environment variables for your project
 
-✓ Created .env.example with 4 variables from 1 component
+✓ Created .env.example with 2 variables from 1 component
 ✓ Created .env from .env.example
 ✓ Created .gitignore with .env*, !.env*.example, !.env*.sample, !.env*.template
-  ✓ 4 names from .env.example → mono/apps/web/.evnx.toml (1 secret, 3 with a format)
+  ✓ 2 names from .env.example → mono/apps/web/.evnx.toml (0 secret, 2 with a format)
 
 Next steps:
   1. Fill in the placeholder values in .env: evnx set --fill --dir mono/apps/web

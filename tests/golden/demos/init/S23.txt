@@ -48,7 +48,7 @@ $ evnx init --with redis --yes --dir cfg
 ✓ Created .env.template with 5 variables from 1 component
 ✓ Created .env from .env.template
 ✓ Created .gitignore with .env*, !.env*.example, !.env*.sample, !.env*.template
-  ✓ 5 names from .env.template → cfg/.evnx.toml (1 secret, 3 with a format)
+  ✓ 5 names from .env.template → cfg/.evnx.toml (2 secret, 3 with a format)
 
 Next steps:
   1. Fill in the placeholder values in .env: evnx set --fill --dir cfg

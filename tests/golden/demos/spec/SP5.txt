@@ -15,25 +15,22 @@ $ evnx add service redis --yes
   ok: REDIS_PASSWORD declared secret
 
 $ evnx validate
-  ✗  REDIS_PASSWORD looks like a placeholder
+  !  REDIS_PASSWORD looks like a placeholder
      ./.env
      ·  fixable with --fix
 
-  1 error
+  !  REDIS_URL still has the sample password in its URL
+     ./.env
+     →  Put the real user and password in the URL
 
-Next steps:
-  1. Review and fix the errors above
-  2. Fill in the placeholder values: evnx set --fill
-  3. Run with --fix to auto-correct common issues
-  4. Use --ignore issue_type to suppress specific warnings
+  2 warnings
 [stderr]
   config    .evnx.toml
 
   evnx validate  Check environment configuration
 
-Validation failed: 1 error
   Docs: https://docs.evnx.dev/cli/commands/validate
-[exit 1]
+[exit 0]
 validate reads the appended entries
 
 $ evnx add service redis --yes

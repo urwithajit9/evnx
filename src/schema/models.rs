@@ -114,6 +114,15 @@ pub struct InfrastructureConfig {
     #[serde(default)]
     pub category: Option<String>,
     /// Sub-categories like "oidc", "deployment_vars", etc.
+    /// Credentials a deploy from CI reads from the CI provider's secret store
+    /// (`VERCEL_TOKEN`): written to the template as commented lines only, not
+    /// to `.env` or the contract (E2a, owner 2026-12-13).
+    #[serde(default)]
+    pub ci_secrets: Vec<String>,
+    /// One line on what the platform or runner sets itself, written beside
+    /// the CI secrets.
+    #[serde(default)]
+    pub note: Option<String>,
     #[serde(default, flatten)]
     pub extra: HashMap<String, serde_json::Value>,
 }
@@ -152,6 +161,11 @@ pub struct StackComponents {
 pub struct VarCollection {
     /// Map of var_name → metadata
     pub vars: HashMap<String, VarMetadata>,
+    /// Names a deploy reads from CI secrets: shown in the template as
+    /// comments, never set (E2a).
+    pub ci_secrets: Vec<String>,
+    /// What platforms and runners set themselves, one line each (E2a).
+    pub notes: Vec<String>,
 }
 
 #[derive(Debug, Clone)]

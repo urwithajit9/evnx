@@ -146,18 +146,26 @@ pub fn add_framework_vars(
 ) {
     for var_name in &fw.vars {
         collection.vars.entry(var_name.clone()).or_insert_with(|| {
+            let example_value = fw
+                .defaults
+                .get(var_name)
+                .cloned()
+                .unwrap_or_else(|| placeholder_for(var_name));
+            // E2d: the rule a kept template gets (`spec::infer::required`): a
+            // real default (`PORT=3000`, `NODE_ENV=development`) is optional,
+            // a placeholder, a secret or a localhost URL must be set.
+            //
+            // ⚠️ Every framework name was required, so `validate` demanded a
+            // `PORT` the template already gave a value (F10-a, F13-b).
+            let required = crate::commands::spec::infer::required(var_name, &example_value);
             VarMetadata {
-                example_value: fw
-                    .defaults
-                    .get(var_name)
-                    .cloned()
-                    .unwrap_or_else(|| placeholder_for(var_name)),
+                example_value,
                 description: fw.descriptions.get(var_name).cloned(),
                 category: fw.categories.get(var_name).cloned().or_else(|| {
                     // Infer category from var name patterns
                     infer_category(var_name)
                 }),
-                required: true,
+                required,
                 source: VarSource::Framework(framework_id.to_string()),
             }
         });
@@ -183,7 +191,16 @@ pub fn add_service_vars(collection: &mut VarCollection, service_id: &str, svc: &
             if let (VarSource::Framework(_), Some(default)) =
                 (&existing.get().source, svc.defaults.get(var_name))
             {
-                existing.get_mut().example_value = default.clone();
+                let meta = existing.get_mut();
+                meta.example_value = default.clone();
+                // E2d: the framework's `required` was inferred from its own
+                // default (Django's `sqlite:///…` is optional); with the
+                // service's value it is inferred again.
+                meta.required = crate::commands::spec::infer::required(var_name, default);
+            }
+            // A name the service requires is required, whoever added it first.
+            if svc.required.contains(var_name) {
+                existing.get_mut().required = true;
             }
             continue;
         }
@@ -227,6 +244,16 @@ pub fn add_infra_vars(
                 required: false,
                 source: VarSource::Infrastructure(infra_id.to_string()),
             });
+    }
+    for name in &infra.ci_secrets {
+        if !collection.ci_secrets.contains(name) && !collection.vars.contains_key(name) {
+            collection.ci_secrets.push(name.clone());
+        }
+    }
+    if let Some(note) = &infra.note {
+        if !collection.notes.contains(note) {
+            collection.notes.push(note.clone());
+        }
     }
 }
 

@@ -44,6 +44,8 @@ $ evnx init --list-components
   auth_providers
     auth0                    Auth0
     clerk                    Clerk
+    nextauth                 Auth.js (NextAuth) (also: authjs, next-auth)
+    jwt                      JWT signing (also: jsonwebtoken)
     google_oauth             Google OAuth
     turnstile                Cloudflare Turnstile
   storage
@@ -85,7 +87,7 @@ $ evnx init --list-components
 
 [exit 0]
   ok: list components (exit 0)
-  ok: 56 components (R-init, IN-14: astro, hono, neon, turnstile, fly)
+  ok: 58 components (R-init, IN-14: astro, hono, neon, turnstile, fly; 0.16.2 E2b: nextauth, jwt)
   ok: aliases are listed
 
 ================ summary: 3 ok, 0 mismatch   ================

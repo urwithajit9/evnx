@@ -88,8 +88,38 @@ fn format_sections(vars: &VarCollection) -> String {
         }
         content.push('\n');
     }
+    content.push_str(&format_ci_block(vars));
 
     content
+}
+
+/// The heading of the block of names a deploy reads from CI secrets. `.env`
+/// is the template without this block ([`env_from_example`]).
+pub const CI_HEADING: &str = "# ── Set in CI, not here ──";
+
+/// What platforms set themselves and the CI secrets a deploy reads, as
+/// comments (E2a, owner 2026-12-13). Names the runner injects (`GITHUB_TOKEN`)
+/// are not written at all; deploy credentials (`VERCEL_TOKEN`) appear as
+/// `# NAME=` so the template says they exist without anyone setting them in
+/// `.env`.
+fn format_ci_block(vars: &VarCollection) -> String {
+    if vars.ci_secrets.is_empty() && vars.notes.is_empty() {
+        return String::new();
+    }
+    let mut block = format!("\n{CI_HEADING}\n");
+    for note in &vars.notes {
+        block.push_str(&format!("# {note}\n"));
+    }
+    if !vars.ci_secrets.is_empty() {
+        block.push_str(
+            "# Store these in the CI provider's secret store; the app does not read them:\n",
+        );
+        for name in &vars.ci_secrets {
+            block.push_str(&format!("# {name}=\n"));
+        }
+    }
+    block.push('\n');
+    block
 }
 
 pub fn format_env_example(vars: &VarCollection, include_footer: bool) -> Result<String> {
@@ -146,7 +176,29 @@ const ENV_HEADER: &str =
 /// then kept both comments above every name. The same text also keeps the two
 /// in step when the template's wording changes.
 pub fn env_from_example(example: &str) -> String {
-    format!("{ENV_HEADER}\n\n{}\n", example.trim_start().trim_end())
+    let body = without_ci_block(example);
+    format!("{ENV_HEADER}\n\n{}\n", body.trim_start().trim_end())
+}
+
+/// `example` without the [`CI_HEADING`] block (up to the next blank line):
+/// those names are CI secrets, and `.env` is not where they go (E2a).
+pub fn without_ci_block(example: &str) -> String {
+    let mut out = String::with_capacity(example.len());
+    let mut skipping = false;
+    for line in example.split_inclusive('\n') {
+        if line.trim_end() == CI_HEADING {
+            skipping = true;
+            continue;
+        }
+        if skipping {
+            if line.trim().is_empty() {
+                skipping = false;
+            }
+            continue;
+        }
+        out.push_str(line);
+    }
+    out
 }
 
 /// Format as minimal addition for appending to existing .env.example,

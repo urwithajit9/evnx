@@ -136,8 +136,10 @@ fn t_i002b_next_public_names_appear_only_on_nextjs() {
             .collect();
         if fw == "nextjs" {
             assert!(
+                // 0.16.2 (E2a): NEXT_PUBLIC_VERCEL_ENV is Vercel's own and
+                // no longer written; Clerk's browser copy stays.
                 example.contains("NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=")
-                    && example.contains("NEXT_PUBLIC_VERCEL_ENV="),
+                    && !example.contains("NEXT_PUBLIC_VERCEL_ENV="),
                 "Next.js keeps its browser names:\n{example}"
             );
         } else {
@@ -460,7 +462,7 @@ fn t_dq26_a_package_below_the_root_gets_its_own_contract() {
     .assert_code(0);
     assert!(
         p.read("apps/web/.evnx.toml")
-            .contains("[vars.NEXTAUTH_SECRET]")
+            .contains("[vars.NEXT_PUBLIC_APP_URL]")
     );
     assert!(!p.exists(".evnx.toml"));
 }
@@ -742,7 +744,8 @@ fn t_init_37_the_five_new_components_are_listed() {
         .filter(|l| l.starts_with("    ") && !l.trim().is_empty())
         .filter_map(|l| l.split_whitespace().next())
         .collect();
-    assert_eq!(ids.len(), 56, "{ids:?}");
+    // 58 since 0.16.2: `nextauth` and `jwt` (E2b).
+    assert_eq!(ids.len(), 58, "{ids:?}");
     for id in ["astro", "hono", "neon", "turnstile", "fly"] {
         assert!(ids.contains(&id), "{id}");
     }
@@ -791,7 +794,6 @@ fn t_init_37_a_server_stack_gets_no_copies() {
         "PORT",
         "DATABASE_URL",
         "DATABASE_URL_UNPOOLED",
-        "FLY_API_TOKEN",
         "TURNSTILE_SITE_KEY",
     ] {
         assert!(
@@ -805,6 +807,9 @@ fn t_init_37_a_server_stack_gets_no_copies() {
             .any(|l| l.starts_with("PUBLIC_") || l.starts_with("VITE_")),
         "{example}"
     );
+    // E2a: Fly's deploy token is a CI secret, listed as a comment only.
+    assert!(example.contains("\n# FLY_API_TOKEN=\n"), "{example}");
+    assert!(!p.read(".env").contains("FLY_API_TOKEN"));
 }
 
 #[test]

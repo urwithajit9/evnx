@@ -127,6 +127,13 @@ fn package_table() -> BTreeMap<&'static str, &'static str> {
         ("@clerk/backend", "clerk"),
         ("@clerk/clerk-sdk-node", "clerk"),
         ("@auth0/auth0-react", "auth0"),
+        // E2b: NextAuth and JWT signing are their own components now, so the
+        // package that needs them brings them.
+        ("next-auth", "nextauth"),
+        ("@auth/core", "nextauth"),
+        ("jsonwebtoken", "jwt"),
+        ("@fastify/jwt", "jwt"),
+        ("pyjwt", "jwt"),
         ("stripe", "stripe"),
         ("@lemonsqueezy/lemonsqueezy.js", "lemon_squeezy"),
         ("razorpay", "razorpay"),

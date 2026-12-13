@@ -2497,7 +2497,7 @@ pub enum Commands {
     ///
     /// Three modes available:
     /// • Blank: Create empty .env files (add variables later with `evnx add`)
-    /// • Blueprint: Use a pre-configured stack like "T3 Turbo" or "Rust High-Perf"
+    /// • Blueprint: Use a pre-configured stack by id, like `t3_modern` or `rust_high_perf`
     /// • Architect: Build your stack step-by-step (language → framework → services → infra)
     ///
     /// Writes into the template the project uses (`[defaults] example`, else

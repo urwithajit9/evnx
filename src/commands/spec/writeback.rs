@@ -296,7 +296,10 @@ mod tests {
                 },
             );
         }
-        VarCollection { vars }
+        VarCollection {
+            vars,
+            ..Default::default()
+        }
     }
 
     fn project(config: Option<&str>) -> TempDir {
