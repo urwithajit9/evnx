@@ -575,9 +575,19 @@ fn set_up(target: &Target, name: &str) -> Result<Outcome> {
                 if let Some(line) = gitignore_line {
                     ui::say(line);
                 }
-                ui::success(format!(
-                    "already set up: {name} and {env} are here, and neither was changed"
-                ));
+                // E1a (F35-a): a ✓ beside "{env} can be committed" read as
+                // all clear. The line now says set up only when git ignores it.
+                let exposure = crate::core::gitignore::exposure(&target.root, env);
+                if exposure == crate::core::gitignore::Exposure::Protected {
+                    ui::success(format!(
+                        "already set up: {name} and {env} are here, and neither was changed"
+                    ));
+                } else {
+                    ui::warning(format!(
+                        "{name} and {env} are here, but {env} is not protected: \
+                         a commit can include it"
+                    ));
+                }
                 say_names_env_lacks(target, env);
                 warn_if_env_is_still_committable(&target.root, env);
             },

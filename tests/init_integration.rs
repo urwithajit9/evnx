@@ -1607,9 +1607,10 @@ fn a_gitignore_that_re_includes_env_is_reported() {
             .unwrap();
         assert!(out.status.success());
         let text = text_of(&out);
-        // The shared wording since 0.10.16 (utils::protect, E6).
+        // The shared wording since 0.10.16 (utils::protect, E6); since 0.16.2
+        // it names the line (E1a) and drops "still" (F35-b).
         assert!(
-            text.contains("'.env' is still not ignored: a later rule re-includes it"),
+            text.contains("'.env' is not ignored: .gitignore line"),
             "git={with_git}: {text}"
         );
         assert_eq!(
@@ -1623,7 +1624,7 @@ fn a_gitignore_that_re_includes_env_is_reported() {
     let d = TempDir::new().unwrap();
     let out = init_in(d.path(), &["--yes"]);
     assert!(
-        !text_of(&out).contains("still not ignored"),
+        !text_of(&out).contains("is not ignored"),
         "{}",
         text_of(&out)
     );

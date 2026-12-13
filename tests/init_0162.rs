@@ -281,3 +281,32 @@ fn the_add_line_carries_dir_and_env_name() {
         "{text}"
     );
 }
+
+/// E1a (F35-a): `.env` re-included by a later `!.env` rule. No "✓ already set
+/// up"; the warning names the `.gitignore` line that undoes the ignore.
+#[test]
+fn a_reincluded_env_is_not_reported_as_set_up() {
+    let d = TempDir::new().unwrap();
+    std::process::Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(d.path())
+        .output()
+        .unwrap();
+    std::fs::write(d.path().join(".env.example"), "A=\n").unwrap();
+    std::fs::write(d.path().join(".env"), "A=1\n").unwrap();
+    // init's own block, then a hand-added rule that undoes it (T35 b).
+    std::fs::write(
+        d.path().join(".gitignore"),
+        "node_modules/\n.env*\n!.env*.example\n!.env*.sample\n!.env*.template\n!.env\n",
+    )
+    .unwrap();
+    let out = init_in(d.path(), &["--yes"]);
+    let text = text_of(&out);
+    assert_eq!(out.status.code(), Some(0), "{text}");
+    assert!(!text.contains("already set up"), "{text}");
+    assert!(text.contains("is not protected"), "{text}");
+    assert!(
+        text.contains(".gitignore line 6 re-includes it: !.env"),
+        "{text}"
+    );
+}
