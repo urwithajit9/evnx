@@ -1,0 +1,36 @@
+
+================ T25 ================
+--from-source conflicts
+
+$ evnx init --from-source --force
+error: the argument '--from-source' cannot be used with '--force'
+
+Usage: evnx init --from-source
+
+For more information, try '--help'.
+[exit 2]
+  ok: --force (exit 2)
+
+$ evnx init --from-source --with nextjs
+error: the argument '--from-source' cannot be used with '--with <LIST>...'
+
+Usage: evnx init --from-source
+
+For more information, try '--help'.
+[exit 2]
+  ok: --with (exit 2)
+
+$ evnx init --from-source --yes
+
+  evnx init  Set up environment variables for your project
+
+
+  scanned 0 source files
+
+  ·  no environment variables found in the source.
+     Name them instead: evnx init --with <a,b,c>
+[exit 0]
+  ok: nothing found writes nothing (exit 0)
+  ok: nothing written
+
+================ summary: 4 ok, 0 mismatch   ================

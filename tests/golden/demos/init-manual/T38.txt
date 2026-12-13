@@ -1,0 +1,46 @@
+
+================ T38 ================
+Odd input
+
+$ evnx init --yes -C my app/ünï
+Error: folder 'my app/ünï' does not exist: check the path, or create it first.
+
+To create it and set it up:
+  mkdir -p 'my app/ünï' && evnx init --dir 'my app/ünï'
+
+evnx stopped before making changes (exit 2). Run one of the commands above.
+[exit 2]
+  ok: a missing folder with a space and unicode is refused (exit 2)
+
+$ evnx init --yes -C my app/ünï  (output not shown)
+[exit 0]
+  ok: once it exists (exit 0)
+
+$ evnx init --yes --yes --dir a  (output not shown)
+[exit 0]
+  ok: F38-b: --yes twice (exit 0)
+
+$ evnx init --blueprint t3_modern --blueprint mern_v2 --yes
+error: the argument '--blueprint <ID>' cannot be used multiple times
+
+Usage: evnx init [OPTIONS]
+
+For more information, try '--help'.
+[exit 2]
+  ok: --blueprint twice (exit 2)
+
+$ evnx init --with stripe,stripe --yes --dir b  (output not shown)
+[exit 0]
+  ok: stripe twice (exit 0)
+  ok: de-duplicated
+
+$ evnx init --with aws,aws_advanced,redis,redis_pubsub,docker,docker_advanced --yes --dir c  (output not shown)
+[exit 0]
+  ok: overlapping pairs (exit 0)
+  ok: no duplicate names
+
+$ evnx init --with resend --yes --dry-run  (output not shown)
+[exit 0]
+  ok: F38-c: resend is an alias (exit 0)
+
+================ summary: 9 ok, 0 mismatch   ================

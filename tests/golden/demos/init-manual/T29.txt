@@ -1,0 +1,38 @@
+
+================ T29 ================
+Adoption
+
+$ evnx init --yes --dir p
+
+  evnx init  Set up environment variables for your project
+
+  folder    p
+
+✓ Created .gitignore with .env, .env~, .env.*, !.env*.example, !.env*.sample, !.env*.template
+✓ Adopted .env.development: p/.evnx.toml sets [defaults] env_name = "development"
+✓ Created .env.example from the names in .env.development (placeholders, no values); no env file was changed
+  ✓ 2 names from .env.example → p/.evnx.toml (1 secret, 2 with a format)
+  Docs: https://docs.evnx.dev/cli/commands/init
+[exit 0]
+  ok: adopts (exit 0)
+  ok: env file unchanged
+  ok: E5 F29-a: a template from the names, no values
+
+$ evnx init --dir q
+
+  evnx init  Set up environment variables for your project
+
+  folder    q
+
+Error: there is no terminal to ask on.
+
+This project already has env files. To record them in .evnx.toml (no env file is changed):
+  evnx init --yes
+To see what that writes first:
+  evnx init --dry-run
+
+evnx stopped before making changes (exit 4). Run one of the commands above.
+[exit 4]
+  ok: no terminal: asks for --yes (exit 4)
+
+================ summary: 4 ok, 0 mismatch   ================

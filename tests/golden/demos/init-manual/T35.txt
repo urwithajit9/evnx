@@ -1,0 +1,51 @@
+
+================ T35 ================
+.gitignore
+
+$ evnx init --yes
+
+  evnx init  Set up environment variables for your project
+
+✓ Created .env.example (no variables yet)
+✓ Created .env from .env.example
+✓ Added .env, .env~, .env.*, !.env*.example, !.env*.sample, !.env*.template to .gitignore
+  ✓ created .evnx.toml with an empty [vars]: evnx add records new variables there
+
+Next steps:
+  1. Add variables: evnx add custom NAME=value (or evnx add for a menu)
+  2. Commit .env.example, .gitignore and .evnx.toml (the contract validate checks; --no-contract skips it); never commit .env
+  3. Check it: evnx validate
+  Docs: https://docs.evnx.dev/cli/commands/init
+[exit 0]
+  ok: appends the block (exit 0)
+
+$ cat .gitignore
+node_modules/
+
+# ── evnx generated ─────────────────────────────────────────
+# Written by evnx. These files may contain secrets — do not commit.
+.env
+.env~
+.env.*
+!.env*.example
+!.env*.sample
+!.env*.template
+[exit 0]
+  ok: F06-b: .envrc visible, .env.local ignored
+
+$ evnx init --yes
+  config    .evnx.toml
+
+  evnx init  Set up environment variables for your project
+
+! .env.example and .env are here, but .env is not protected: a commit can include it
+! '.env' is not ignored: .gitignore line 11 re-includes it: !.env
+     →  remove that line, or check with: git check-ignore -v .env
+· not changed: .env.local — check one with: evnx validate --env-name local
+· .env.local is read before .env by Next.js and Vite: a value there wins
+  Docs: https://docs.evnx.dev/cli/commands/init
+[exit 0]
+  ok: E1a: a re-included .env (exit 0, decided) (exit 0)
+  ok: E1a: no 'already set up' tick, the line is named
+
+================ summary: 4 ok, 0 mismatch   ================

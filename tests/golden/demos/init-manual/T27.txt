@@ -1,0 +1,34 @@
+
+================ T27 ================
+--json
+
+$ evnx init --json
+{
+  "run": {
+    "tool": "evnx",
+    "version": "<version>",
+    "schema_version": 1,
+    "ruleset": null,
+    "features": "<features>"
+  },
+  "error": {
+    "code": "usage",
+    "exit": 2,
+    "message": "--json needs --yes or --dry-run: it never asks."
+  }
+}
+Error: --json needs --yes or --dry-run: it never asks.
+[exit 2]
+  ok: --json needs --yes or --dry-run (exit 2)
+
+$ bash -c 'evnx' init --yes --json --with redis 2>/dev/null | jq -c '{written, template_action, gitignore_action}'
+{"written":true,"template_action":"created","gitignore_action":"created"}
+[exit 0]
+  ok: JSON on stdout (exit 0)
+
+$ bash -c 'evnx' init --with stripe --yes --json 2>/dev/null | jq -c .error
+{"code":"stopped","exit":2,"message":"./.env.example already exists.\n\nRefusing to overwrite it without being asked to: it may be hand-maintained.\n\nTo add the variables to it, keeping what is there:\n  evnx add service stripe\nTo replace it:\n  the same command with --force"}
+[exit 0]
+  ok: E1i: a refusal is a JSON error (jq exit shown) (exit 0)
+
+================ summary: 3 ok, 0 mismatch   ================

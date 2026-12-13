@@ -1,0 +1,47 @@
+
+================ T22 ================
+Detect with no terminal
+
+$ evnx init
+
+  evnx init  Set up environment variables for your project
+
+
+  Detected
+  ✓  Next.js                next                    package.json
+
+  2 variables from 1 component
+
+Error: detected 1 component but there is nobody to confirm with.
+
+Accept them:   evnx init --detect
+Name them:     evnx init --with nextjs
+Skip them:     evnx init --yes      (writes blank files)
+
+evnx stopped before making changes (exit 4). Run one of the commands above.
+[exit 4]
+  ok: detected, nobody to confirm (exit 4)
+  ok: F22-a: '1 component', and the list ready to edit
+
+$ env CI=1 evnx init
+
+  evnx init  Set up environment variables for your project
+
+
+  Detected
+  ✓  Next.js                next                    package.json
+
+  2 variables from 1 component
+
+Error: detected 1 component but CI is set, so init does not ask.
+
+Accept them:   evnx init --detect
+Name them:     evnx init --with nextjs
+Skip them:     evnx init --yes      (writes blank files)
+
+evnx stopped before making changes (exit 4). Run one of the commands above.
+[exit 4]
+  ok: CI (exit 4)
+  ok: only package.json
+
+================ summary: 4 ok, 0 mismatch   ================

@@ -1,0 +1,61 @@
+
+================ T14 ================
+--with errors
+
+$ evnx init --with nextj --yes
+Error: unknown component 'nextj'
+
+Did you mean: nextjs
+
+Run `evnx init --list-components` for the full list.
+
+evnx stopped before making changes (exit 2). Run one of the commands above.
+[exit 2]
+  ok: typo: did you mean (exit 2)
+
+$ evnx init --with t3_modern --yes
+Error: t3_modern is a blueprint: use --blueprint t3_modern
+
+evnx stopped before making changes (exit 2). Run one of the commands above.
+[exit 2]
+  ok: a blueprint: use --blueprint (exit 2)
+
+$ evnx init --with nextjs,nope,stripe --yes
+Error: unknown component 'nope'
+
+Run `evnx init --list-components` for the full list.
+
+evnx stopped before making changes (exit 2). Run one of the commands above.
+[exit 2]
+  ok: one bad name (exit 2)
+
+$ evnx init --with  --yes
+Error: --with needs at least one component name.
+
+Name them:
+  evnx init --with nextjs,postgresql
+See them all:
+  evnx init --list-components
+
+evnx stopped before making changes (exit 2). Run one of the commands above.
+[exit 2]
+  ok: E1e: empty --with (exit 2)
+
+$ evnx init --with   --yes
+Error: --with needs at least one component name.
+
+Name them:
+  evnx init --with nextjs,postgresql
+See them all:
+  evnx init --list-components
+
+evnx stopped before making changes (exit 2). Run one of the commands above.
+[exit 2]
+  ok: E1e: a space only (exit 2)
+  ok: nothing written
+
+$ evnx init --with nextjs, --yes --dir t  (output not shown)
+[exit 0]
+  ok: a trailing comma is dropped (exit 0)
+
+================ summary: 7 ok, 0 mismatch   ================

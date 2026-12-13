@@ -1,0 +1,160 @@
+
+================ T08 ================
+CI
+
+$ env CI=1 evnx init
+
+  evnx init  Set up environment variables for your project
+
+Error: CI is set, so init does not ask.
+
+Name what you want instead:
+  evnx init --yes                     blank files
+  evnx init --yes --blueprint <id>    a named stack (evnx init --list-blueprints)
+  evnx init --yes --with <a,b,c>      components (evnx init --list-components)
+  evnx init --detect                  what the project's manifests declare
+  evnx init --from-source             the variables the code reads
+
+evnx stopped before making changes (exit 4). Run one of the commands above.
+[exit 4]
+  ok: CI=1 asks nothing (exit 4)
+
+$ env CI=true evnx init
+
+  evnx init  Set up environment variables for your project
+
+Error: CI is set, so init does not ask.
+
+Name what you want instead:
+  evnx init --yes                     blank files
+  evnx init --yes --blueprint <id>    a named stack (evnx init --list-blueprints)
+  evnx init --yes --with <a,b,c>      components (evnx init --list-components)
+  evnx init --detect                  what the project's manifests declare
+  evnx init --from-source             the variables the code reads
+
+evnx stopped before making changes (exit 4). Run one of the commands above.
+[exit 4]
+  ok: CI=true asks nothing (exit 4)
+
+$ env CI=TRUE evnx init
+
+  evnx init  Set up environment variables for your project
+
+Error: CI is set, so init does not ask.
+
+Name what you want instead:
+  evnx init --yes                     blank files
+  evnx init --yes --blueprint <id>    a named stack (evnx init --list-blueprints)
+  evnx init --yes --with <a,b,c>      components (evnx init --list-components)
+  evnx init --detect                  what the project's manifests declare
+  evnx init --from-source             the variables the code reads
+
+evnx stopped before making changes (exit 4). Run one of the commands above.
+[exit 4]
+  ok: CI=TRUE asks nothing (exit 4)
+
+$ env CI=yes evnx init
+
+  evnx init  Set up environment variables for your project
+
+Error: CI is set, so init does not ask.
+
+Name what you want instead:
+  evnx init --yes                     blank files
+  evnx init --yes --blueprint <id>    a named stack (evnx init --list-blueprints)
+  evnx init --yes --with <a,b,c>      components (evnx init --list-components)
+  evnx init --detect                  what the project's manifests declare
+  evnx init --from-source             the variables the code reads
+
+evnx stopped before making changes (exit 4). Run one of the commands above.
+[exit 4]
+  ok: CI=yes asks nothing (exit 4)
+
+$ env CI=0 evnx init
+
+  evnx init  Set up environment variables for your project
+
+Error: there is no terminal to show the menu on.
+
+Name what you want instead:
+  evnx init --yes                     blank files
+  evnx init --yes --blueprint <id>    a named stack (evnx init --list-blueprints)
+  evnx init --yes --with <a,b,c>      components (evnx init --list-components)
+  evnx init --detect                  what the project's manifests declare
+  evnx init --from-source             the variables the code reads
+
+evnx stopped before making changes (exit 4). Run one of the commands above.
+[exit 4]
+  ok: CI='0' is not CI: refused for the missing terminal, not for CI (exit 4)
+
+$ env CI=false evnx init
+
+  evnx init  Set up environment variables for your project
+
+Error: there is no terminal to show the menu on.
+
+Name what you want instead:
+  evnx init --yes                     blank files
+  evnx init --yes --blueprint <id>    a named stack (evnx init --list-blueprints)
+  evnx init --yes --with <a,b,c>      components (evnx init --list-components)
+  evnx init --detect                  what the project's manifests declare
+  evnx init --from-source             the variables the code reads
+
+evnx stopped before making changes (exit 4). Run one of the commands above.
+[exit 4]
+  ok: CI='false' is not CI: refused for the missing terminal, not for CI (exit 4)
+
+$ env CI=no evnx init
+
+  evnx init  Set up environment variables for your project
+
+Error: there is no terminal to show the menu on.
+
+Name what you want instead:
+  evnx init --yes                     blank files
+  evnx init --yes --blueprint <id>    a named stack (evnx init --list-blueprints)
+  evnx init --yes --with <a,b,c>      components (evnx init --list-components)
+  evnx init --detect                  what the project's manifests declare
+  evnx init --from-source             the variables the code reads
+
+evnx stopped before making changes (exit 4). Run one of the commands above.
+[exit 4]
+  ok: CI='no' is not CI: refused for the missing terminal, not for CI (exit 4)
+
+$ env CI=off evnx init
+
+  evnx init  Set up environment variables for your project
+
+Error: there is no terminal to show the menu on.
+
+Name what you want instead:
+  evnx init --yes                     blank files
+  evnx init --yes --blueprint <id>    a named stack (evnx init --list-blueprints)
+  evnx init --yes --with <a,b,c>      components (evnx init --list-components)
+  evnx init --detect                  what the project's manifests declare
+  evnx init --from-source             the variables the code reads
+
+evnx stopped before making changes (exit 4). Run one of the commands above.
+[exit 4]
+  ok: CI='off' is not CI: refused for the missing terminal, not for CI (exit 4)
+
+$ env CI= evnx init
+
+  evnx init  Set up environment variables for your project
+
+Error: there is no terminal to show the menu on.
+
+Name what you want instead:
+  evnx init --yes                     blank files
+  evnx init --yes --blueprint <id>    a named stack (evnx init --list-blueprints)
+  evnx init --yes --with <a,b,c>      components (evnx init --list-components)
+  evnx init --detect                  what the project's manifests declare
+  evnx init --from-source             the variables the code reads
+
+evnx stopped before making changes (exit 4). Run one of the commands above.
+[exit 4]
+  ok: CI='' is not CI: refused for the missing terminal, not for CI (exit 4)
+  ok: E1g: CI=no is not CI
+  ok: nothing written
+
+================ summary: 11 ok, 0 mismatch   ================

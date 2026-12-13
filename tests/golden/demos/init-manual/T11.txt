@@ -1,0 +1,46 @@
+
+================ T11 ================
+Blueprint = its --with list
+
+$ evnx init --blueprint t3_modern --yes --dir a
+
+  evnx init  Set up environment variables for your project
+
+  folder    a
+
+✓ Created .env.example with 20 variables
+✓ Created .env from .env.example
+✓ Created .gitignore with .env, .env~, .env.*, !.env*.example, !.env*.sample, !.env*.template
+  ✓ 20 names from .env.example → a/.evnx.toml (6 secret, 4 with a format)
+
+Next steps:
+  1. Fill in the placeholder values in .env: evnx set --fill --dir a
+  2. Commit a/.env.example, a/.gitignore and a/.evnx.toml (the contract validate checks; --no-contract skips it); never commit a/.env
+  3. Check it: cd a && evnx validate
+  4. Add more later: evnx add --dir a
+  Docs: https://docs.evnx.dev/cli/commands/init
+[exit 0]
+  ok: t3_modern (exit 0)
+
+$ evnx init --with nextjs,postgresql,clerk,aws_s3,stripe,github_actions,vercel --yes --dir b  (output not shown)
+[exit 0]
+  ok: the same --with list (exit 0)
+  ok: identical files
+
+$ names a/.env.example
+AWS_ACCESS_KEY_ID AWS_ENDPOINT AWS_S3_BUCKET AWS_S3_REGION AWS_SECRET_ACCESS_KEY CLERK_PUBLISHABLE_KEY CLERK_SECRET_KEY DATABASE_URL DB_HOST DB_NAME DB_PASSWORD DB_PORT DB_USER NEXT_PUBLIC_API_URL NEXT_PUBLIC_APP_URL NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY NEXT_PUBLIC_STRIPE_PUBLIC_KEY STRIPE_PUBLIC_KEY STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET 
+[exit 0]
+  ok: E2: 20 variables (NextAuth, runner and Vercel names left the stack)
+  ok: E2a: Vercel's tokens are comments only
+
+$ awk /^\[vars\./{n=$0} /^secret = true/{print n} a/.evnx.toml
+[vars.AWS_SECRET_ACCESS_KEY]
+[vars.CLERK_SECRET_KEY]
+[vars.DATABASE_URL]
+[vars.DB_PASSWORD]
+[vars.STRIPE_SECRET_KEY]
+[vars.STRIPE_WEBHOOK_SECRET]
+[exit 0]
+  ok: E2c: no NEXT_PUBLIC_ name is secret
+
+================ summary: 6 ok, 0 mismatch   ================

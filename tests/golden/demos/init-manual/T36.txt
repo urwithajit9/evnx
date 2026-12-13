@@ -1,0 +1,18 @@
+
+================ T36 ================
+Output modes
+
+$ evnx -q init --yes --dir q
+[exit 0]
+  ok: -q prints nothing (exit 0)
+
+$ env NO_COLOR=1 evnx init --yes --dir n  (output not shown)
+[exit 0]
+  ok: NO_COLOR (exit 0)
+
+$ bash -c cd p && { sleep 0.3; 'evnx' init --with nextjs --yes; } 2>&1 | head -1 >/dev/null; echo pipestatus=${PIPESTATUS[0]}
+pipestatus=141
+[exit 0]
+  ok: all four files complete after a closed pipe
+
+================ summary: 3 ok, 0 mismatch   ================

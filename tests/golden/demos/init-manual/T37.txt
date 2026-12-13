@@ -1,0 +1,8 @@
+
+================ T37 ================
+Interactive Blueprint and Architect
+  (interactive: covered by tests/init_pty.rs::esc_in_a_mode_goes_back_to_the_menu)
+  (interactive: covered by tests/init_pty.rs::the_services_list_can_be_filtered)
+  (interactive: covered by tests/init_pty.rs::architect_lists_show_names_not_ids)
+
+================ summary: 0 ok, 0 mismatch   ================

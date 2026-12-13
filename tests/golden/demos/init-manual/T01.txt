@@ -1,0 +1,10 @@
+
+================ T01 ================
+Setup: version
+
+$ evnx --version
+evnx <version>
+[exit 0]
+  ok: evnx --version (exit 0)
+
+================ summary: 1 ok, 0 mismatch   ================

@@ -1,0 +1,65 @@
+
+================ T32 ================
+Monorepo
+
+$ evnx init --yes  (output not shown)
+[exit 0]
+  ok: root (exit 0)
+
+$ evnx init --with nextjs --yes --dir apps/web
+
+  evnx init  Set up environment variables for your project
+
+  folder    apps/web
+
+✓ Created .env.example with 2 variables from 1 component
+✓ Created .env from .env.example
+✓ Created .gitignore with .env, .env~, .env.*, !.env*.example, !.env*.sample, !.env*.template
+  ✓ 2 names from .env.example → apps/web/.evnx.toml (0 secret, 2 with a format)
+     its own project: .evnx.toml was not changed; evnx commands in this folder read this one
+
+Next steps:
+  1. Fill in the placeholder values in .env: evnx set --fill --dir apps/web
+  2. Commit apps/web/.env.example, apps/web/.gitignore and apps/web/.evnx.toml (the contract validate checks; --no-contract skips it); never commit apps/web/.env
+  3. Check it: cd apps/web && evnx validate
+  4. Add more later: evnx add --dir apps/web
+  Docs: https://docs.evnx.dev/cli/commands/init
+[exit 0]
+  ok: apps/web without --here (exit 0)
+  ok: E3: apps/web has its own contract
+  ok: E3: the root's has none of its names
+  ok: E3: the output says so
+
+$ evnx init --with express --yes --here --dir apps/api
+
+  evnx init  Set up environment variables for your project
+
+  folder    apps/api
+
+✓ Created .env.example with 4 variables from 1 component
+✓ Created .env from .env.example
+✓ Created .gitignore with .env, .env~, .env.*, !.env*.example, !.env*.sample, !.env*.template
+  ✓ 4 names from .env.example → apps/api/.evnx.toml (0 secret, 2 with a format)
+     its own project: .evnx.toml was not changed; evnx commands in this folder read this one
+
+Next steps:
+  1. Fill in the placeholder values in .env: evnx set --fill --dir apps/api
+  2. Commit apps/api/.env.example, apps/api/.gitignore and apps/api/.evnx.toml (the contract validate checks; --no-contract skips it); never commit apps/api/.env
+  3. Check it: cd apps/api && evnx validate
+  4. Add more later: evnx add --dir apps/api
+  Docs: https://docs.evnx.dev/cli/commands/init
+[exit 0]
+  ok: --here still works (exit 0)
+
+$ evnx validate
+  config    .evnx.toml
+
+  evnx validate  Check environment configuration
+
+✓ No required variables declared yet: nothing to check
+✓ All checks passed
+  Docs: https://docs.evnx.dev/cli/commands/validate
+[exit 0]
+  ok: T33/F32-a: the root's validate still passes (exit 0)
+
+================ summary: 7 ok, 0 mismatch   ================

@@ -1,0 +1,75 @@
+
+================ T28 ================
+--env-name
+
+$ evnx init --yes --env-name staging --dir a
+
+  evnx init  Set up environment variables for your project
+
+  folder    a
+
+✓ Created .env.example (no variables yet)
+✓ Created .env.staging from .env.example
+✓ Created .gitignore with .env, .env~, .env.*, !.env*.example, !.env*.sample, !.env*.template
+  ✓ created a/.evnx.toml with an empty [vars]: evnx add records new variables there
+✓ a/.evnx.toml sets [defaults] env_name = "staging": validate, sync and diff read .env.staging
+
+Next steps:
+  1. Add variables: evnx add custom NAME=value --dir a (or evnx add --dir a for a menu)
+  2. Commit a/.env.example, a/.gitignore and a/.evnx.toml (the contract validate checks; --no-contract skips it); never commit a/.env.staging
+  3. Check it: cd a && evnx validate
+  Docs: https://docs.evnx.dev/cli/commands/init
+[exit 0]
+  ok: staging (exit 0)
+  ok: E1d: recorded as the default
+
+$ bash -c cd a && 'evnx' validate
+  config    .evnx.toml
+  files     .env.staging ↔ .env.example  (env from [defaults] env_name; no .env.staging.example, so the project template)
+
+  evnx validate  Check environment configuration
+
+✓ No required variables declared yet: nothing to check
+✓ All checks passed
+  Docs: https://docs.evnx.dev/cli/commands/validate
+[exit 0]
+  ok: the next step works (validate reads the folder it runs in) (exit 0)
+
+$ evnx init --yes --env-name .env.prod --dir b
+
+  evnx init  Set up environment variables for your project
+
+  folder    b
+
+✓ Created .env.example (no variables yet)
+✓ Created .env.prod from .env.example
+✓ Created .gitignore with .env, .env~, .env.*, !.env*.example, !.env*.sample, !.env*.template
+  ✓ created b/.evnx.toml with an empty [vars]: evnx add records new variables there
+✓ b/.evnx.toml sets [defaults] env_name = "prod": validate, sync and diff read .env.prod
+
+Next steps:
+  1. Add variables: evnx add custom NAME=value --dir b (or evnx add --dir b for a menu)
+  2. Commit b/.env.example, b/.gitignore and b/.evnx.toml (the contract validate checks; --no-contract skips it); never commit b/.env.prod
+  3. Check it: cd b && evnx validate
+  Docs: https://docs.evnx.dev/cli/commands/init
+[exit 0]
+  ok: .env.prod is normalised (exit 0)
+
+$ evnx init --yes --env-name ../x
+Error: --env-name takes an environment name such as 'prod', not a path.
+
+To set up another folder, name it with --dir:
+  evnx init --dir .. --env-name x
+
+evnx stopped before making changes (exit 2). Run one of the commands above.
+[exit 2]
+  ok: E1h: a path, with --dir as the way (exit 2)
+
+$ evnx init --yes --env-name 
+Error: --env-name cannot be empty (suggested: development, test, staging, production, local)
+
+evnx stopped before making changes (exit 2). Run one of the commands above.
+[exit 2]
+  ok: empty (exit 2)
+
+================ summary: 6 ok, 0 mismatch   ================

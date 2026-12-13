@@ -1,0 +1,49 @@
+
+================ T19 ================
+Detect, Node
+
+$ evnx init --detect --dir a
+
+  evnx init  Set up environment variables for your project
+
+  folder    a
+
+
+  Detected
+  ✓  Clerk                  @clerk/nextjs           package.json
+  ✓  Next.js                next                    package.json
+  ✓  Stripe                 stripe                  package.json
+
+  9 variables from 3 components
+
+✓ Created .env.example with 9 variables
+✓ Created .env from .env.example
+✓ Created .gitignore with .env, .env~, .env.*, !.env*.example, !.env*.sample, !.env*.template
+  ✓ 9 names from .env.example → a/.evnx.toml (3 secret, 2 with a format)
+
+Next steps:
+  1. Fill in the placeholder values in .env: evnx set --fill --dir a
+  2. Commit a/.env.example, a/.gitignore and a/.evnx.toml (the contract validate checks; --no-contract skips it); never commit a/.env
+  3. Check it: cd a && evnx validate
+  4. Add more later: evnx add --dir a
+  Docs: https://docs.evnx.dev/cli/commands/init
+[exit 0]
+  ok: next, Clerk, Stripe (exit 0)
+
+$ evnx init --detect --dir b
+
+  evnx init  Set up environment variables for your project
+
+  folder    b
+
+
+  ·  Nothing detected in this project. Nothing was written.
+     Name components instead: evnx init --with <a,b,c>   (list: evnx init --list-components)
+     Or start from blank files: evnx init --yes
+
+  Docs: https://docs.evnx.dev/cli/commands/init
+[exit 0]
+  ok: F19-d: nothing detected (exit 0)
+  ok: F19-d: nothing detected writes nothing
+
+================ summary: 3 ok, 0 mismatch   ================

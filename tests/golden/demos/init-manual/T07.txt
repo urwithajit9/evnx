@@ -1,0 +1,45 @@
+
+================ T07 ================
+No terminal
+
+$ evnx init
+
+  evnx init  Set up environment variables for your project
+
+Error: there is no terminal to show the menu on.
+
+Name what you want instead:
+  evnx init --yes                     blank files
+  evnx init --yes --blueprint <id>    a named stack (evnx init --list-blueprints)
+  evnx init --yes --with <a,b,c>      components (evnx init --list-components)
+  evnx init --detect                  what the project's manifests declare
+  evnx init --from-source             the variables the code reads
+
+evnx stopped before making changes (exit 4). Run one of the commands above.
+[exit 4]
+  ok: menu with no terminal (exit 4)
+
+$ evnx init
+
+  evnx init  Set up environment variables for your project
+
+Error: there is no terminal to show the menu on.
+
+Name what you want instead:
+  evnx init --yes                     blank files
+  evnx init --yes --blueprint <id>    a named stack (evnx init --list-blueprints)
+  evnx init --yes --with <a,b,c>      components (evnx init --list-components)
+  evnx init --detect                  what the project's manifests declare
+  evnx init --from-source             the variables the code reads
+
+evnx stopped before making changes (exit 4). Run one of the commands above.
+[exit 4]
+  ok: F15-a: ends with the shared stop line
+
+$ bash -c 'evnx' init </dev/null 2>/dev/null | wc -c
+0
+[exit 0]
+  ok: stdout stays empty
+  ok: nothing written
+
+================ summary: 4 ok, 0 mismatch   ================

@@ -1,0 +1,37 @@
+
+================ T30 ================
+--dir
+
+$ evnx init --yes -C nope
+Error: folder 'nope' does not exist: check the path, or create it first.
+
+To create it and set it up:
+  mkdir -p nope && evnx init --dir nope
+
+evnx stopped before making changes (exit 2). Run one of the commands above.
+[exit 2]
+  ok: E1j: a missing folder is refused (exit 2)
+  ok: not created
+
+$ evnx init --yes --dir sub
+
+  evnx init  Set up environment variables for your project
+
+  folder    sub
+
+✓ Created .env.example (no variables yet)
+✓ Created .env from .env.example
+✓ Created .gitignore with .env, .env~, .env.*, !.env*.example, !.env*.sample, !.env*.template
+  ✓ created sub/.evnx.toml with an empty [vars]: evnx add records new variables there
+
+Next steps:
+  1. Add variables: evnx add custom NAME=value --dir sub (or evnx add --dir sub for a menu)
+  2. Commit sub/.env.example, sub/.gitignore and sub/.evnx.toml (the contract validate checks; --no-contract skips it); never commit sub/.env
+  3. Check it: cd sub && evnx validate
+  Docs: https://docs.evnx.dev/cli/commands/init
+[exit 0]
+  ok: a sub-folder (exit 0)
+  ok: F30-b: next steps say where to run validate
+  ok: F30-c: one line names the folder
+
+================ summary: 5 ok, 0 mismatch   ================

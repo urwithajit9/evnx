@@ -1,0 +1,31 @@
+
+================ T09 ================
+--yes blank, then a rerun
+
+$ evnx init --yes  (output not shown)
+[exit 0]
+  ok: blank (exit 0)
+
+$ evnx init --yes
+  config    .evnx.toml
+
+  evnx init  Set up environment variables for your project
+
+✓ already set up: .env.example and .env are here, and neither was changed
+  Docs: https://docs.evnx.dev/cli/commands/init
+[exit 0]
+  ok: rerun: already set up (exit 0)
+  ok: every file unchanged
+
+$ evnx validate
+  config    .evnx.toml
+
+  evnx validate  Check environment configuration
+
+✓ No required variables declared yet: nothing to check
+✓ All checks passed
+  Docs: https://docs.evnx.dev/cli/commands/validate
+[exit 0]
+  ok: E6 F09-b: nothing required yet (exit 0)
+
+================ summary: 4 ok, 0 mismatch   ================

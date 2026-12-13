@@ -1,0 +1,52 @@
+
+================ T34 ================
+Bad config
+
+$ evnx init --yes --dir a
+Error: parsing <dir>/scenes/T34/a/.evnx.toml: TOML parse error at line 1, column 6
+  |
+1 | [vars
+  |      ^
+invalid table header
+expected `.`, `]`
+
+
+No verdict: evnx did not run. This is not a clean result.
+[exit 2]
+  ok: malformed (exit 2)
+
+$ evnx init --yes --dir b
+Error: parsing <dir>/scenes/T34/b/.evnx.toml: TOML parse error at line 2, column 12
+  |
+2 | env_name = 5
+  |            ^
+invalid type: integer `5`, expected a string
+
+
+No verdict: evnx did not run. This is not a clean result.
+[exit 2]
+  ok: wrong type (exit 2)
+
+$ evnx init --yes --dir c
+  config    c/.evnx.toml
+! <dir>/scenes/T34/c/.evnx.toml: unknown key `defaults.foo` (ignored)
+
+  evnx init  Set up environment variables for your project
+
+  folder    c
+
+✓ Created .env.example (no variables yet)
+✓ Created .env from .env.example
+✓ Created .gitignore with .env, .env~, .env.*, !.env*.example, !.env*.sample, !.env*.template
+  ✓ added an empty [vars] to c/.evnx.toml
+
+Next steps:
+  1. Add variables: evnx add custom NAME=value --dir c (or evnx add --dir c for a menu)
+  2. Commit c/.env.example, c/.gitignore and c/.evnx.toml (the contract validate checks; --no-contract skips it); never commit c/.env
+  3. Check it: cd c && evnx validate
+  Docs: https://docs.evnx.dev/cli/commands/init
+[exit 0]
+  ok: unknown key: warned, kept (exit 0)
+  ok: nothing written beside a broken config
+
+================ summary: 4 ok, 0 mismatch   ================

@@ -1,0 +1,52 @@
+
+================ T06 ================
+Blank set-up (the --yes path writes what interactive Blank writes)
+
+$ evnx init --yes
+
+  evnx init  Set up environment variables for your project
+
+✓ Created .env.example (no variables yet)
+✓ Created .env from .env.example
+✓ Created .gitignore with .env, .env~, .env.*, !.env*.example, !.env*.sample, !.env*.template
+  ✓ created .evnx.toml with an empty [vars]: evnx add records new variables there
+
+Next steps:
+  1. Add variables: evnx add custom NAME=value (or evnx add for a menu)
+  2. Commit .env.example, .gitignore and .evnx.toml (the contract validate checks; --no-contract skips it); never commit .env
+  3. Check it: evnx validate
+  Docs: https://docs.evnx.dev/cli/commands/init
+[exit 0]
+  ok: blank (exit 0)
+
+$ stat -c %a %n .env .env.example
+600 .env
+644 .env.example
+[exit 0]
+
+$ cat .gitignore
+# ── evnx generated ─────────────────────────────────────────
+# Written by evnx. These files may contain secrets — do not commit.
+.env
+.env~
+.env.*
+!.env*.example
+!.env*.sample
+!.env*.template
+[exit 0]
+
+$ cat .evnx.toml
+
+# ── Variable contract ───────────────────────────────────────────────
+# Written by `evnx init` for the variables it set up: `evnx validate`
+# checks the project against it. Review it, then commit it.
+
+[vars]
+[exit 0]
+  ok: .env is 0600
+  ok: F06-b: .gitignore has .env and .env.*, not .env*
+  ok: git ignores .env, keeps the template
+  (interactive: covered by tests/init_pty.rs::blank_from_the_menu)
+  (interactive: covered by tests/init_pty.rs::the_menu_starts_on_blank)
+
+================ summary: 4 ok, 0 mismatch   ================

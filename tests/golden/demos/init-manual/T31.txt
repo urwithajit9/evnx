@@ -1,0 +1,16 @@
+
+================ T31 ================
+Removed flags
+
+$ evnx init -p x
+error: '-p' was removed from 'evnx init' in 0.15.0; use '-C/--dir'
+[exit 2]
+  ok: -p (exit 2)
+
+$ evnx init --path x
+error: '--path' was removed from 'evnx init' in 0.15.0; use '-C/--dir'
+[exit 2]
+  ok: --path (exit 2)
+  ok: nothing written
+
+================ summary: 3 ok, 0 mismatch   ================

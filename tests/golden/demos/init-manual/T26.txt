@@ -1,0 +1,51 @@
+
+================ T26 ================
+--dry-run
+
+$ evnx init --dry-run --with nextjs,stripe
+
+  evnx init  Set up environment variables for your project
+
+Dry run: nothing was written.
+  .env.example: would be created with 6 variables: NEXT_PUBLIC_API_URL, NEXT_PUBLIC_APP_URL, NEXT_PUBLIC_STRIPE_PUBLIC_KEY, STRIPE_PUBLIC_KEY, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET
+  .env: would be created (0600) with 6 variables
+  .gitignore: would add .env, .env~, .env.*, !.env*.example, !.env*.sample, !.env*.template
+  .evnx.toml: would be created with 6 variables in [vars]
+  Docs: https://docs.evnx.dev/cli/commands/init
+[exit 0]
+  ok: a plan, no question (exit 0)
+
+$ evnx init -n --yes
+
+  evnx init  Set up environment variables for your project
+
+Dry run: nothing was written.
+  .env.example: would be created with no variables yet
+  .env: would be created (0600) with 0 variables
+  .gitignore: would add .env, .env~, .env.*, !.env*.example, !.env*.sample, !.env*.template
+  .evnx.toml: would be created with an empty [vars]
+  Docs: https://docs.evnx.dev/cli/commands/init
+[exit 0]
+  ok: blank dry run (exit 0)
+  ok: F26-d: no dangling colon
+
+$ evnx init --dry-run
+
+  evnx init  Set up environment variables for your project
+
+Error: there is no terminal to show the menu on.
+
+Name what you want instead:
+  evnx init --yes --dry-run                     blank files
+  evnx init --yes --dry-run --blueprint <id>    a named stack (evnx init --list-blueprints)
+  evnx init --yes --dry-run --with <a,b,c>      components (evnx init --list-components)
+  evnx init --detect --dry-run                  what the project's manifests declare
+  evnx init --from-source --dry-run             the variables the code reads
+
+evnx stopped before making changes (exit 4). Run one of the commands above.
+[exit 4]
+  ok: nothing named, no terminal (exit 4)
+  ok: E1c: the suggestions keep --dry-run
+  ok: nothing written
+
+================ summary: 6 ok, 0 mismatch   ================
