@@ -265,6 +265,27 @@ pub fn generate_preview(vars: &VarCollection) -> String {
         lines.push(format!("  Categories: {}", categories.join(", ")));
     }
 
+    // F15-c (0.16.2): the names, so the question can be answered. "4
+    // variables / framework ×4" did not say which four, and a NextAuth secret
+    // nobody wanted was only seen after the yes.
+    let mut by_category: std::collections::BTreeMap<&str, Vec<&str>> = Default::default();
+    for (name, meta) in &vars.vars {
+        by_category
+            .entry(meta.category.as_deref().unwrap_or("General"))
+            .or_default()
+            .push(name);
+    }
+    for (category, names) in &mut by_category {
+        names.sort_unstable();
+        lines.push(format!("    {category}: {}", names.join(", ")));
+    }
+    if !vars.ci_secrets.is_empty() {
+        lines.push(format!(
+            "    Set in CI, as comments only: {}",
+            vars.ci_secrets.join(", ")
+        ));
+    }
+
     lines.join("\n")
 }
 

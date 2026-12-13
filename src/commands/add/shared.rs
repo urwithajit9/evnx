@@ -932,6 +932,21 @@ fn json_doc(plan: &Plan, dry_run: bool, applied: &Applied, extra: &JsonExtra) ->
         },
         "contract": extra.contract,
         "notices": Vec::<String>::new(),
+        // 0.16.2 (F27-b), as `init --json`: what happened to each file.
+        "template_action": if !plan.to_example.vars.is_empty() || plan.writes_ci_block() {
+            if extra.template_existed { "appended" } else { "created" }
+        } else {
+            "unchanged"
+        },
+        "gitignore_action": match (
+            dry_run || applied.env_created || plan.create_env_file,
+            extra.gitignore.is_empty(),
+            extra.gitignore_existed,
+        ) {
+            (true, false, true) => "appended",
+            (true, false, false) => "created",
+            _ => "unchanged",
+        },
     })
 }
 
@@ -940,6 +955,9 @@ pub struct JsonExtra {
     /// What `.gitignore` gains if this run creates `.env`.
     gitignore: Vec<String>,
     contract: serde_json::Value,
+    /// The template and `.gitignore` existed before this run.
+    template_existed: bool,
+    gitignore_existed: bool,
 }
 
 impl JsonExtra {
@@ -954,6 +972,8 @@ impl JsonExtra {
             contract: crate::commands::spec::writeback::pending(output_path, &plan.recordable())?
                 .0
                 .json(),
+            template_existed: plan.template.path(output_path).exists(),
+            gitignore_existed: output_path.join(".gitignore").exists(),
         })
     }
 }

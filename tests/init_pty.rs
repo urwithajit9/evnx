@@ -100,6 +100,8 @@ fn architect_from_the_menu_equals_with() {
     run.press(&[ENTER]); // JavaScript / TypeScript
     run.wait_for("Select your framework");
     run.press(&[DOWN, ENTER]); // Vite
+    run.wait_for("Filter services");
+    run.press(&[ENTER]); // E5 (F37-b): no filter, every service
     run.wait_for("Select services you'll use");
     // Supabase is the 6th item, Clerk the 13th (Down ×5, then ×7 more): Neon
     // joined the end of the databases in 0.10.16 (IN-14).
@@ -304,6 +306,13 @@ fn escape_cancels_at_every_prompt() {
         } else {
             run.press(&[ESC]);
         }
+        // E5 (F37-a, 0.16.2): in the Blueprint list and Architect, Esc goes
+        // back to the mode menu; a second Esc there leaves.
+        if keys.first() == Some(&DOWN) && !*yes_no {
+            std::thread::sleep(std::time::Duration::from_millis(150));
+            run.wait_for("How do you want to start?");
+            run.press(&[ESC]);
+        }
         let (rest, code) = run.finish();
 
         assert_eq!(code, 0, "{label}");
@@ -398,6 +407,8 @@ fn architect_lists_show_names_not_ids() {
     run.press(&[ENTER]); // JavaScript / TypeScript
     run.wait_for("Select your framework");
     run.press(&[ENTER]); // Next.js
+    run.wait_for("Filter services");
+    run.press(&[ENTER]); // E5 (F37-b): no filter, every service
     run.wait_for("Select services you'll use");
     run.press(&[ENTER]); // none
     run.wait_for("Select deployment/infrastructure");
@@ -582,4 +593,56 @@ fn t_i303_without_ci_a_missing_terminal_is_the_reason() {
         err.contains("there is no terminal to show the menu on"),
         "{err}"
     );
+}
+
+/// E5 (F37-a, 0.16.2): Esc in Architect or the Blueprint list goes back to
+/// the mode menu instead of quitting; Esc there then leaves, writing nothing.
+#[test]
+fn esc_in_a_mode_goes_back_to_the_menu() {
+    let d = TempDir::new().unwrap();
+    let mut run = run_init(d.path(), &[]);
+
+    run.wait_for("How do you want to start?");
+    run.press(&[DOWN, DOWN, ENTER]); // Architect
+    run.wait_for("Select your primary language");
+    run.press(&[ESC]);
+    run.wait_for("How do you want to start?");
+    run.press(&[DOWN, ENTER]); // Blueprint
+    run.wait_for("Choose a stack blueprint");
+    run.press(&[ESC]);
+    run.wait_for("How do you want to start?");
+    run.press(&[ESC]);
+    let (rest, code) = run.finish();
+    assert_eq!(code, 0);
+    assert!(rest.contains("Aborted. Nothing was written."), "{rest}");
+    assert!(!d.path().join(".env.example").exists());
+}
+
+/// E5 (F37-b, 0.16.2): the services list can be filtered first.
+#[test]
+fn the_services_list_can_be_filtered() {
+    let d = TempDir::new().unwrap();
+    let mut run = run_init(d.path(), &[]);
+
+    run.wait_for("How do you want to start?");
+    run.press(&[DOWN, DOWN, ENTER]); // Architect
+    run.wait_for("Select your primary language");
+    run.press(&[ENTER]);
+    run.wait_for("Select your framework");
+    run.press(&[ENTER]);
+    run.wait_for("Filter services");
+    run.type_line("stripe");
+    let shown = run.wait_for("Select services you'll use");
+    let list = run.wait_for("Stripe");
+    let all = format!("{shown}{list}");
+    assert!(!all.contains("PostgreSQL"), "{all}");
+    run.press(&[" ", ENTER]); // Stripe
+    run.wait_for("Select deployment/infrastructure");
+    run.press(&[ENTER]);
+    run.wait_for("Write .env.example");
+    run.press(&["y", ENTER]);
+    let (_, code) = run.finish();
+    assert_eq!(code, 0);
+    let example = std::fs::read_to_string(d.path().join(".env.example")).unwrap();
+    assert!(example.contains("STRIPE_SECRET_KEY="), "{example}");
 }

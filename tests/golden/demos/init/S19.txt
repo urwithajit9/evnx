@@ -18,12 +18,16 @@ Available blueprints:
   django_enterprise      Django Secure (Django + Postgres + RabbitMQ + Redis)
   firebase_mobile        App Backend (Node + Firebase)
   content_marketing      SEO Content Stack (Nuxt + S3 + Stripe)
+
+evnx stopped before making changes (exit 2). Run one of the commands above.
 [exit 2]
   ok: unknown blueprint (exit 2)
   ok: FIXED I-235 (R-init): a prefix of mern_v2 is suggested, by the component matcher
 
 $ evnx init --with t3_modern --yes
 Error: t3_modern is a blueprint: use --blueprint t3_modern
+
+evnx stopped before making changes (exit 2). Run one of the commands above.
 [exit 2]
   ok: a blueprint id given to --with (exit 2)
   ok: FIXED I-235 (R-init): a blueprint id in --with names --blueprint t3_modern

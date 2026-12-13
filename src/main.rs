@@ -258,18 +258,20 @@ fn run() -> Result<Verdict, EvnxError> {
     // folder a project of its own and reads nothing from a config above it,
     // so naming that config ("config ../../.evnx.toml") said the wrong file.
     let init_elsewhere = match &cli.command {
-        Commands::Init(a) if !a.list_components => loaded.source.as_deref().is_some_and(|s| {
-            let target = a
-                .dir
-                .dir
-                .clone()
-                .unwrap_or_else(|| std::path::PathBuf::from("."));
-            !target.join(evnx::core::config::PROJECT_FILE).is_file()
-                || !evnx::core::safe_write::same_file(
-                    s,
-                    &target.join(evnx::core::config::PROJECT_FILE),
-                )
-        }),
+        Commands::Init(a) if !a.list_components && !a.list_blueprints => {
+            loaded.source.as_deref().is_some_and(|s| {
+                let target = a
+                    .dir
+                    .dir
+                    .clone()
+                    .unwrap_or_else(|| std::path::PathBuf::from("."));
+                !target.join(evnx::core::config::PROJECT_FILE).is_file()
+                    || !evnx::core::safe_write::same_file(
+                        s,
+                        &target.join(evnx::core::config::PROJECT_FILE),
+                    )
+            })
+        }
         _ => false,
     };
     if let Some(source) = loaded.source.as_ref().filter(|_| !init_elsewhere) {
@@ -326,6 +328,7 @@ fn run() -> Result<Verdict, EvnxError> {
                 blueprint,
                 with,
                 list_components,
+                list_blueprints,
                 detect,
                 from_source,
                 force,
@@ -353,20 +356,22 @@ fn run() -> Result<Verdict, EvnxError> {
             // A bare `evnx.toml` there is still read, so it is refused with
             // its rename hint before anything is written (I-298).
             let bare = Path::new(&path).join("evnx.toml");
-            let target_config = if list_components || (!own.is_file() && !bare.is_file()) {
-                evnx::core::config::Config::default()
-            } else {
-                match commands::init::target_config(Path::new(&path), config_source.as_deref()) {
-                    Ok(loaded) => loaded.config,
-                    Err(e) => {
-                        let error = EvnxError::Config(e);
-                        if json {
-                            evnx::core::error::emit_json(&error);
+            let target_config =
+                if list_components || list_blueprints || (!own.is_file() && !bare.is_file()) {
+                    evnx::core::config::Config::default()
+                } else {
+                    match commands::init::target_config(Path::new(&path), config_source.as_deref())
+                    {
+                        Ok(loaded) => loaded.config,
+                        Err(e) => {
+                            let error = EvnxError::Config(e);
+                            if json {
+                                evnx::core::error::emit_json(&error);
+                            }
+                            return Err(error);
                         }
-                        return Err(error);
                     }
-                }
-            };
+                };
             commands::init::run(commands::init::InitOptions {
                 path,
                 yes,
@@ -374,6 +379,7 @@ fn run() -> Result<Verdict, EvnxError> {
                 blueprint,
                 with,
                 list_components,
+                list_blueprints,
                 detect_flag: detect,
                 from_source,
                 verbose: cli.verbose,

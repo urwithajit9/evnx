@@ -29,6 +29,7 @@ $ bash -c 'evnx' init --with stripe </dev/null
 3 variables
   • service ×3
   Categories: Payments
+    Payments: STRIPE_PUBLIC_KEY, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET
 Error: there is no terminal to ask on.
 
 Add --yes to write without asking:

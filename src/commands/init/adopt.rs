@@ -20,7 +20,9 @@
 //!   shared `required` rule (WP-6 Q3).
 //! - The `.gitignore` entries git does not already have.
 //!
-//! No env file and no template is changed or created (WP-6 Q1, Q2).
+//! No env file and no template is changed (WP-6 Q1, Q2). With no template,
+//! one is created from the env file's names, values replaced by
+//! placeholders (0.16.2, F29-a).
 
 use std::path::Path;
 
@@ -173,9 +175,21 @@ pub(crate) fn handle(target: &Target, opts: WriteOptions, found: &Found) -> Resu
         no_contract: target.no_contract,
         ..adopted
     };
-    let has_template = adopted.template_path().is_file();
-    let vars = if has_template {
+    // E5 (F29-a, 0.16.2): with no template, one is made from the env file's
+    // names, values replaced as `evnx sync` replaces them (numbers become 0,
+    // switches false, everything else a placeholder). A teammate cloning the
+    // repository had nothing to copy from, and no [vars] were recorded.
+    let had_template = adopted.template_path().is_file();
+    let generated = if had_template {
+        None
+    } else {
+        template_from_env(&adopted)?
+    };
+    let has_template = had_template || generated.is_some();
+    let vars = if had_template {
         shared::template_vars(&adopted)?
+    } else if let Some(text) = &generated {
+        vars_of(text)
     } else {
         crate::schema::models::VarCollection::default()
     };
@@ -183,6 +197,14 @@ pub(crate) fn handle(target: &Target, opts: WriteOptions, found: &Found) -> Resu
     let planned = if opts.dry_run || opts.json {
         let mut p = super::report::plan_keep(&adopted, &vars)?;
         p.defaults = Some(name.clone());
+        if generated.is_some() {
+            p.template_action = super::report::TemplateAction::Create;
+            p.added = {
+                let mut n: Vec<String> = vars.vars.keys().cloned().collect();
+                n.sort();
+                n
+            };
+        }
         if !has_template {
             p.contract = super::report::ContractPlan {
                 action: "unchanged",
@@ -204,6 +226,11 @@ pub(crate) fn handle(target: &Target, opts: WriteOptions, found: &Found) -> Resu
 
     // Every file first, then every line (RM-03).
     let config = set_default(&adopted, &name)?;
+    if let Some(text) = &generated {
+        let w = crate::core::safe_write::write_shared(adopted.template_path(), text.as_bytes())
+            .with_context(|| format!("Failed to write {}", adopted.template_name()))?;
+        crate::core::safe_write::report(&w);
+    }
     shared::warn_template_secrets(&adopted);
     let gitignore_line = shared::update_gitignore(&target.root)?;
     let template = adopted.template_name().to_string();
@@ -213,10 +240,14 @@ pub(crate) fn handle(target: &Target, opts: WriteOptions, found: &Found) -> Resu
             ui::say(line);
         }
         ui::success(format!(
-            "adopted {env}: {} sets [defaults] env_name = \"{name}\"",
+            "Adopted {env}: {} sets [defaults] env_name = \"{name}\"",
             ui::short_path(&config)
         ));
-        if has_template {
+        if generated.is_some() {
+            ui::success(format!(
+                "Created {template} from the names in {env} (placeholders, no values); no env file was changed"
+            ));
+        } else if has_template {
             ui::info(format!(
                 "{template} is its template; no env file was changed"
             ));
@@ -243,6 +274,56 @@ pub(crate) fn handle(target: &Target, opts: WriteOptions, found: &Found) -> Resu
     }
     shared::emit(planned.as_ref(), opts, &target.root)?;
     Ok(Outcome::KeptExisting)
+}
+
+/// A template for `target`'s env file: its names in file order, each value
+/// as `evnx sync` would write it to a template. `None` when the env file has
+/// no names.
+fn template_from_env(target: &Target) -> Result<Option<String>> {
+    let env_path = target.root.join(&target.env_file);
+    let Some(map) = crate::commands::add::shared::read_assignments(&env_path)? else {
+        return Ok(None);
+    };
+    if map.is_empty() {
+        return Ok(None);
+    }
+    let config = crate::core::placeholder::PlaceholderConfig::default();
+    let mut text = format!(
+        "# Template for {}, made by evnx init from its names. Values are placeholders.\n\n",
+        target.env_file
+    );
+    for (key, value) in &map {
+        let v = crate::core::placeholder::generate_placeholder(key, Some(value.expose()), &config);
+        text.push_str(&crate::core::envfile::line(key, &v));
+        text.push('\n');
+    }
+    Ok(Some(text))
+}
+
+/// The variables of a template's text, with the shared `required` rule.
+fn vars_of(text: &str) -> crate::schema::models::VarCollection {
+    let mut vars = crate::schema::models::VarCollection::default();
+    for line in text.lines() {
+        let t = line.trim();
+        if t.is_empty() || t.starts_with('#') {
+            continue;
+        }
+        let Some((k, v)) = t.split_once('=') else {
+            continue;
+        };
+        let (k, v) = (k.trim(), v.trim().trim_matches('"'));
+        vars.vars.insert(
+            k.to_string(),
+            crate::schema::models::VarMetadata {
+                example_value: v.to_string(),
+                description: None,
+                category: None,
+                required: crate::commands::spec::infer::required(k, v),
+                source: crate::schema::models::VarSource::BlueprintOverride,
+            },
+        );
+    }
+    vars
 }
 
 /// `[defaults] env_name = "<name>"` in the `.evnx.toml` this project's

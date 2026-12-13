@@ -93,6 +93,26 @@ pub fn list_blueprints() -> Vec<(&'static str, &'static str)> {
 /// copy matched by edit distance only, so `mern` (for `mern_v2`) got no hint;
 /// add's copy gave none at all. Now both use [`crate::utils::string::suggest`],
 /// the rule `--with` uses for components.
+/// The blueprint id `input` means: the id in any case (`T3_MODERN`), or the
+/// display name in any case, whole or up to its " (" (`T3 Turbo`). F12-a,
+/// F12-b (0.16.2): both were "Unknown blueprint", the first with no near match.
+pub fn resolve_blueprint(input: &str) -> Option<&'static str> {
+    let wanted = input.trim().to_lowercase();
+    if wanted.is_empty() {
+        return None;
+    }
+    let all = list_blueprints();
+    all.iter()
+        .find(|(id, _)| id.to_lowercase() == wanted)
+        .or_else(|| {
+            all.iter().find(|(_, name)| {
+                let name = name.to_lowercase();
+                name == wanted || name.split(" (").next() == Some(wanted.as_str())
+            })
+        })
+        .map(|(id, _)| *id)
+}
+
 pub fn unknown_blueprint(id: &str) -> String {
     let blueprints = list_blueprints();
     let ids: Vec<&str> = blueprints.iter().map(|(bid, _)| *bid).collect();

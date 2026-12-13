@@ -40,6 +40,11 @@ Options:
           
           With --json, the list as one JSON document. `--yes` is accepted and changes nothing: listing never asks.
 
+      --list-blueprints
+          Print every blueprint `--blueprint` accepts, with its components, and exit.
+          
+          With --json, the list as one JSON document. Each blueprint is a shorthand for a `--with` list, shown beside it.
+
       --detect
           Accept what the project declares, without asking.
           

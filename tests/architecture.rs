@@ -704,6 +704,10 @@ const EXPOSE_ALLOW: &[(&str, &str)] = &[
         "commands/template.rs",
         "template renders values into the output",
     ),
+    (
+        "commands/init/adopt.rs",
+        "adoption writes a template from an env file (0.16.2, F29-a): each value goes through generate_placeholder, which keeps a placeholder, 0 or false, never the value",
+    ),
 ];
 
 /// `expose()` is the only way to read a `Secret`. It may appear only in files

@@ -310,3 +310,139 @@ fn a_reincluded_env_is_not_reported_as_set_up() {
         "{text}"
     );
 }
+
+// ── E5 (0.16.2): feature items, owner decision 2026-12-13 ─────────────
+
+/// F03-a, F12-e: the blueprints can be listed, with the components each
+/// stands for, and --list-components points at them.
+#[test]
+fn list_blueprints_lists_ids_names_and_components() {
+    let d = TempDir::new().unwrap();
+    let out = init_in(d.path(), &["--list-blueprints", "--json"]);
+    assert_eq!(out.status.code(), Some(0), "{}", text_of(&out));
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let t3 = v["blueprints"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| b["id"] == "t3_modern")
+        .expect("t3_modern listed");
+    assert_eq!(t3["components"][0], "nextjs");
+    let text = text_of(&init_in(d.path(), &["--list-blueprints"]));
+    assert!(text.contains("--with nextjs,"), "{text}");
+    let text = text_of(&init_in(d.path(), &["--list-components"]));
+    assert!(text.contains("evnx init --list-blueprints"), "{text}");
+}
+
+/// F12-a, F12-b, F12-c: ids in any case and display names are accepted; an
+/// empty id is "needs an id", not six unrelated suggestions.
+#[test]
+fn blueprint_ids_in_any_case_and_names_are_accepted() {
+    let d = TempDir::new().unwrap();
+    for b in ["T3_MODERN", "t3_modern", "MERN API"] {
+        let out = init_in(d.path(), &["--blueprint", b, "--yes", "--dry-run"]);
+        assert_eq!(out.status.code(), Some(0), "{b}: {}", text_of(&out));
+    }
+    let out = init_in(d.path(), &["--blueprint", "", "--yes"]);
+    assert_eq!(out.status.code(), Some(2));
+    let text = text_of(&out);
+    assert!(text.contains("--blueprint needs an id"), "{text}");
+    assert!(!text.contains("Did you mean"), "{text}");
+}
+
+/// F38-c: brand names work where the id adds a word.
+#[test]
+fn brand_names_are_aliases() {
+    let d = TempDir::new().unwrap();
+    let out = init_in(d.path(), &["--with", "resend,openai", "--yes"]);
+    assert_eq!(out.status.code(), Some(0), "{}", text_of(&out));
+}
+
+/// F27-b: the JSON says what happened to the template and .gitignore.
+#[test]
+fn json_says_what_happened_to_the_template() {
+    let d = TempDir::new().unwrap();
+    let out = init_in(d.path(), &["--with", "redis", "--yes", "--json"]);
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(v["template_action"], "created");
+    assert_eq!(v["gitignore_action"], "created");
+}
+
+/// F10-b: a comment above a name in a kept template is its description.
+#[test]
+fn template_comments_become_descriptions() {
+    let d = TempDir::new().unwrap();
+    std::fs::write(
+        d.path().join(".env.example"),
+        "# Stripe secret key (from the dashboard)\nSTRIPE_SECRET_KEY=\n\n# ── App ──\nPORT=3000\n",
+    )
+    .unwrap();
+    assert_eq!(init_in(d.path(), &["--yes"]).status.code(), Some(0));
+    let toml = std::fs::read_to_string(d.path().join(".evnx.toml")).unwrap();
+    assert!(
+        toml.contains("description = \"Stripe secret key (from the dashboard)\""),
+        "{toml}"
+    );
+    let port = toml.split("[vars.PORT]").nth(1).unwrap();
+    assert!(
+        !port.lines().take(3).any(|l| l.starts_with("description")),
+        "{toml}"
+    );
+}
+
+/// F29-a: adopting an env file with no template creates one from its names,
+/// with no values, and records [vars].
+#[test]
+fn adoption_creates_a_template_from_the_names() {
+    let d = TempDir::new().unwrap();
+    std::fs::write(
+        d.path().join(".env.development"),
+        "DATABASE_URL=postgres://u:realpw@db/app\nSTRIPE_SECRET_KEY=sk_test_abc\n",
+    )
+    .unwrap();
+    let out = init_in(d.path(), &["--yes"]);
+    assert_eq!(out.status.code(), Some(0), "{}", text_of(&out));
+    let example = std::fs::read_to_string(d.path().join(".env.example")).unwrap();
+    assert!(example.contains("STRIPE_SECRET_KEY="), "{example}");
+    assert!(
+        !example.contains("realpw") && !example.contains("sk_test_abc"),
+        "{example}"
+    );
+    let toml = std::fs::read_to_string(d.path().join(".evnx.toml")).unwrap();
+    assert!(toml.contains("[vars.STRIPE_SECRET_KEY]"), "{toml}");
+}
+
+/// F23-c: a read whose name is computed is located, not skipped silently.
+#[test]
+fn from_source_names_dynamic_reads() {
+    let d = TempDir::new().unwrap();
+    std::fs::create_dir(d.path().join("src")).unwrap();
+    std::fs::write(
+        d.path().join("src/app.js"),
+        "const a = process.env.API_URL;\nconst k = 'X';\nconst b = process.env[k];\n",
+    )
+    .unwrap();
+    let text = text_of(&init_in(d.path(), &["--from-source", "--yes"]));
+    assert!(text.contains("1 dynamic read at src/app.js:3"), "{text}");
+}
+
+/// F24-b: a prefixed name gets what the catalogue knows about the rest.
+#[test]
+fn from_source_infers_a_prefixed_name() {
+    let d = TempDir::new().unwrap();
+    std::fs::create_dir(d.path().join("src")).unwrap();
+    std::fs::write(
+        d.path().join("src/s.py"),
+        "from pydantic_settings import BaseSettings, SettingsConfigDict\n\
+         class S(BaseSettings):\n    model_config = SettingsConfigDict(env_prefix=\"APP_\")\n    database_url: str\n",
+    )
+    .unwrap();
+    assert_eq!(
+        init_in(d.path(), &["--from-source", "--yes"]).status.code(),
+        Some(0)
+    );
+    let toml = std::fs::read_to_string(d.path().join(".evnx.toml")).unwrap();
+    let entry = toml.split("[vars.APP_DATABASE_URL]").nth(1).unwrap();
+    let entry: String = entry.lines().take(6).collect::<Vec<_>>().join("\n");
+    assert!(entry.contains("format = \"url\""), "{entry}");
+}

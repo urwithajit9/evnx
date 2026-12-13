@@ -3293,6 +3293,15 @@ pub struct InitArgs {
     #[arg(long, conflicts_with_all = ["with", "blueprint"])]
     pub list_components: bool,
 
+    /// Print every blueprint `--blueprint` accepts, with its components,
+    /// and exit.
+    ///
+    /// With --json, the list as one JSON document. Each blueprint is a
+    /// shorthand for a `--with` list, shown beside it.
+    // E5 (F03-a, F12-e): the only way to see the ids was a wrong id.
+    #[arg(long, conflicts_with_all = ["with", "blueprint", "list_components"])]
+    pub list_blueprints: bool,
+
     /// Accept what the project declares, without asking.
     ///
     /// Run interactively with no flags, `init` reads `package.json`,

@@ -36,6 +36,8 @@ pub struct InitOptions {
     pub blueprint: Option<String>,
     pub with: Vec<String>,
     pub list_components: bool,
+    /// `--list-blueprints` (E5).
+    pub list_blueprints: bool,
     pub detect_flag: bool,
     pub from_source: bool,
     pub verbose: bool,
@@ -71,6 +73,7 @@ pub fn run(options: InitOptions) -> Result<()> {
         blueprint,
         with,
         list_components,
+        list_blueprints,
         detect_flag,
         from_source,
         verbose,
@@ -87,6 +90,9 @@ pub fn run(options: InitOptions) -> Result<()> {
     // component" error tells people to run.
     if list_components {
         return components::list(json);
+    }
+    if list_blueprints {
+        return self::blueprint::list(json);
     }
 
     // `--json` never asks, as for `add`: a question would land in the middle
@@ -127,6 +133,12 @@ pub fn run(options: InitOptions) -> Result<()> {
 
     // Said before the banner: a stack or component that does not exist is an
     // argument problem, not a run that started and failed (WP-10).
+    // F12-a, F12-b: `T3_MODERN` and `T3 Turbo` mean `t3_modern`.
+    let blueprint = blueprint.map(|b| {
+        crate::schema::loader::resolve_blueprint(&b)
+            .map(str::to_string)
+            .unwrap_or(b)
+    });
     check_choices(&with, blueprint.as_deref())?;
     // `--with nextjs,` and `--with " nextjs"`: the names, without the empty
     // items and the spaces, so "from 1 component" counts what was named.
@@ -263,34 +275,14 @@ pub fn run(options: InitOptions) -> Result<()> {
             )));
         }
 
-        let modes = [
-            "Blank      — create empty .env files",
-            "Blueprint  — use a pre-configured stack",
-            "Architect  — build a custom stack",
-        ];
-
-        let selection = Select::with_theme(&crate::utils::prompt::MENU)
-            .with_prompt("How do you want to start?")
-            .items(&modes)
-            // Blank, not Blueprint (DQ-6). Enter-Enter used to write a 27-variable
-            // T3 stack into whatever directory this was run in.
-            .default(0)
-            .interact_opt()?;
-
         // Esc or q: leave before anything is written, the same way every
         // other prompt in init now does.
-        let Some(selection) = selection else {
+        let Some(mode) = menu_mode()? else {
             shared::aborted();
             print_docs_hint(&docs::INIT);
             return Ok(());
         };
-
-        match selection {
-            0 => Mode::Blank,
-            1 => Mode::Blueprint,
-            2 => Mode::Architect,
-            _ => Mode::Blank,
-        }
+        mode
     };
 
     // Which `validate` the next steps name: plain when the env file init
@@ -317,13 +309,28 @@ pub fn run(options: InitOptions) -> Result<()> {
     };
 
     // Step 2: Route to handler
-    let outcome = match mode {
-        Mode::Blank => blank::handle(&target, opts, verbose)?,
-        Mode::Components => components::handle(&target, opts, verbose, &with)?,
-        Mode::Detected => components::handle_detected(&target, opts, verbose, &detected)?,
-        Mode::Blueprint => self::blueprint::handle(&target, opts, verbose, blueprint.as_deref())?,
-        Mode::Architect => architect::handle(&target, opts, verbose)?,
+    let run_mode = |mode: Mode| -> Result<shared::Outcome> {
+        Ok(match mode {
+            Mode::Blank => blank::handle(&target, opts, verbose)?,
+            Mode::Components => components::handle(&target, opts, verbose, &with)?,
+            Mode::Detected => components::handle_detected(&target, opts, verbose, &detected)?,
+            Mode::Blueprint => {
+                self::blueprint::handle(&target, opts, verbose, blueprint.as_deref())?
+            }
+            Mode::Architect => architect::handle(&target, opts, verbose)?,
+        })
     };
+    let mut outcome = run_mode(mode)?;
+    // E5 (F37-a): Esc in the Blueprint list or a step of Architect goes back
+    // to the mode menu; it used to quit, and a wrong pick meant starting over.
+    while outcome == shared::Outcome::Back {
+        let Some(mode) = menu_mode()? else {
+            shared::aborted();
+            print_docs_hint(&docs::INIT);
+            return Ok(());
+        };
+        outcome = run_mode(mode)?;
+    }
 
     // ⚠️ "Next steps: Edit .env" only when something was written. It used to
     // print after "Aborted." and after the user kept their own template, both
@@ -431,7 +438,7 @@ fn shell_word(s: &str) -> String {
 /// Refuse a `--blueprint` or `--with` that names nothing evnx knows, before
 /// anything is printed. The messages are the ones the mode handlers give.
 fn check_choices(with: &[String], blueprint: Option<&str>) -> Result<()> {
-    use crate::core::verdict::usage;
+    use crate::core::verdict::stopped;
     // E1e: `--with ""` and `--with " "` named no component, and went on to
     // write a blank project with "0 variables from 1 component" (F14-a). A
     // script that passes `--with "$COMPONENTS"` with the variable unset must
@@ -444,12 +451,21 @@ fn check_choices(with: &[String], blueprint: Option<&str>) -> Result<()> {
              See them all:\n  evnx init --list-components",
         ));
     }
+    // E4 (F12-d, F28-c): these end with the stop line every init refusal
+    // shares; they were usage errors with no word that nothing was written.
     if let Some(id) = blueprint {
+        // F12-c: an empty id is a missing one, not an unknown one with six
+        // unrelated "did you mean" ids.
+        if id.trim().is_empty() {
+            return Err(stopped(
+                "--blueprint needs an id.\n\nSee them all:\n  evnx init --list-blueprints",
+            ));
+        }
         if crate::schema::loader::get_blueprint(id).is_none() {
             if crate::schema::component::find(id)?.is_some() {
-                return Err(usage(format!("{id} is a component: use --with {id}")));
+                return Err(stopped(format!("{id} is a component: use --with {id}")));
             }
-            return Err(usage(crate::schema::loader::unknown_blueprint(id)));
+            return Err(stopped(crate::schema::loader::unknown_blueprint(id)));
         }
     }
     for id in with {
@@ -457,12 +473,16 @@ fn check_choices(with: &[String], blueprint: Option<&str>) -> Result<()> {
         if crate::schema::component::find(id)?.is_none()
             && crate::schema::loader::get_blueprint(id).is_some()
         {
-            return Err(usage(format!("{id} is a blueprint: use --blueprint {id}")));
+            return Err(stopped(format!(
+                "{id} is a blueprint: use --blueprint {id}"
+            )));
         }
     }
     if !with.is_empty() {
         crate::schema::component::resolve(with).map_err(|e| {
-            crate::core::verdict::usage(format!("Failed to resolve components: {e:#}"))
+            // F14-c: "Failed to resolve components:" read like an internal
+            // failure; the message is the unknown name and its near matches.
+            stopped(format!("{e:#}"))
         })?;
     }
     Ok(())
@@ -478,6 +498,27 @@ enum Mode {
     /// A named stack, which is a shorthand for a component list.
     Blueprint,
     Architect,
+}
+
+/// The mode menu; `None` when it was cancelled (Esc or q).
+fn menu_mode() -> Result<Option<Mode>> {
+    let modes = [
+        "Blank      — create empty .env files",
+        "Blueprint  — use a pre-configured stack",
+        "Architect  — build a custom stack",
+    ];
+    let selection = Select::with_theme(&crate::utils::prompt::MENU)
+        .with_prompt("How do you want to start?")
+        .items(&modes)
+        // Blank, not Blueprint (DQ-6). Enter-Enter used to write a 27-variable
+        // T3 stack into whatever directory this was run in.
+        .default(0)
+        .interact_opt()?;
+    Ok(selection.map(|s| match s {
+        1 => Mode::Blueprint,
+        2 => Mode::Architect,
+        _ => Mode::Blank,
+    }))
 }
 
 fn print_init_header(root: &Path) {

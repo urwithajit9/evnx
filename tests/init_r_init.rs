@@ -235,20 +235,18 @@ fn t_i236_a_destructuring_from_another_object_is_not_a_read() {
 
 /// The blueprint ids, from the unknown-blueprint list.
 fn blueprints() -> Vec<String> {
+    // `--list-blueprints` since 0.16.2 (E5); the unknown-id list now ends with
+    // the shared stop line.
     let out = run(
         std::path::Path::new("."),
-        &["init", "--blueprint", "x", "--yes"],
+        &["init", "--list-blueprints", "--json"],
     );
-    let ids: Vec<String> = out
-        .all()
-        .lines()
-        .skip_while(|l| !l.starts_with("Available blueprints:"))
-        .skip(1)
-        .filter_map(|l| l.split_whitespace().next().map(str::to_string))
-        .take_while(|id| {
-            id.chars()
-                .all(|c| c.is_ascii_lowercase() || c == '_' || c.is_ascii_digit())
-        })
+    let v: serde_json::Value = serde_json::from_str(&out.stdout).expect("JSON");
+    let ids: Vec<String> = v["blueprints"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| b["id"].as_str().unwrap().to_string())
         .collect();
     assert!(ids.len() >= 10, "{ids:?}");
     ids

@@ -324,7 +324,7 @@ fn named_only_init_adopts_and_validate_then_needs_no_flags() {
 
     let out = l.evnx(&["init", "--yes"]);
     out.assert_code(0);
-    out.assert_contains("adopted .env.prod");
+    out.assert_contains("Adopted .env.prod");
     out.assert_not_contains("Generate");
     let toml = l.read(".evnx.toml");
     assert!(toml.contains("[defaults]\nenv_name = \"prod\""), "{toml}");
@@ -386,7 +386,7 @@ fn several_named_env_files_need_env_name_to_adopt() {
     out.assert_contains("evnx init --yes --env-name prod");
     let out = l.evnx(&["init", "--yes", "--env-name", "staging"]);
     out.assert_code(0);
-    out.assert_contains("adopted .env.staging");
+    out.assert_contains("Adopted .env.staging");
     assert!(l.read(".evnx.toml").contains("env_name = \"staging\""));
 }
 

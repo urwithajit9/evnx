@@ -111,6 +111,9 @@ pub struct Scan {
     /// The walk stopped at [`MAX_FILES`]. Said out loud, because a partial scan
     /// reported as complete would call variables "unused" that it never saw.
     pub truncated: bool,
+    /// Where the code reads a variable whose name is computed
+    /// (`process.env[key]`): the documented blind spot, located (E5, F23-c).
+    pub dynamic: Vec<String>,
 }
 
 /// Values `import.meta.env` carries that the framework fills itself (I-246):
@@ -162,6 +165,22 @@ pub fn scan(root: &Path) -> Result<Scan> {
         r#"(?x) ^ \s* (?: , | [\)\]] \s* (?: \.\s*(?:unwrap_or|ok\s*\(\s*\)) | \|\| | \?\? ) | \|\| | \?\? )"#,
     )?;
 
+    // E5 (F23-c): a read whose name is not a literal. Nothing to propose,
+    // but where the blind spot is in this code is worth saying.
+    let dynamic_read = Regex::new(
+        r#"(?x)
+        process\.env\[\s*[A-Za-z_$`]
+        | import\.meta\.env\[\s*[A-Za-z_$`]
+        | Bun\.env\[\s*[A-Za-z_$`]
+        | os\.environ\[\s*[A-Za-z_]
+        | os\.environ\.get\(\s*[A-Za-z_]
+        | os\.getenv\(\s*[A-Za-z_]
+        | env::var(?:_os)?\s*\(\s*[A-Za-z_&]
+        | os\.Getenv\(\s*[A-Za-z_]
+        "#,
+    )?;
+    let mut dynamic: Vec<String> = Vec::new();
+
     // Keyed by name so the first sighting wins and repeats collapse.
     let mut found: BTreeMap<String, SourceVar> = BTreeMap::new();
     // Per name: whether every read seen so far had a default.
@@ -192,6 +211,9 @@ pub fn scan(root: &Path) -> Result<Scan> {
 
         for (n, line) in text.lines().enumerate() {
             let at = format!("{relative}:{}", n + 1);
+            if dynamic_read.is_match(line) {
+                dynamic.push(at.clone());
+            }
 
             for caps in direct.captures_iter(line) {
                 // The one group that matched: each alternative has its own.
@@ -282,6 +304,7 @@ pub fn scan(root: &Path) -> Result<Scan> {
         files_scanned: files.len(),
         symlinked_dirs_skipped: walk.symlinked_dirs_skipped,
         truncated: walk.truncated,
+        dynamic,
     })
 }
 

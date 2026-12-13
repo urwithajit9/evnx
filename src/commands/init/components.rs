@@ -125,9 +125,15 @@ pub fn list(json: bool) -> Result<()> {
     }
     print_catalogue()?;
     println!(
-        "\n  {}  evnx init --with {}\n",
+        "\n  {}  evnx init --with {}",
         glyph::ARROW.dimmed(),
         "nextjs,postgresql,stripe".dimmed()
+    );
+    // F03-a: a pointer to the named stacks.
+    println!(
+        "  {}  {}\n",
+        glyph::ARROW.dimmed(),
+        "named stacks of these: evnx init --list-blueprints".dimmed()
     );
     Ok(())
 }
@@ -341,6 +347,19 @@ pub fn handle_from_source(target: &Target, opts: WriteOptions, verbose: bool) ->
             scan.files_scanned
         ));
     }
+    // E5 (F23-c): reads whose name is computed cannot be proposed; say where
+    // they are, so the user knows what to check by hand.
+    if let Some(first) = scan.dynamic.first() {
+        let more = match scan.dynamic.len() {
+            1 => String::new(),
+            n => format!(" (and {} more)", n - 1),
+        };
+        ui::say(format!(
+            "  {}  {} at {first}{more}: the name is computed, so it is not proposed; add it yourself if it is a variable",
+            glyph::INFO.dimmed(),
+            pluralize(scan.dynamic.len(), "dynamic read", "dynamic reads")
+        ));
+    }
 
     if scan.found.is_empty() {
         ui::say(format!(
@@ -366,14 +385,35 @@ pub fn handle_from_source(target: &Target, opts: WriteOptions, verbose: bool) ->
     let mut vars = VarCollection::default();
     let mut annotated = 0usize;
     for v in &drift.missing {
-        let known = component::declaring(&v.name)?;
+        // E5 (F24-b): a prefixed name (`APP_DATABASE_URL`, from a
+        // pydantic-settings `env_prefix`) gets what the catalogue knows about
+        // the name after its first word, so its format and secret flag are
+        // inferred as for `DATABASE_URL`.
+        let mut catalogue_name = v.name.clone();
+        let mut known = component::declaring(&v.name)?;
+        if known.is_none() {
+            if let Some((_, rest)) = v.name.split_once('_') {
+                if let Some(c) = component::declaring(rest)? {
+                    catalogue_name = rest.to_string();
+                    known = Some(c);
+                }
+            }
+        }
         if known.is_some() {
             annotated += 1;
         }
         let from_catalogue = known
             .as_ref()
             .and_then(|c| component::resolve(std::slice::from_ref(&c.id)).ok())
-            .and_then(|collection| collection.vars.get(&v.name).cloned());
+            .and_then(|collection| collection.vars.get(&catalogue_name).cloned())
+            // F23-d: the catalogue's description and where the code reads it.
+            .map(|mut meta| {
+                meta.description = Some(match meta.description.take() {
+                    Some(d) => format!("{d} · read at {}", v.location),
+                    None => format!("read at {}", v.location),
+                });
+                meta
+            });
 
         vars.vars.insert(
             v.name.clone(),

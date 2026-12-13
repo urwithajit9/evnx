@@ -37,7 +37,8 @@ pub fn handle(target: &Target, opts: WriteOptions, verbose: bool) -> Result<Outc
             .interact_opt()?
         {
             Some(v) => v,
-            None => return Ok(aborted()), // Esc or q
+            // E5 (F37-a): back to the mode menu, not out of init.
+            None => return Ok(super::shared::Outcome::Back),
         }
     };
     let language_id = languages[lang_idx];
@@ -61,7 +62,8 @@ pub fn handle(target: &Target, opts: WriteOptions, verbose: bool) -> Result<Outc
             .interact_opt()?
         {
             Some(v) => v,
-            None => return Ok(aborted()), // Esc or q
+            // E5 (F37-a): back to the mode menu, not out of init.
+            None => return Ok(super::shared::Outcome::Back),
         }
     };
     let framework_id = frameworks[fw_idx].0;
@@ -81,13 +83,35 @@ pub fn handle(target: &Target, opts: WriteOptions, verbose: bool) -> Result<Outc
         // Default: select first service from first group
         vec![0]
     } else {
+        // E5 (F37-b): a filter first. The list is 30 entries long, and finding
+        // Stripe meant scrolling past 21 of them. Enter shows them all.
+        let filter: String = dialoguer::Input::with_theme(&crate::utils::prompt::MENU)
+            .with_prompt("Filter services (e.g. stripe, auth, database; Enter for all)")
+            .allow_empty(true)
+            .interact_text()?;
+        let filter = filter.trim().to_lowercase();
+        let shown: Vec<usize> = (0..service_items.len())
+            .filter(|&i| {
+                filter.is_empty()
+                    || service_items[i].to_lowercase().contains(&filter)
+                    || service_ids[i].contains(&filter)
+            })
+            .collect();
+        let shown = if shown.is_empty() {
+            crate::utils::ui::info(format!("nothing matches '{filter}': showing every service"));
+            (0..service_items.len()).collect()
+        } else {
+            shown
+        };
+        let items: Vec<&String> = shown.iter().map(|&i| &service_items[i]).collect();
         match MultiSelect::with_theme(&crate::utils::prompt::MENU)
             .with_prompt("Select services you'll use (Space to toggle, Enter to confirm)")
-            .items(&service_items)
+            .items(&items)
             .interact_opt()?
         {
-            Some(v) => v,
-            None => return Ok(aborted()), // Esc or q
+            Some(v) => v.into_iter().map(|i| shown[i]).collect(),
+            // E5 (F37-a): back to the mode menu, not out of init.
+            None => return Ok(super::shared::Outcome::Back),
         }
     };
 
@@ -120,7 +144,8 @@ pub fn handle(target: &Target, opts: WriteOptions, verbose: bool) -> Result<Outc
             .interact_opt()?
         {
             Some(v) => v,
-            None => return Ok(aborted()), // Esc or q
+            // E5 (F37-a): back to the mode menu, not out of init.
+            None => return Ok(super::shared::Outcome::Back),
         }
     };
 
