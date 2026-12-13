@@ -798,7 +798,13 @@ pub fn check_placeholders(
                 severity,
                 issue_type: IssueType::PlaceholderValue,
                 variable: key.clone(),
-                message: format!("{} looks like a placeholder", key),
+                // E6 (F10-e, 0.16.2): an empty value is empty; "placeholder"
+                // suggested the user had typed something wrong.
+                message: if _value.trim().is_empty() {
+                    format!("{key} is empty")
+                } else {
+                    format!("{key} looks like a placeholder")
+                },
                 location: env_path.to_string(),
                 suggestion,
                 // ⚠️ Ask the fixer rather than asserting. A placeholder in

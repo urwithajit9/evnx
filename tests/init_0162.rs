@@ -18,6 +18,16 @@ fn init_in(dir: &Path, args: &[&str]) -> std::process::Output {
         .unwrap()
 }
 
+fn evnx_in(dir: &Path, args: &[&str]) -> std::process::Output {
+    cargo_bin_cmd!("evnx")
+        .current_dir(dir)
+        .env_remove("CI")
+        .args(args)
+        .write_stdin("")
+        .output()
+        .unwrap()
+}
+
 fn text_of(out: &std::process::Output) -> String {
     format!(
         "{}{}",
@@ -445,4 +455,45 @@ fn from_source_infers_a_prefixed_name() {
     let entry = toml.split("[vars.APP_DATABASE_URL]").nth(1).unwrap();
     let entry: String = entry.lines().take(6).collect::<Vec<_>>().join("\n");
     assert!(entry.contains("format = \"url\""), "{entry}");
+}
+
+// ── E6 (0.16.2): validate wording seen during the init pass ────────────
+
+/// F09-b: a project with nothing required says so.
+#[test]
+fn validate_with_nothing_required_says_so() {
+    let d = TempDir::new().unwrap();
+    std::fs::write(d.path().join(".env.example"), "").unwrap();
+    std::fs::write(d.path().join(".env"), "").unwrap();
+    let out = evnx_in(d.path(), &["validate"]);
+    let text = text_of(&out);
+    assert!(
+        text.contains("No required variables declared yet"),
+        "{text}"
+    );
+}
+
+/// F10-e: an empty value is "empty", not "a placeholder".
+#[test]
+fn validate_calls_an_empty_value_empty() {
+    let d = TempDir::new().unwrap();
+    std::fs::write(d.path().join(".env.example"), "API_KEY=\n").unwrap();
+    std::fs::write(d.path().join(".env"), "API_KEY=\n").unwrap();
+    let text = text_of(&evnx_in(d.path(), &["validate"]));
+    assert!(text.contains("API_KEY is empty"), "{text}");
+    assert!(!text.contains("API_KEY looks like a placeholder"), "{text}");
+}
+
+/// F22-a: the detection refusal has the plural right and the list ready.
+#[test]
+fn the_detection_refusal_prefills_the_list() {
+    let d = TempDir::new().unwrap();
+    std::fs::write(
+        d.path().join("package.json"),
+        r#"{"dependencies":{"next":"14.0.0"}}"#,
+    )
+    .unwrap();
+    let text = text_of(&init_in(d.path(), &[]));
+    assert!(text.contains("detected 1 component but"), "{text}");
+    assert!(text.contains("evnx init --with nextjs"), "{text}");
 }
