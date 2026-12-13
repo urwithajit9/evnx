@@ -432,7 +432,8 @@ fn from_source_names_dynamic_reads() {
         "const a = process.env.API_URL;\nconst k = 'X';\nconst b = process.env[k];\n",
     )
     .unwrap();
-    let text = text_of(&init_in(d.path(), &["--from-source", "--yes"]));
+    // Windows prints `src\app.js`, as for every other location.
+    let text = text_of(&init_in(d.path(), &["--from-source", "--yes"])).replace('\\', "/");
     assert!(text.contains("1 dynamic read at src/app.js:3"), "{text}");
 }
 
