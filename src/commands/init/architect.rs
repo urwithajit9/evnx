@@ -163,6 +163,10 @@ pub fn handle(target: &Target, opts: WriteOptions, verbose: bool) -> Result<Outc
         }
     }
 
+    let mut ids = vec![framework_id.to_string()];
+    ids.extend(selected_services.iter().cloned());
+    ids.extend(selected_infra.iter().cloned());
+    target.hint_add("service", &ids);
     // Format and write
     let example_content = formatter::format_env_example(&vars, true)?;
     let template_content = formatter::env_from_example(&example_content);

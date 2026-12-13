@@ -69,6 +69,7 @@ pub fn handle(
         }
     }
 
+    target.hint_add("service", components);
     let example_content = formatter::format_env_example(&vars, true)?;
     let template_content = formatter::env_from_example(&example_content);
     write(
@@ -180,6 +181,7 @@ pub fn handle_detected(
 ) -> Result<Outcome> {
     let ids: Vec<String> = found.iter().map(|d| d.component.clone()).collect();
     let vars = component::resolve(&ids).context("Failed to resolve detected components")?;
+    target.hint_add("service", &ids);
 
     // What detection saw and chose not to propose (I-240: sqlx with SQLite or
     // no database feature), so an absent database is explained, not a mystery.
@@ -282,6 +284,7 @@ pub fn handle_detected(
     if verbose {
         println!("{} {} detected components", "[DEBUG]".dimmed(), ids.len());
     }
+    target.hint_add("service", &ids);
 
     let example_content = formatter::format_env_example(&vars, true)?;
     let template_content = formatter::env_from_example(&example_content);

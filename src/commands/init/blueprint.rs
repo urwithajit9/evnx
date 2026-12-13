@@ -129,6 +129,7 @@ pub fn handle(
         }
     }
 
+    target.hint_add("blueprint", &[selected_id.to_string()]);
     // Format and write files
     let example_content = formatter::format_env_example(&vars, true)?;
     let template_content = formatter::env_from_example(&example_content);

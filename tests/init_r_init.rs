@@ -825,14 +825,15 @@ fn t_init_37_detect_proposes_the_new_components() {
 
 // ── I-302: the refusal over a template points to `evnx add` ───────────
 
-/// A stack named over an existing template is refused; the refusal says how
-/// to add the stack's variables to it instead (PLAN-INIT-0.10.16 §2, S04).
+/// A stack named over an existing template is refused; the refusal gives the
+/// exact command that adds what was asked for (PLAN-INIT-0.10.16 §2, S04;
+/// 0.16.2 F14-b: not a generic `<id>`).
 #[test]
 fn t_i302_the_refusal_over_a_template_names_evnx_add() {
     let p = Project::new().example("MINE=1\n");
-    run(p.path(), &["init", "--with", "redis", "--yes"])
+    run(p.path(), &["init", "--with", "redis,stripe", "--yes"])
         .assert_code(2)
         .assert_contains("--force")
-        .assert_contains("evnx add blueprint <id> or evnx add service <id>");
+        .assert_contains("evnx add service redis && evnx add service stripe");
     assert_eq!(p.read(".env.example"), "MINE=1\n");
 }

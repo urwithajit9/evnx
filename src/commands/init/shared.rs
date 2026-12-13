@@ -50,6 +50,10 @@ pub struct Target {
     pub here: bool,
     /// `--no-contract`: no `[vars]` written (INIT-4).
     pub no_contract: bool,
+    /// The `evnx add …` command that adds what this run was asked for to a
+    /// template it may not replace, set by the mode before it writes (E1b,
+    /// F14-b). `None` for Blank, which has nothing to add.
+    pub add_hint: std::cell::RefCell<Option<String>>,
 }
 
 impl Target {
@@ -63,6 +67,7 @@ impl Target {
             env_file: String::new(),
             here: false,
             no_contract: false,
+            add_hint: std::cell::RefCell::new(None),
         };
         target.resolve()?;
         Ok(target)
@@ -102,6 +107,26 @@ impl Target {
     /// The template as a person names it: `.env.example`, `.env.sample`, …
     pub fn template_name(&self) -> &str {
         &self.template.name
+    }
+
+    /// Say which `evnx add` commands add this run's variables to a kept
+    /// template: `kind` is `service` or `blueprint`, one command per id. Each
+    /// carries `--dir` and `--env-name` when this run had them, so it acts on
+    /// the same files.
+    pub fn hint_add(&self, kind: &str, ids: &[String]) {
+        let mut extra = String::new();
+        if self.root != Path::new(".") && !self.root.as_os_str().is_empty() {
+            extra.push_str(&format!(" --dir {}", self.root.display()));
+        }
+        if let Some(name) = &self.env_name {
+            extra.push_str(&format!(" --env-name {name}"));
+        }
+        let line = ids
+            .iter()
+            .map(|id| format!("evnx add {kind} {id}{extra}"))
+            .collect::<Vec<_>>()
+            .join(" && ");
+        self.add_hint.replace(Some(line));
     }
 }
 
@@ -174,6 +199,8 @@ pub enum Outcome {
     Written,
     /// The user kept their existing `.env.example`; only `.gitignore` was updated.
     KeptExisting,
+    /// The user said No to replacing the template: nothing was written (E1b).
+    KeptNothingWritten,
     /// The user cancelled; nothing was written.
     Aborted,
     /// `--dry-run`: the plan was printed; nothing was written.
@@ -271,7 +298,7 @@ pub(crate) fn write(
     // so an existing template is refused here exactly as under --yes.
     let planned = if opts.dry_run || opts.json {
         if target.template_path().exists() && !opts.force {
-            return Err(refusal(&target.template_path()));
+            return Err(refusal(target));
         }
         Some(super::report::plan_write(target, vars)?)
     } else {
@@ -295,7 +322,7 @@ pub(crate) fn write(
             &template_vars(target)?,
             || {},
         )?,
-        Outcome::Aborted | Outcome::DryRun => {}
+        Outcome::Aborted | Outcome::DryRun | Outcome::KeptNothingWritten => {}
     }
     emit(planned.as_ref(), opts, &target.root)?;
     Ok(outcome)
@@ -330,14 +357,29 @@ pub(crate) fn emit(
 /// ⚠️ It named `--force` and removing the file, both of which lose what is
 /// there. The way to add a stack's variables to a template you keep is
 /// `evnx add`, and the refusal did not say so (I-302).
-fn refusal(example_path: &Path) -> anyhow::Error {
+///
+/// ⚠️ It said "it is a tracked file" whatever git said, and named `evnx add
+/// blueprint <id> or evnx add service <id>` rather than the command for what
+/// was asked (F14-b, F21-b). It now says tracked only when git tracks it, and
+/// gives the exact command when the mode set one ([`Target::hint_add`]).
+fn refusal(target: &Target) -> anyhow::Error {
+    let example_path = target.template_path();
+    let name = target.template_name();
+    let why = if crate::core::gitignore::is_tracked(&target.root, name) {
+        "it is tracked in git and may be hand-maintained"
+    } else {
+        "it may be hand-maintained"
+    };
+    let add = target
+        .add_hint
+        .borrow()
+        .clone()
+        .unwrap_or_else(|| "evnx add service <id>  (or: evnx add blueprint <id>)".to_string());
     crate::core::verdict::stopped(format!(
         "{} already exists.\n\n\
-         Refusing to overwrite it without being asked to — it is a tracked file \
-         and the contents may be hand-maintained.\n\
-         Re-run with --force to replace it, or remove it first.\n\
-         To add the variables to it instead, keeping what is there: \
-         evnx add blueprint <id> or evnx add service <id>.",
+         Refusing to overwrite it without being asked to: {why}.\n\n\
+         To add the variables to it, keeping what is there:\n  {add}\n\
+         To replace it:\n  the same command with --force",
         example_path.display()
     ))
 }
@@ -716,7 +758,7 @@ pub(crate) fn write_files(
     // Questions before writes: a refusal or a cancel leaves nothing behind.
     if example_path.exists() && !opts.force {
         if opts.yes {
-            return Err(refusal(&example_path));
+            return Err(refusal(target));
         }
 
         let overwrite = yes_no()
@@ -728,18 +770,18 @@ pub(crate) fn write_files(
         match overwrite {
             None => return Ok((aborted(), Box::new(|| {}))),
             Some(false) => {
-                let gitignore_line = update_gitignore(output_path)?;
-                crate::utils::ui::say(
-                    format!("Kept the existing {name}: it was not changed.").yellow(),
-                );
-                if let Some(line) = gitignore_line {
-                    crate::utils::ui::say(line);
+                // E1b (owner decision 2026-12-13): No keeps the template and
+                // writes nothing, as `--yes` does, and says how to add what
+                // was asked for.
+                //
+                // ⚠️ It went on to write `.gitignore` and a contract for the
+                // kept template, exited 0, and never said the components the
+                // user had just confirmed were not added (F17-f, F17-g).
+                ui::say(format!("Kept {name}. Nothing was written.").yellow());
+                if let Some(add) = target.add_hint.borrow().as_deref() {
+                    ui::say(format!("  To add these variables to it:  {}", add.cyan()));
                 }
-                // Keeping the template used to end here with no `.env`, while
-                // the closing lines told the user to edit one (N-01, DQ-4).
-                env_from_template(output_path, &target.template, &target.env_file, true)?;
-                warn_if_env_is_still_committable(output_path, &target.env_file);
-                return Ok((Outcome::KeptExisting, Box::new(|| {})));
+                return Ok((Outcome::KeptNothingWritten, Box::new(|| {})));
             }
             Some(true) => {}
         }

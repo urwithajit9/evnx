@@ -178,11 +178,15 @@ fn an_abort_prints_no_next_steps() {
     assert!(!rest.contains("Next steps"), "{rest}");
 }
 
-/// N-01 (fixed in 0.10.1, group C) and DQ-4 (group E): keeping an existing
-/// template says so, gives no "Next steps", and offers to create `.env` from
-/// it. Answering yes makes a byte copy.
+/// E1b (0.16.2, owner decision): No to replacing the template stops there.
+/// Nothing is written, not `.gitignore`, not `.env`, not `.evnx.toml`, the
+/// exit is 0, and the line names the `evnx add` command for what was asked.
+///
+/// ⚠️ It used to update `.gitignore`, offer `.env` from the kept template and
+/// write a contract for it, without saying the blueprint was not added (N-01,
+/// DQ-4; F17-f, F17-g).
 #[test]
-fn keeping_the_template_offers_to_create_env() {
+fn keeping_the_template_writes_nothing_and_names_evnx_add() {
     let d = TempDir::new().unwrap();
     std::fs::write(d.path().join(".env.example"), "MINE=1\n").unwrap();
     let mut run = run_init(d.path(), &[]);
@@ -195,32 +199,27 @@ fn keeping_the_template_offers_to_create_env() {
     run.press(&["y", ENTER]);
     run.wait_for("exists. Overwrite it?");
     run.press(&["n", ENTER]);
-    let shown = run.wait_for("Create .env from your .env.example?");
-    run.press(&[ENTER]); // default: yes
     let (rest, code) = run.finish();
 
     assert_eq!(code, 0);
     assert!(
-        shown.contains("Kept the existing .env.example: it was not changed."),
-        "{shown}"
+        rest.contains("Kept .env.example. Nothing was written."),
+        "{rest}"
     );
-    assert!(rest.contains("Created .env from .env.example"), "{rest}");
-    assert!(!rest.contains("Created .env.example"), "{rest}");
+    assert!(rest.contains("evnx add blueprint "), "{rest}");
     assert!(!rest.contains("Next steps"), "{rest}");
     assert_eq!(
         std::fs::read_to_string(d.path().join(".env.example")).unwrap(),
         "MINE=1\n"
     );
-    assert_eq!(
-        std::fs::read_to_string(d.path().join(".env")).unwrap(),
-        "MINE=1\n"
-    );
-    assert!(d.path().join(".gitignore").exists());
+    for absent in [".env", ".gitignore", ".evnx.toml"] {
+        assert!(!d.path().join(absent).exists(), "{absent} was written");
+    }
 }
 
-/// DQ-4: answering no keeps today's behaviour, no `.env`.
+/// E1b in Blank mode: the same stop, and no `evnx add` line (nothing to add).
 #[test]
-fn keeping_the_template_and_declining_creates_no_env() {
+fn keeping_the_template_in_blank_mode_writes_nothing() {
     let d = TempDir::new().unwrap();
     std::fs::write(d.path().join(".env.example"), "MINE=1\n").unwrap();
     let mut run = run_init(d.path(), &[]);
@@ -229,13 +228,13 @@ fn keeping_the_template_and_declining_creates_no_env() {
     run.press(&[ENTER]); // Blank
     run.wait_for("exists. Overwrite it?");
     run.press(&["n", ENTER]);
-    run.wait_for("Create .env from your .env.example?");
-    run.press(&["n", ENTER]);
-    let (_, code) = run.finish();
+    let (rest, code) = run.finish();
 
     assert_eq!(code, 0);
+    assert!(rest.contains("Nothing was written."), "{rest}");
+    assert!(!rest.contains("evnx add"), "{rest}");
     assert!(!d.path().join(".env").exists());
-    assert!(d.path().join(".gitignore").exists());
+    assert!(!d.path().join(".gitignore").exists());
 }
 
 /// N-06 interactively: `--from-source` asks before creating `.env` beside an
