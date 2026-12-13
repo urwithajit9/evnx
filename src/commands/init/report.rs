@@ -232,6 +232,10 @@ pub(crate) fn print_dry_run(p: &Planned, root: &Path) {
     let t = &at(&p.template);
     let env = at(&p.env_file);
     match p.template_action {
+        // F26-d: no dangling ": " when there are no names.
+        TemplateAction::Create if p.added.is_empty() => {
+            println!("  {t}: would be created with no variables yet")
+        }
         TemplateAction::Create => {
             println!(
                 "  {t}: would be created with {}: {}",

@@ -266,8 +266,10 @@ pub fn notes(root: &Path) -> Vec<String> {
         });
         if !has_database {
             out.push(
+                // F20-b: and the next step.
                 "SQLAlchemy with no PostgreSQL or MySQL driver in the dependencies \
-                 (psycopg, asyncpg, pymysql…), so no database is proposed"
+                 (psycopg, asyncpg, pymysql…), so no database is proposed; \
+                 name it: --with postgresql (or mysql_mariadb)"
                     .to_string(),
             );
         }

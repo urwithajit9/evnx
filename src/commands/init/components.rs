@@ -262,13 +262,15 @@ pub fn handle_detected(
     // Detection is a *proposal*, so accepting it without a human is opting in,
     // and there has to be a way to say so.
     if !opts.yes && !super::shared::can_ask() {
+        // F22-a: the plural, and the detected list ready to edit.
         return Err(crate::core::verdict::stopped_needs_yes(format!(
-            "detected {} components but {}.\n\n\
+            "detected {} but {}.\n\n\
              Accept them:   evnx init --detect\n\
-             Name them:     evnx init --with <a,b,c>\n\
+             Name them:     evnx init --with {}\n\
              Skip them:     evnx init --yes      (writes blank files)",
-            found.len(),
-            super::shared::no_question_reason("there is nobody to confirm with")
+            pluralize(found.len(), "component", "components"),
+            super::shared::no_question_reason("there is nobody to confirm with"),
+            ids.join(",")
         )));
     }
 
@@ -278,10 +280,13 @@ pub fn handle_detected(
             .default(true)
             .interact_opt()?;
         if confirm != Some(true) {
-            println!(
-                "  {}  nothing written — name them yourself with {}",
+            // F21-a: the abort line every path prints, then the detected
+            // list ready to edit.
+            super::shared::aborted();
+            eprintln!(
+                "  {}  to choose yourself, edit this list: {}",
                 glyph::INFO.dimmed(),
-                "evnx init --with <a,b,c>".cyan()
+                format!("evnx init --with {}", ids.join(",")).cyan()
             );
             return Ok(Outcome::Aborted);
         }

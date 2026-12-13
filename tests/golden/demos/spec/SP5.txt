@@ -7,7 +7,7 @@ $ evnx add service redis --yes
 ✓ Added 5 variables for Redis
 [stderr]
   config    .evnx.toml
-  ✓ added 5 variable(s) to [vars] in .evnx.toml
+  ✓ added 5 variables to [vars] in .evnx.toml
   Docs: https://docs.evnx.dev/cli/commands/add
 [exit 0]
   ok: hand-edited entry and comment are untouched
