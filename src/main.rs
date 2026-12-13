@@ -254,7 +254,25 @@ fn run() -> Result<Verdict, EvnxError> {
             }
         }
     }
-    if let Some(source) = &loaded.source {
+    // E3 (F32-b): init in a folder without its own `.evnx.toml` makes that
+    // folder a project of its own and reads nothing from a config above it,
+    // so naming that config ("config ../../.evnx.toml") said the wrong file.
+    let init_elsewhere = match &cli.command {
+        Commands::Init(a) if !a.list_components => loaded.source.as_deref().is_some_and(|s| {
+            let target = a
+                .dir
+                .dir
+                .clone()
+                .unwrap_or_else(|| std::path::PathBuf::from("."));
+            !target.join(evnx::core::config::PROJECT_FILE).is_file()
+                || !evnx::core::safe_write::same_file(
+                    s,
+                    &target.join(evnx::core::config::PROJECT_FILE),
+                )
+        }),
+        _ => false,
+    };
+    if let Some(source) = loaded.source.as_ref().filter(|_| !init_elsewhere) {
         let mut overrides = loaded.config.security_overrides();
         // `[scan]` settings change what `scan` reads and nothing else: every
         // command printed "scan.exclude=1 patterns" on its config line.
@@ -279,7 +297,7 @@ fn run() -> Result<Verdict, EvnxError> {
     // Shown under `-q` for `scan`, like the overrides line above: a misspelt
     // `severty` is a setting that did not apply (D10).
     let warn_quiet = cli.quiet && !matches!(cli.command, Commands::Scan { .. });
-    for warning in &loaded.warnings {
+    for warning in loaded.warnings.iter().filter(|_| !init_elsewhere) {
         evnx::utils::ui::config_warning(warning, warn_quiet);
     }
     // D2, FLD-11: outside a git repository a parent folder's config is not
@@ -323,10 +341,19 @@ fn run() -> Result<Verdict, EvnxError> {
             let dry_run = dry.dry_run;
             let json = output.resolved() == evnx::cli::args::Format::Json;
             // The target's own config, before anything is written (I-298).
-            // `--list-components` is about evnx, not a project; `--here`
-            // takes nothing from a config above the folder.
+            // `--list-components` is about evnx, not a project. E3 (owner,
+            // 2026-12-13): a folder without its own `.evnx.toml` becomes a
+            // project of its own, as `--here` made it, and takes nothing
+            // from a config above it.
+            //
+            // ⚠️ Without `--here` it used to record its names in the root's
+            // contract, and the root's `evnx validate` then demanded the
+            // sub-folder's names from the root `.env` (F32-a).
             let own = Path::new(&path).join(evnx::core::config::PROJECT_FILE);
-            let target_config = if list_components || (here && !own.is_file()) {
+            // A bare `evnx.toml` there is still read, so it is refused with
+            // its rename hint before anything is written (I-298).
+            let bare = Path::new(&path).join("evnx.toml");
+            let target_config = if list_components || (!own.is_file() && !bare.is_file()) {
                 evnx::core::config::Config::default()
             } else {
                 match commands::init::target_config(Path::new(&path), config_source.as_deref()) {

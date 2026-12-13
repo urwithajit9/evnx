@@ -56,7 +56,7 @@ Options:
           Show what would be written — the template, `.env`, `.gitignore` and `.evnx.toml` — and write nothing. Asks no confirmation; a menu is still shown when nothing was named.
 
       --here
-          Make this folder a project of its own: write `.evnx.toml` here, even when the repository's root already has one, and do not take `[defaults]` from it. Without it, a folder inside a repository records its names in the root's `.evnx.toml`
+          Make this folder a project of its own: write `.evnx.toml` here, even when the repository's root already has one, and take no `[defaults]` from it. Since 0.16.2 this is what init does anyway for a folder without its own `.evnx.toml`; the flag is kept for scripts
 
       --no-contract
           Write no `[vars]` contract into `.evnx.toml`: only the env files and `.gitignore`, as `cp .env.example .env` would. The contract is what `evnx validate` checks names and formats against; it is safe to delete, and `evnx spec init` writes one later. When init adopts named env files it still sets `[defaults] env_name`

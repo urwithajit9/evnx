@@ -467,9 +467,13 @@ fn t_dq26_a_package_below_the_root_gets_its_own_contract() {
     assert!(!p.exists(".evnx.toml"));
 }
 
-/// DQ-26: a config found at or above the package is the one recorded into.
+/// DQ-26, changed in 0.16.2 (E3, owner 2026-12-13): a config above the package
+/// is another project's. The package gets its own; the root's is unchanged.
+///
+/// ⚠️ It used to record into the root's, and the root's `validate` then
+/// demanded the package's names from the root `.env` (F32-a).
 #[test]
-fn t_dq26_a_config_above_the_package_is_recorded_into() {
+fn t_dq26_a_config_above_the_package_is_left_alone() {
     let p = Project::new()
         .git()
         .toml("[vars.ROOT_ONE]\nrequired = true\n")
@@ -478,9 +482,10 @@ fn t_dq26_a_config_above_the_package_is_recorded_into() {
         p.path(),
         &["init", "--with", "redis", "--yes", "--dir", "apps/web"],
     )
-    .assert_code(0);
-    assert!(p.read(".evnx.toml").contains("[vars.REDIS_URL]"));
-    assert!(!p.exists("apps/web/.evnx.toml"));
+    .assert_code(0)
+    .assert_contains("its own project");
+    assert!(!p.read(".evnx.toml").contains("[vars.REDIS_URL]"));
+    assert!(p.read("apps/web/.evnx.toml").contains("[vars.REDIS_URL]"));
 }
 
 #[test]
