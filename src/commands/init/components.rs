@@ -92,7 +92,31 @@ pub fn handle(
 ///
 /// This is the list the error message points at, so it has to be reachable
 /// without a project, without a prompt, and without side effects.
-pub fn list() -> Result<()> {
+///
+/// With `--json` (or `--format json`) the same list as one document on
+/// stdout. ⚠️ It printed the text list and exited 0, so a script asking for
+/// JSON got text and a success code (F04-a, E1f).
+pub fn list(json: bool) -> Result<()> {
+    if json {
+        let components: Vec<serde_json::Value> = component::catalogue()?
+            .iter()
+            .map(|c| {
+                let aliases: Vec<&str> = component::ALIASES
+                    .iter()
+                    .filter(|(_, id)| *id == c.id)
+                    .map(|(alias, _)| *alias)
+                    .collect();
+                serde_json::json!({
+                    "id": c.id,
+                    "name": c.display_name,
+                    "kind": c.kind.label(),
+                    "group": c.group,
+                    "aliases": aliases,
+                })
+            })
+            .collect();
+        return crate::core::json::emit(&serde_json::json!({ "components": components }), 1, None);
+    }
     print_catalogue()?;
     println!(
         "\n  {}  evnx init --with {}\n",

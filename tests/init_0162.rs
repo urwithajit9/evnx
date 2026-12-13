@@ -167,3 +167,34 @@ fn dry_run_suggestions_keep_dry_run() {
     }
     assert!(entries(d.path()).is_empty());
 }
+
+/// E1f (F04-a): `--list-components --json` is JSON, not the text list.
+#[test]
+fn list_components_json_is_one_json_document() {
+    let d = TempDir::new().unwrap();
+    for flags in [&["--json"][..], &["--format", "json"][..]] {
+        let mut args = vec!["--list-components"];
+        args.extend_from_slice(flags);
+        let out = init_in(d.path(), &args);
+        assert!(out.status.success(), "{}", text_of(&out));
+        let doc: serde_json::Value =
+            serde_json::from_slice(&out.stdout).expect("stdout is one JSON document");
+        let components = doc["components"].as_array().unwrap();
+        assert_eq!(components.len(), 56);
+        let next = components.iter().find(|c| c["id"] == "nextjs").unwrap();
+        assert_eq!(next["aliases"], serde_json::json!(["next"]));
+        assert_eq!(next["kind"], "framework");
+    }
+    assert!(entries(d.path()).is_empty());
+}
+
+/// F04-b, F38-b: harmless repeats are accepted: `--yes` with a listing, and
+/// `--yes` twice.
+#[test]
+fn harmless_repeats_are_accepted() {
+    let d = TempDir::new().unwrap();
+    let out = init_in(d.path(), &["--list-components", "--yes"]);
+    assert!(out.status.success(), "{}", text_of(&out));
+    let out = init_in(d.path(), &["--yes", "--yes"]);
+    assert!(out.status.success(), "{}", text_of(&out));
+}

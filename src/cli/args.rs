@@ -109,7 +109,15 @@ impl<F: FormatSet> OutputArgs<F> {
 #[derive(Args, Debug, Clone, Copy, Default)]
 pub struct ConfirmArgs {
     /// Do not ask for confirmation.
-    #[arg(short = 'y', long, help_heading = "Confirmation")]
+    // ⚠️ `overrides_with` itself: `--yes --yes` (a wrapper script adding the
+    // flag its caller already passed) was "cannot be used multiple times",
+    // exit 2 (F38-b).
+    #[arg(
+        short = 'y',
+        long,
+        help_heading = "Confirmation",
+        overrides_with = "yes"
+    )]
     pub yes: bool,
 }
 

@@ -3275,7 +3275,12 @@ pub struct InitArgs {
     pub with: Vec<String>,
 
     /// Print every component `--with` accepts, and exit.
-    #[arg(long, conflicts_with_all = ["with", "blueprint", "yes"])]
+    ///
+    /// With --json, the list as one JSON document. `--yes` is accepted and
+    /// changes nothing: listing never asks.
+    // ⚠️ `--yes` was a conflict, so a CI script that adds `--yes` out of habit
+    // got an argument error for a listing (F04-b).
+    #[arg(long, conflicts_with_all = ["with", "blueprint"])]
     pub list_components: bool,
 
     /// Accept what the project declares, without asking.

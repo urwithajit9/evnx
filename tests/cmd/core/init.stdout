@@ -22,7 +22,9 @@ Options:
           Repeatable and comma-separated: `--with a,b --with c` is the same as `--with a,b,c`. An unknown name is an error that suggests near matches; `--list-components` prints them all.
 
       --list-components
-          Print every component `--with` accepts, and exit
+          Print every component `--with` accepts, and exit.
+          
+          With --json, the list as one JSON document. `--yes` is accepted and changes nothing: listing never asks.
 
       --detect
           Accept what the project declares, without asking.

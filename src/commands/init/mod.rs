@@ -85,7 +85,7 @@ pub fn run(options: InitOptions) -> Result<()> {
     // project, no prompt and no side effects, because it is what the "unknown
     // component" error tells people to run.
     if list_components {
-        return components::list();
+        return components::list(json);
     }
 
     // `--json` never asks, as for `add`: a question would land in the middle
