@@ -109,6 +109,19 @@ impl Target {
         &self.template.name
     }
 
+    /// The confirmation question: every file a yes writes (F15-b). It said
+    /// "Generate .env files with these variables?", and a yes also wrote
+    /// `.gitignore` and `.evnx.toml`.
+    pub fn write_question(&self) -> String {
+        let mut files = vec![self.template_name().to_string(), self.env_file.clone()];
+        files.push(".gitignore".to_string());
+        if !self.no_contract {
+            files.push(".evnx.toml".to_string());
+        }
+        let last = files.pop().unwrap_or_default();
+        format!("Write {} and {last}?", files.join(", "))
+    }
+
     /// Say which `evnx add` commands add this run's variables to a kept
     /// template: `kind` is `service` or `blueprint`, one command per id. Each
     /// carries `--dir` and `--env-name` when this run had them, so it acts on
@@ -226,13 +239,19 @@ pub fn can_ask() -> bool {
 /// Stop before a confirmation that cannot be asked ([`can_ask`]), naming the
 /// same command with `--yes`.
 pub fn require_terminal(example: &str) -> anyhow::Result<()> {
+    // E4 (F15-a): one closing line for every exit 4, the one T07/T08 end
+    // with: "evnx stopped before making changes (exit 4)". These two ended
+    // "No verdict: a question needed an answer…", which read like validate's
+    // verdict language and did not say nothing was written.
     if crate::utils::term::ci() {
-        return Err(crate::core::verdict::needs_yes(format!(
+        return Err(crate::core::verdict::stopped_needs_yes(format!(
             "{CI_REASON}.\n\nAdd --yes to write without asking:\n  {example}"
         )));
     }
     if !can_ask() {
-        return Err(crate::utils::prompt::no_terminal(example));
+        return Err(crate::core::verdict::stopped_needs_yes(format!(
+            "there is no terminal to ask on.\n\nAdd --yes to write without asking:\n  {example}"
+        )));
     }
     Ok(())
 }
@@ -277,9 +296,29 @@ pub fn target_config(path: &Path, announced: Option<&Path>) -> Result<crate::cor
     Ok(loaded)
 }
 
+/// Ctrl+C during init (F05-a, owner 2026-12-14): the line Esc and `q` print,
+/// then exit 130, the shell's code for an interrupt.
+///
+/// ⚠️ dialoguer leaves SIGINT to the default handler: the process died
+/// mid-menu, with the menu left on screen and the cursor hidden, and no word
+/// that nothing was written. Once a file has been written the line says so
+/// instead. Installed once; a second call (tests, a library caller) is a no-op.
+pub fn handle_interrupt() {
+    crate::utils::term::exit_on_interrupt(|| {
+        if crate::core::safe_write::anything_written() {
+            "Interrupted. Some files were already written."
+        } else {
+            "Aborted. Nothing was written."
+        }
+    });
+}
+
 /// Print the one line every cancel path shares, and say so in the type.
+///
+/// stderr, with the rest of what init says to a person (F07-a): on stdout it
+/// reached a script, and in a pipe arrived after the "Docs:" line.
 pub fn aborted() -> Outcome {
-    println!("{}", "Aborted. Nothing was written.".yellow());
+    eprintln!("{}", "Aborted. Nothing was written.".yellow());
     Outcome::Aborted
 }
 
@@ -1013,10 +1052,7 @@ mod tests {
 
         let gitignore = fs::read_to_string(dir.path().join(".gitignore"))
             .expect(".gitignore must already exist when the env write fails");
-        assert!(
-            gitignore.lines().any(|l| l.trim() == ".env*"),
-            "{gitignore}"
-        );
+        assert!(gitignore.lines().any(|l| l.trim() == ".env"), "{gitignore}");
         assert!(!dir.path().join(".env").exists());
     }
 
@@ -1091,8 +1127,8 @@ mod tests {
         assert!(
             content
                 .lines()
-                .any(|l| l.trim() == ".env*" && !l.trim_start().starts_with('#')),
-            "`.env*` must be present as a real rule, not only inside a comment:\n{content}"
+                .any(|l| l.trim() == ".env" && !l.trim_start().starts_with('#')),
+            "`.env` must be present as a real rule, not only inside a comment:\n{content}"
         );
         assert!(
             content.contains("# Remember: never commit .env"),
@@ -1111,7 +1147,7 @@ mod tests {
 
         assert_eq!(first, second, "a second run must not duplicate entries");
         assert_eq!(
-            first.lines().filter(|l| l.trim() == ".env*").count(),
+            first.lines().filter(|l| l.trim() == ".env").count(),
             1,
             "the rule must appear exactly once:\n{first}"
         );

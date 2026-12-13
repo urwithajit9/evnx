@@ -51,7 +51,8 @@ fn init4_the_next_steps_say_what_the_contract_is() {
     let p = Project::new().git().example("PORT=8080\n");
     run(p.path(), &["init", "--yes"])
         .assert_code(0)
-        .assert_contains(".evnx.toml is the contract 'evnx validate' checks: safe to delete");
+        // 0.16.2 (F06-a): part of the commit step, not a step of its own.
+        .assert_contains("(the contract validate checks; --no-contract skips it)");
 }
 
 #[test]

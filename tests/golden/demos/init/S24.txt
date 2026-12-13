@@ -7,18 +7,17 @@ $ evnx init --yes --dir named
 
   evnx init  Set up environment variables for your project
 
+  folder    named
+
 ✓ Created .env.example (no variables yet)
-· Tip: Run 'evnx add' to add variables interactively
 ✓ Created .env.local from .env.example
-✓ Created .gitignore with .env*, !.env*.example, !.env*.sample, !.env*.template
+✓ Created .gitignore with .env, .env~, .env.*, !.env*.example, !.env*.sample, !.env*.template
   ✓ added an empty [vars] to named/.evnx.toml
 
 Next steps:
-  1. Add variables: evnx add custom NAME=value (or evnx add for a menu)
-  2. Commit .env.example and .evnx.toml; never commit .env.local
-  3. .evnx.toml is the contract 'evnx validate' checks: safe to delete ('evnx init --no-contract' skips it)
-  4. Run 'evnx validate' to check configuration
-  5. Use 'evnx add' to add more variables later
+  1. Add variables: evnx add custom NAME=value --dir named (or evnx add --dir named for a menu)
+  2. Commit named/.env.example, named/.gitignore and named/.evnx.toml (the contract validate checks; --no-contract skips it); never commit named/.env.local
+  3. Check it: evnx validate --dir named
   Docs: https://docs.evnx.dev/cli/commands/init
 [exit 0]
   ok: [defaults] env_name = local (exit 0)
@@ -28,18 +27,19 @@ $ evnx init --with stripe --yes --dir multi
 
   evnx init  Set up environment variables for your project
 
+  folder    multi
+
 ✓ Created .env.example with 3 variables from 1 component
 ✓ Created .env from .env.example
-✓ Created .gitignore with .env*, !.env*.example, !.env*.sample, !.env*.template
+✓ Created .gitignore with .env, .env~, .env.*, !.env*.example, !.env*.sample, !.env*.template
   ✓ 3 names from .env.example → multi/.evnx.toml (2 secret, 0 with a format)
 · not changed: .env.production, .env.staging, .env.test — check one with: evnx validate --env-name production
 
 Next steps:
   1. Fill in the placeholder values in .env: evnx set --fill --dir multi
-  2. Commit .env.example and .evnx.toml; never commit .env
-  3. .evnx.toml is the contract 'evnx validate' checks: safe to delete ('evnx init --no-contract' skips it)
-  4. Run 'evnx validate' to check configuration
-  5. Use 'evnx add' to add more variables later
+  2. Commit multi/.env.example, multi/.gitignore and multi/.evnx.toml (the contract validate checks; --no-contract skips it); never commit multi/.env
+  3. Check it: evnx validate --dir multi
+  4. Add more later: evnx add --dir multi
   Docs: https://docs.evnx.dev/cli/commands/init
 [exit 0]
   ok: .env.production, .env.staging, .env.test present (exit 0)
@@ -49,23 +49,21 @@ $ evnx init --yes --dir rc
 
   evnx init  Set up environment variables for your project
 
+  folder    rc
+
 ✓ Created .env.example (no variables yet)
-· Tip: Run 'evnx add' to add variables interactively
 ✓ Created .env from .env.example
-✓ Created .gitignore with .env*, !.env*.example, !.env*.sample, !.env*.template
+✓ Created .gitignore with .env, .env~, .env.*, !.env*.example, !.env*.sample, !.env*.template
   ✓ created rc/.evnx.toml with an empty [vars]: evnx add records new variables there
-· .envrc is ignored by the .env* rule in .gitignore; to commit it, add !.envrc there
 
 Next steps:
-  1. Add variables: evnx add custom NAME=value (or evnx add for a menu)
-  2. Commit .env.example and .evnx.toml; never commit .env
-  3. .evnx.toml is the contract 'evnx validate' checks: safe to delete ('evnx init --no-contract' skips it)
-  4. Run 'evnx validate' to check configuration
-  5. Use 'evnx add' to add more variables later
+  1. Add variables: evnx add custom NAME=value --dir rc (or evnx add --dir rc for a menu)
+  2. Commit rc/.env.example, rc/.gitignore and rc/.evnx.toml (the contract validate checks; --no-contract skips it); never commit rc/.env
+  3. Check it: evnx validate --dir rc
   Docs: https://docs.evnx.dev/cli/commands/init
 [exit 0]
   ok: beside a direnv .envrc (exit 0)
-  ok: .envrc is ignored by .env* (stays, DQ-33)
-  ok: FIXED I-174 (R-init, DQ-33): one line says so, and how to commit it
+  ok: .envrc is not ignored (0.16.2 F06-b: .env and .env.*, not .env*)
+  ok: nothing to say about .envrc (I-174's hint is for an old .env* block)
 
 ================ summary: 7 ok, 0 mismatch   ================

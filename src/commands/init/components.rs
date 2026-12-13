@@ -25,13 +25,18 @@ pub fn handle(
     for id in components {
         let id = id.trim();
         if component::find(id)?.is_none() && crate::schema::loader::get_blueprint(id).is_some() {
-            anyhow::bail!("{id} is a blueprint: use --blueprint {id}");
+            // E4 (F12-d, F28-c): refusals end with the line every init stop
+            // shares, saying nothing was written.
+            return Err(crate::core::verdict::stopped(format!(
+                "{id} is a blueprint: use --blueprint {id}"
+            )));
         }
     }
 
     // ⚠️ Resolve before anything is printed or written. An unknown name fails
     // here, with suggestions, rather than after a preview has implied it worked.
-    let vars = component::resolve(components).context("Failed to resolve components")?;
+    let vars = component::resolve(components)
+        .map_err(|e| crate::core::verdict::stopped(format!("{e:#}")))?;
 
     if verbose {
         println!(
@@ -61,7 +66,7 @@ pub fn handle(
             components.join(",")
         ))?;
         let confirm = super::shared::yes_no()
-            .with_prompt("Generate .env files with these variables?")
+            .with_prompt(target.write_question())
             .default(true)
             .interact_opt()?;
         if confirm != Some(true) {
@@ -189,32 +194,27 @@ pub fn handle_detected(
         ui::say(format!("  {}  {}", glyph::INFO.dimmed(), note.dimmed()));
     }
 
-    // ⚠️ Same files as before (DQ-5), different words. An empty "Detected"
-    // heading followed by "0 variables from 0 components" read like a
-    // malfunction; it is a normal outcome for a project evnx cannot read, and
-    // the user needs to know what to do instead (I-015).
+    // F19-d, F25-b (owner, 2026-12-14): nothing found writes nothing, as
+    // `--from-source` does, and says how to name components.
+    //
+    // ⚠️ It wrote a blank set-up and exited 0, so a CI step that ran
+    // `--detect` for a known stack got an empty project and a success code.
     if found.is_empty() {
         ui::say(format!(
-            "\n  {}  Nothing detected in this project. Writing an empty template.\n     {}\n",
+            "\n  {}  Nothing detected in this project. Nothing was written.\n     {}\n     {}\n",
             glyph::INFO.dimmed(),
             "Name components instead: evnx init --with <a,b,c>   (list: evnx init --list-components)"
-                .dimmed()
+                .dimmed(),
+            "Or start from blank files: evnx init --yes".dimmed()
         ));
-        let example_content = formatter::format_env_example(&vars, true)?;
-        let template_content = formatter::env_from_example(&example_content);
-        return write(
-            target,
-            &vars,
-            &example_content,
-            &template_content,
-            opts,
-            &|| {
-                ui::success(format!(
-                    "Created {} (no variables yet)",
-                    target.template_name()
-                ))
-            },
-        );
+        if opts.json {
+            let doc = serde_json::json!({
+                "dry_run": opts.dry_run, "written": false, "detected": [],
+                "template": target.template_name(),
+            });
+            crate::core::json::emit(&doc, 1, None)?;
+        }
+        return Ok(Outcome::KeptNothingWritten);
     }
 
     // The proposal is part of the question when init is about to ask; under
@@ -268,7 +268,7 @@ pub fn handle_detected(
 
     if !opts.yes {
         let confirm = super::shared::yes_no()
-            .with_prompt("Generate .env files with these variables?")
+            .with_prompt(target.write_question())
             .default(true)
             .interact_opt()?;
         if confirm != Some(true) {

@@ -239,6 +239,18 @@ fn is_ci_value(v: &str) -> bool {
             .any(|off| v.eq_ignore_ascii_case(off))
 }
 
+/// On Ctrl+C: show the cursor a prompt hid, print `message()` on stderr, and
+/// exit 130 (128 + SIGINT, what a shell reports for an interrupt). For `init`
+/// (0.16.2, F05-a). Installed once per process; a second call does nothing.
+pub fn exit_on_interrupt(message: fn() -> &'static str) {
+    use colored::Colorize;
+    let _ = ctrlc::set_handler(move || {
+        eprintln!("\x1b[?25h");
+        eprintln!("{}", message().yellow());
+        std::process::exit(130);
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -63,6 +63,7 @@ pub struct InitOptions {
 /// A blueprint is still available non-interactively — by name:
 /// `evnx init --yes --blueprint t3_modern`.
 pub fn run(options: InitOptions) -> Result<()> {
+    shared::handle_interrupt();
     let InitOptions {
         path,
         yes,
@@ -136,7 +137,7 @@ pub fn run(options: InitOptions) -> Result<()> {
         .collect();
 
     if from_source {
-        print_init_header();
+        print_init_header(&target.root);
         let opts = WriteOptions {
             yes: yes || dry_run || json,
             force,
@@ -150,7 +151,7 @@ pub fn run(options: InitOptions) -> Result<()> {
         println!("{}", "Running init in verbose mode".dimmed());
     }
 
-    print_init_header();
+    print_init_header(&target.root);
 
     // `--detect` accepts the proposal without asking, which is the same
     // no-prompt contract `--yes` carries everywhere else.
@@ -479,11 +480,16 @@ enum Mode {
     Architect,
 }
 
-fn print_init_header() {
+fn print_init_header(root: &Path) {
     print_header(
         "evnx init",
         Some("Set up environment variables for your project"),
     );
+    // F30-c: with --dir the "Created .env.example" lines name no folder; one
+    // line says where they are.
+    if root != Path::new(".") && !root.as_os_str().is_empty() && !crate::utils::ui::is_quiet() {
+        eprintln!("  folder    {}\n", root.display());
+    }
 }
 
 fn print_next_steps_ui(
@@ -494,34 +500,52 @@ fn print_next_steps_ui(
     empty: bool,
     validate: &str,
 ) {
-    let validate = format!("Run '{validate}' to check configuration");
+    // E4 (F06-a, F30-b): steps that run where the user is. With --dir every
+    // command names the folder; `evnx add` appears once; `.gitignore` is in
+    // the commit step, since teammates are only protected once it is pushed;
+    // the contract's explanation is part of that step, not a step of its own.
+    let elsewhere = dir != Path::new(".") && !dir.as_os_str().is_empty();
+    let at = if elsewhere {
+        format!(" --dir {}", shell_word(&dir.display().to_string()))
+    } else {
+        String::new()
+    };
+    let validate = format!("Check it: {validate}{at}");
     let edit = if empty {
-        "Add variables: evnx add custom NAME=value (or evnx add for a menu)".to_string()
+        format!("Add variables: evnx add custom NAME=value{at} (or evnx add{at} for a menu)")
     } else {
         format!(
             "Fill in the placeholder values in {env_file}: {}",
             crate::commands::fill::command_for(Some(dir), env_file)
         )
     };
-    if !contract {
-        let commit = format!("Commit {template}; never commit {env_file}");
-        print_next_steps(&[
-            &edit,
-            &commit,
-            &validate,
-            "Use 'evnx add' to add more variables later",
-        ]);
-        return;
+    let shown = |f: &str| {
+        if elsewhere {
+            dir.join(f).display().to_string()
+        } else {
+            f.to_string()
+        }
+    };
+    let commit = if contract {
+        format!(
+            "Commit {}, {} and {} (the contract validate checks; --no-contract skips it); never commit {}",
+            shown(template),
+            shown(".gitignore"),
+            shown(".evnx.toml"),
+            shown(env_file)
+        )
+    } else {
+        format!(
+            "Commit {} and {}; never commit {}",
+            shown(template),
+            shown(".gitignore"),
+            shown(env_file)
+        )
+    };
+    let mut steps = vec![edit, commit, validate];
+    if !empty {
+        steps.push(format!("Add more later: evnx add{at}"));
     }
-    // The contract init now keeps is committed with the template (IN-15).
-    // INIT-4: what that third file is, and that it can go.
-    let commit = format!("Commit {template} and .evnx.toml; never commit {env_file}");
-    print_next_steps(&[
-        &edit,
-        &commit,
-        ".evnx.toml is the contract 'evnx validate' checks: safe to delete \
-         ('evnx init --no-contract' skips it)",
-        &validate,
-        "Use 'evnx add' to add more variables later",
-    ]);
+    let steps: Vec<&str> = steps.iter().map(String::as_str).collect();
+    print_next_steps(&steps);
 }

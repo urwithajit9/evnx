@@ -29,12 +29,12 @@ $ bash -c 'evnx' init --with stripe </dev/null
 3 variables
   • service ×3
   Categories: Payments
-Error: there is no terminal to confirm with.
+Error: there is no terminal to ask on.
 
 Add --yes to write without asking:
   evnx init --with stripe --yes
 
-No verdict: a question needed an answer and there is no terminal to ask on. This is not a clean result.
+evnx stopped before making changes (exit 4). Run one of the commands above.
 [exit 4]
   ok: --with without --yes and no terminal (D3) (exit 4)
   ok: ...says to add --yes

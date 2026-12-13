@@ -72,14 +72,14 @@ S16() { scene S16; echo "Browser copies: public values only"; run "$EVNX" init -
 # closed before evnx writes. With head, whether evnx hit the closed pipe depended on timing (T-067).
 S17() { scene S17; echo "Piped into head: files complete, quiet exit 141"; run bash -c "{ sleep 0.3; '$EVNX' init --with nextjs --yes; } | true; exit \${PIPESTATUS[0]}"
   check "exit 141 on a closed pipe" bash -c "rm -rf p && mkdir p && cd p && git init -q && { sleep 0.3; '$EVNX' init --with nextjs --yes; } | true; [ \${PIPESTATUS[0]} -eq 141 ]"
-  check ".gitignore exists whenever .env does" bash -c "cd p && [ ! -f .env ] || grep -qx '.env\\*' .gitignore"
+  check ".gitignore exists whenever .env does" bash -c "cd p && [ ! -f .env ] || grep -qx '.env' .gitignore"
   # p and q are repositories so the contract is theirs, not the scene folder's.
   check "RM-03: all four files, .evnx.toml included" bash -c "cd p && [ -f .env ] && [ -f .env.example ] && [ -f .gitignore ] && [ -f .evnx.toml ]"
   check "RM-03: the same for a blueprint" bash -c "rm -rf q && mkdir q && cd q && git init -q && { sleep 0.3; '$EVNX' init --blueprint t3_modern --yes; } | true; [ -f .env ] && [ -f .env.example ] && [ -f .gitignore ] && [ -f .evnx.toml ]"; }
 S18() { scene S18; echo ".env from a template you already have"; mkdir src; printf 'const a = process.env.NEW_ONE;\n' > src/a.ts; printf 'HAND=1\n' > .env.example
   run "$EVNX" init --from-source --yes; expect 0 "from-source beside a template"
   check ".env is a copy of the template" cmp -s .env .env.example
-  check ".gitignore written" grep -qx '.env\*' .gitignore; }
+  check ".gitignore written (.env, .env.*: 0.16.2 F06-b)" grep -qx '.env' .gitignore; }
 
 # R-init (0.10.16, 2026-10-22): S19-S26 lock the open issues and the DQ-26..DQ-33 decisions. Each KNOWN check
 # holds on 0.10.15 and flips to FIXED with its fix (plan: local/init/plan/PLAN-INIT-0.10.16.md in the review package).
@@ -129,8 +129,8 @@ S24() { scene S24; echo "Other env files"; repo named; printf '[defaults]\nenv_n
   check "FIXED I-296: the env files left unchanged are named, with how to check one" bash -c "grep -q 'env.production' multi.out && grep -q 'validate --env-name production' multi.out"
   repo rc; printf 'export A=1\n' > rc/.envrc
   logrun rc.out "$EVNX" init --yes --dir rc; expect 0 "beside a direnv .envrc"
-  check ".envrc is ignored by .env* (stays, DQ-33)" git -C rc check-ignore -q .envrc
-  check "FIXED I-174 (R-init, DQ-33): one line says so, and how to commit it" grep -q '!.envrc' rc.out; }
+  check ".envrc is not ignored (0.16.2 F06-b: .env and .env.*, not .env*)" bash -c "! git -C rc check-ignore -q .envrc"
+  check "nothing to say about .envrc (I-174's hint is for an old .env* block)" bash -c "! grep -q envrc rc.out"; }
 S25() { scene S25; echo "An existing .env; a fresh clone"; repo old; printf 'DATABASE_URL=postgres://real@db/app\nSECRET_KEY=s3cr3t\n' > old/.env
   run "$EVNX" init --with nextjs,postgresql --yes --dir old; expect 0 "beside a real .env"
   check ".env values kept" bash -c "grep -qx 'SECRET_KEY=s3cr3t' old/.env && [ \$(grep -c '^DATABASE_URL=' old/.env) -eq 1 ]"

@@ -38,14 +38,18 @@ pub fn handle(
                 // takes it (I-235); anything else gets the near match and the
                 // full list, which is how people discover the ids (I-001).
                 if crate::schema::component::find(id)?.is_some() {
-                    return Err(anyhow::anyhow!("{id} is a component: use --with {id}"));
+                    return Err(crate::core::verdict::stopped(format!(
+                        "{id} is a component: use --with {id}"
+                    )));
                 }
-                return Err(anyhow::anyhow!("{}", loader::unknown_blueprint(id)));
+                // E4 (F12-d): a plain `Error:` line, with no word that nothing
+                // was written; now the line every init stop shares.
+                return Err(crate::core::verdict::stopped(loader::unknown_blueprint(id)));
             }
             id
         }
         None if opts.yes => {
-            return Err(anyhow::anyhow!(
+            return Err(crate::core::verdict::stopped(format!(
                 "Blueprint mode needs a blueprint when there is nobody to ask.\n\n\
                  Pass one explicitly:\n  evnx init --yes --blueprint <ID>\n\n\
                  Available blueprints:\n{}",
@@ -54,7 +58,7 @@ pub fn handle(
                     .map(|(bid, name)| format!("  {bid:<22} {name}"))
                     .collect::<Vec<_>>()
                     .join("\n")
-            ));
+            )));
         }
         None => {
             let display_items: Vec<String> = blueprints
@@ -120,7 +124,7 @@ pub fn handle(
     if !opts.yes {
         super::shared::require_terminal(&format!("evnx init --blueprint {selected_id} --yes"))?;
         let confirm = super::shared::yes_no()
-            .with_prompt("Generate .env files with these variables?")
+            .with_prompt(target.write_question())
             .default(true)
             .interact_opt()?;
 

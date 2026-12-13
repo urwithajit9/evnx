@@ -6,19 +6,20 @@ $ evnx init --with nextjs,postgresql --yes --dir old
 
   evnx init  Set up environment variables for your project
 
+  folder    old
+
 ! old/.env is readable by other users (mode 644); evnx keeps the mode you set
      →  chmod 600 old/.env   (or evnx doctor --fix, for every env file)
 ✓ Created .env.example with 8 variables from 2 components
 ✓ Added 7 variables to .env; the values already there are kept
-✓ Created .gitignore with .env*, !.env*.example, !.env*.sample, !.env*.template
+✓ Created .gitignore with .env, .env~, .env.*, !.env*.example, !.env*.sample, !.env*.template
   ✓ 8 names from .env.example → old/.evnx.toml (2 secret, 4 with a format)
 
 Next steps:
   1. Fill in the placeholder values in .env: evnx set --fill --dir old
-  2. Commit .env.example and .evnx.toml; never commit .env
-  3. .evnx.toml is the contract 'evnx validate' checks: safe to delete ('evnx init --no-contract' skips it)
-  4. Run 'evnx validate' to check configuration
-  5. Use 'evnx add' to add more variables later
+  2. Commit old/.env.example, old/.gitignore and old/.evnx.toml (the contract validate checks; --no-contract skips it); never commit old/.env
+  3. Check it: evnx validate --dir old
+  4. Add more later: evnx add --dir old
   Docs: https://docs.evnx.dev/cli/commands/init
 [exit 0]
   ok: beside a real .env (exit 0)
@@ -29,17 +30,18 @@ $ evnx init --yes --dir clone
 
   evnx init  Set up environment variables for your project
 
+  folder    clone
+
 · .env.example is the project's template: kept as it is
-✓ Created .gitignore with .env*, !.env*.example, !.env*.sample, !.env*.template
+✓ Created .gitignore with .env, .env~, .env.*, !.env*.example, !.env*.sample, !.env*.template
 ✓ Created .env from .env.example
   ✓ 2 names from .env.example → clone/.evnx.toml (0 secret, 0 with a format)
 
 Next steps:
   1. Fill in the placeholder values in .env: evnx set --fill --dir clone
-  2. Commit .env.example and .evnx.toml; never commit .env
-  3. .evnx.toml is the contract 'evnx validate' checks: safe to delete ('evnx init --no-contract' skips it)
-  4. Run 'evnx validate' to check configuration
-  5. Use 'evnx add' to add more variables later
+  2. Commit clone/.env.example, clone/.gitignore and clone/.evnx.toml (the contract validate checks; --no-contract skips it); never commit clone/.env
+  3. Check it: evnx validate --dir clone
+  4. Add more later: evnx add --dir clone
   Docs: https://docs.evnx.dev/cli/commands/init
 [exit 0]
   ok: FIXED DQ-31 (R-init): init --yes on a fresh clone keeps the template and creates .env (exit 0)

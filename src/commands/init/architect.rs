@@ -154,7 +154,7 @@ pub fn handle(target: &Target, opts: WriteOptions, verbose: bool) -> Result<Outc
 
     if !opts.yes {
         let confirm = super::shared::yes_no()
-            .with_prompt("Generate .env files with these variables?")
+            .with_prompt(target.write_question())
             .default(true)
             .interact_opt()?;
 

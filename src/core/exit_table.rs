@@ -53,7 +53,7 @@ pub const CODES: &[ExitRow] = &[
     row(
         EXIT_DECLINED,
         "declined",
-        "Declined: answered no, or a confirmation was needed with no terminal and no --yes",
+        "Declined: answered no, or a confirmation was needed and could not be asked (no terminal, or CI set) and there was no --yes",
     ),
     row(
         EXIT_ASIDE,
@@ -74,12 +74,17 @@ pub const CODES: &[ExitRow] = &[
     ),
     row(14, "conflict", "Conflict, or locked"),
     row(15, "server_error", "Server error, or rate limited"),
+    row(EXIT_INTERRUPTED, "interrupted", "Interrupted with Ctrl+C"),
     row(
         EXIT_BROKEN_PIPE,
         "broken_pipe",
         "Output closed early (broken pipe)",
     ),
 ];
+
+/// Ctrl+C during `init`'s questions (0.16.2, F05-a): 128 + SIGINT, the code the
+/// shell reports for an interrupt.
+pub const EXIT_INTERRUPTED: u8 = 130;
 
 /// The meaning of one code.
 pub fn row_for(code: u8) -> Option<ExitRow> {
@@ -106,7 +111,8 @@ fn spec(path: &[&str]) -> (Vec<u8>, bool) {
     };
     let (mut codes, child): (Vec<u8>, bool) = match path {
         // ── local commands ──────────────────────────────────────────────
-        ["init"] | ["add", ..] | ["undo"] => (vec![0, 2, 4], false),
+        ["init"] => (vec![0, 2, 4, EXIT_INTERRUPTED], false),
+        ["add", ..] | ["undo"] => (vec![0, 2, 4], false),
         ["remove"] | ["sync"] | ["migrate"] => (vec![0, 1, 2, 4], false),
         // `set` asks before it replaces a value, and needs a value from stdin
         // or a prompt (4); `get` exits 1 for a name that is not there and 4

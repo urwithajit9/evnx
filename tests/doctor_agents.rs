@@ -144,11 +144,13 @@ fn rm25_each_ignore_file_agent_is_warned_and_fixed() {
 
         let out = run(p.path(), &["doctor", "--fix"]);
         assert!(
-            out.stderr.contains(&format!("Fixed: {file}: added .env*")),
+            // 0.16.2 (F06-b): `.env`, `.env~` and `.env.*`, not `.env*`.
+            out.stderr
+                .contains(&format!("Fixed: {file}: added .env, .env~, .env.*")),
             "{name}: {}",
             out.stderr
         );
-        assert!(p.read(file).lines().any(|l| l == ".env*"), "{file}");
+        assert!(p.read(file).lines().any(|l| l == ".env.*"), "{file}");
         assert_eq!(agents(&p)["severity"], "ok", "{name} after --fix");
 
         let before = p.read(file);

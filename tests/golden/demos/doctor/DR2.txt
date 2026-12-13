@@ -70,7 +70,7 @@ $ evnx doctor --fix
 
   evnx doctor  Diagnosing environment setup
 
-✓ Fixed: .gitignore: added .env*, !.env*.example, !.env*.sample, !.env*.template
+✓ Fixed: .gitignore: added .env, .env~, .env.*, !.env*.example, !.env*.sample, !.env*.template
 ✓ Fixed: .env mode 644 → 600
   Docs: https://docs.evnx.dev/cli/commands/doctor
 [exit 0]
@@ -79,7 +79,9 @@ $ evnx doctor --fix
 $ cat .gitignore
 # ── evnx generated ─────────────────────────────────────────
 # Written by evnx. These files may contain secrets — do not commit.
-.env*
+.env
+.env~
+.env.*
 !.env*.example
 !.env*.sample
 !.env*.template

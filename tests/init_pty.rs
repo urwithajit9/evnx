@@ -73,7 +73,7 @@ fn blueprint_from_the_menu_equals_the_flag() {
     run.wait_for("Choose a stack blueprint");
     run.press(&[ENTER]); // T3 Turbo, first in the list
     run.wait_for("Preview:");
-    run.wait_for("Generate .env files with these variables?");
+    run.wait_for("Write .env.example, .env, .gitignore and .evnx.toml?");
     run.press(&["y", ENTER]);
     let (_, code) = run.finish();
 
@@ -107,7 +107,7 @@ fn architect_from_the_menu_equals_with() {
     run.press(&[DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, SPACE, ENTER]);
     run.wait_for("Select deployment/infrastructure");
     run.press(&[DOWN, SPACE, ENTER]); // vercel, the 2nd item
-    run.wait_for("Generate .env files with these variables?");
+    run.wait_for("Write .env.example, .env, .gitignore and .evnx.toml?");
     run.press(&["y", ENTER]);
     let (_, code) = run.finish();
 
@@ -143,7 +143,7 @@ fn answering_no_writes_nothing() {
     run.press(&[DOWN, ENTER]);
     run.wait_for("Choose a stack blueprint");
     run.press(&[ENTER]);
-    run.wait_for("Generate .env files with these variables?");
+    run.wait_for("Write .env.example, .env, .gitignore and .evnx.toml?");
     run.press(&["n", ENTER]);
     let (rest, code) = run.finish();
 
@@ -169,7 +169,7 @@ fn an_abort_prints_no_next_steps() {
     run.press(&[DOWN, ENTER]);
     run.wait_for("Choose a stack blueprint");
     run.press(&[ENTER]);
-    run.wait_for("Generate .env files with these variables?");
+    run.wait_for("Write .env.example, .env, .gitignore and .evnx.toml?");
     run.press(&["n", ENTER]);
     let (rest, code) = run.finish();
 
@@ -195,7 +195,7 @@ fn keeping_the_template_writes_nothing_and_names_evnx_add() {
     run.press(&[DOWN, ENTER]);
     run.wait_for("Choose a stack blueprint");
     run.press(&[ENTER]);
-    run.wait_for("Generate .env files with these variables?");
+    run.wait_for("Write .env.example, .env, .gitignore and .evnx.toml?");
     run.press(&["y", ENTER]);
     run.wait_for("exists. Overwrite it?");
     run.press(&["n", ENTER]);
@@ -280,7 +280,7 @@ fn escape_cancels_at_every_prompt() {
         ),
         (
             &[DOWN, ENTER, ENTER],
-            "Generate .env files with these variables?",
+            "Write .env.example, .env, .gitignore and .evnx.toml?",
             true,
             "confirm",
         ),
@@ -372,7 +372,7 @@ fn prompts_end_in_a_single_colon() {
     run.press(&[ENTER]);
     // Everything after the prompt text: the list, then the prompt redrawn with
     // the answer ("Choose a stack blueprint: T3 Turbo …").
-    let shown = run.wait_for("Generate .env files with these variables?");
+    let shown = run.wait_for("Write .env.example, .env, .gitignore and .evnx.toml?");
     assert!(
         shown.contains("Choose a stack blueprint: T3 Turbo"),
         "{shown}"
@@ -405,15 +405,18 @@ fn architect_lists_show_names_not_ids() {
     assert!(infra.contains("[Infra] AWS (Advanced)"), "{infra}");
     assert!(!infra.contains("aws_advanced"), "{infra}");
     run.press(&[ENTER]); // none
-    run.wait_for("Generate .env files with these variables?");
+    run.wait_for("Write .env.example, .env, .gitignore and .evnx.toml?");
     run.press(&["n", ENTER]);
     let (_, code) = run.finish();
     assert_eq!(code, 0);
 }
 
 /// N-07 (fixed in 0.10.1, group G3): Ctrl-C at a menu gives the cursor back.
-/// dialoguer hides it (`ESC[?25l`) while a menu is open; the process still ends
-/// as interrupted (SIGINT), and writes nothing.
+/// dialoguer hides it (`ESC[?25l`) while a menu is open.
+///
+/// 0.16.2 (F05-a, owner 2026-12-14): it then says what Esc and `q` say and
+/// exits 130, the shell's code for an interrupt. It used to die of SIGINT
+/// with no word that nothing was written.
 #[test]
 fn ctrl_c_at_a_menu_restores_the_cursor() {
     let d = TempDir::new().unwrap();
@@ -435,15 +438,13 @@ fn ctrl_c_at_a_menu_restores_the_cursor() {
     );
 
     assert!(
-        matches!(
-            status,
-            expectrl::process::unix::WaitStatus::Signaled(
-                _,
-                expectrl::process::unix::Signal::SIGINT,
-                _
-            )
-        ),
+        matches!(status, expectrl::process::unix::WaitStatus::Exited(_, 130)),
         "{status:?}"
+    );
+    assert!(
+        String::from_utf8_lossy(raw).contains("Aborted. Nothing was written."),
+        "{}",
+        String::from_utf8_lossy(raw)
     );
     for f in [".env", ".env.example", ".gitignore"] {
         assert!(!d.path().join(f).exists(), "{f} written");
@@ -464,7 +465,7 @@ fn y_enter_answers_exactly_one_question() {
     run.press(&[DOWN, ENTER]);
     run.wait_for("Choose a stack blueprint");
     run.press(&[ENTER]); // T3 Turbo
-    run.wait_for("Generate .env files with these variables?");
+    run.wait_for("Write .env.example, .env, .gitignore and .evnx.toml?");
     run.press(&["y", ENTER]);
     let shown = run.wait_for("exists. Overwrite it?");
     assert!(!shown.contains("Overwrite it? no"), "{shown}");

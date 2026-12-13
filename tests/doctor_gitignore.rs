@@ -42,7 +42,8 @@ fn t_dec_d1_a_real_fix_says_what_it_changed() {
     let out = run(p.path(), &["doctor", "--fix"]);
     out.assert_code(0);
     assert!(
-        out.stderr.contains("Fixed: .gitignore: added .env*"),
+        out.stderr
+            .contains("Fixed: .gitignore: added .env, .env~, .env.*"),
         "{}",
         out.stderr
     );

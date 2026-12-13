@@ -551,12 +551,28 @@ fn t_i296_env_local_is_said_to_be_read_first() {
 // ── DQ-33 (T-INIT-45): .envrc ─────────────────────────────────────────
 
 #[test]
-fn t_dq33_an_untracked_envrc_is_said_to_be_ignored() {
+/// 0.16.2 (F06-b, owner 2026-12-14): init writes `.env` and `.env.*`, so
+/// `.envrc` is no longer ignored and there is nothing to say about it. Until
+/// then `.env*` hid it and init said how to re-include it (DQ-33).
+fn t_dq33_an_untracked_envrc_is_left_visible() {
     let p = Project::new().git().file(".envrc", "export A=1\n");
     run(p.path(), &["init", "--yes"])
         .assert_code(0)
+        .assert_not_contains("envrc");
+    assert!(!p.is_ignored(".envrc"));
+}
+
+/// An existing `.env*` block (older evnx) still hides `.envrc`, and init still
+/// says how to keep it (DQ-33): the block is not rewritten.
+#[test]
+fn t_dq33_an_old_wildcard_block_still_gets_the_envrc_hint() {
+    let p = Project::new().git().file(".envrc", "export A=1\n").file(
+        ".gitignore",
+        ".env*\n!.env*.example\n!.env*.sample\n!.env*.template\n",
+    );
+    run(p.path(), &["init", "--yes"])
+        .assert_code(0)
         .assert_contains("!.envrc");
-    assert!(p.is_ignored(".envrc"), "stays ignored (DQ-33)");
 }
 
 #[test]
@@ -718,7 +734,7 @@ fn t_in16_the_dry_run_text_names_each_file() {
         .assert_contains("Dry run: nothing was written.")
         .assert_contains(".env.example: would be created with 5 variables")
         .assert_contains(".env: would be created (0600) with 5 variables")
-        .assert_contains(".gitignore: would add .env*")
+        .assert_contains(".gitignore: would add .env, .env~, .env.*")
         .assert_contains(".evnx.toml: would be created with 5 variables in [vars]");
     assert!(!p.exists(".env.example") && !p.exists(".env") && !p.exists(".evnx.toml"));
 }

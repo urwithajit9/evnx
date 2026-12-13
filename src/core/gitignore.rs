@@ -265,7 +265,9 @@ pub fn check_ignored(gitignore_path: &Path, entry: &str) -> Result<GitignoreStat
             })
             .any(|line| line.trim() == wanted)
     };
-    let matched = has(entry.trim()) || old_exception_still_enough(gitignore_path, entry, &has);
+    let matched = has(entry.trim())
+        || old_exception_still_enough(gitignore_path, entry, &has)
+        || old_wildcard_covers(entry, &has);
 
     if matched {
         Ok(GitignoreStatus::AlreadyIgnored)
@@ -375,6 +377,14 @@ pub fn append_entries(gitignore_path: &Path, entries: &[&str]) -> Result<Vec<Str
 // Private helpers
 // ─────────────────────────────────────────────────────────────────────────────
 
+/// `.env`, `.env~` and `.env.*` are written since 0.16.2 (F06-b); every older
+/// `.gitignore` evnx wrote holds `.env*`, which ignores both. It counts as
+/// present, so an existing block is not extended for nothing. It also hides
+/// `.envrc`; that is left to the user to change.
+fn old_wildcard_covers(entry: &str, has: &dyn Fn(&str) -> bool) -> bool {
+    matches!(entry.trim(), ".env" | ".env~" | ".env.*") && has(".env*")
+}
+
 /// `!.env*.example` is written since 0.14.2 (WP-5); every older `.gitignore`
 /// evnx wrote holds `!.env.example`. The old line still does the job while no
 /// environment has its own template (`.env.prod.example`) beside it, so it
@@ -465,7 +475,7 @@ fn append_new_section(content: &str, entry: &str) -> String {
 /// `doctor`'s auto-fix, and `add` had neither — which is how `evnx add` came to
 /// append to a `.env` in a repository that would commit it, without a word.
 ///
-/// The negations must follow `.env*`, because gitignore resolves last-match-wins
+/// The negations must follow `.env.*`, because gitignore resolves last-match-wins
 /// and a negation placed above the pattern it carves out of does nothing.
 ///
 /// ⚠️ `!.env*.example`, not `!.env.example` (WP-5): one template per
@@ -473,8 +483,17 @@ fn append_new_section(content: &str, entry: &str) -> String {
 /// exceptions, so a new one was ignored without a word — on the field-test
 /// server, `.env.prod.example` stopped being tracked. The wildcard form keeps
 /// `.env.example` too.
+///
+/// ⚠️ `.env` and `.env.*`, not `.env*` (0.16.2, F06-b, owner 2026-12-14):
+/// `.env*` also ignored `.envrc`, direnv's file, which teams commit, and it
+/// vanished from `git status` without a word. The two lines protect the same
+/// env files (`.env`, `.env.local`, `.env.production`).
 pub const ENV_ENTRIES: &[&str] = &[
-    ".env*",
+    ".env",
+    // An editor's backup (`env_name::kind` calls it a copy): `.env*` covered
+    // it, `.env.*` does not.
+    ".env~",
+    ".env.*",
     "!.env*.example",
     "!.env*.sample",
     "!.env*.template",
@@ -1155,7 +1174,7 @@ mod tests {
         // A new .gitignore gets the wildcard lines.
         let fresh = TempDir::new().unwrap();
         let g = fresh.path().join(".gitignore");
-        assert_eq!(append_entries(&g, ENV_ENTRIES).unwrap().len(), 4);
+        assert_eq!(append_entries(&g, ENV_ENTRIES).unwrap().len(), 6);
         assert!(fs::read_to_string(&g).unwrap().contains("!.env*.example"));
     }
 
