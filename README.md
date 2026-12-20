@@ -42,6 +42,8 @@ Accidentally committing secrets to version control is one of the most common and
 → [urwithajit9/evnx-test](https://github.com/urwithajit9/evnx-test) —
 try evnx in your browser via GitHub Actions, no installation required.
 
+**Test your knowledge:** take the [.env and evnx quizzes](https://docs.evnx.dev/cli/getting-started/test-your-env-skills) and earn a badge (quizzes by [Kenly](https://kenly.dev)).
+
 ---
 
 ## Installation
