@@ -376,6 +376,7 @@ pub fn validate(input: &Input, config: &ValidationConfig) -> Outcome {
 
         issues.extend(checks::check_public_secrets(
             vars,
+            spec,
             env_path,
             &config.ignore_issues,
         ));

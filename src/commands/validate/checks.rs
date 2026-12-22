@@ -885,14 +885,27 @@ pub fn check_boolean_trap(env_vars: &Vars, env_path: &str, ignore: &HashSet<Stri
 /// `PUBLIC_DB_PASSWORD`) is a warning whatever the value, placeholders and weak
 /// values included: the variable is wired to ship to the browser, so the real
 /// value will too. A name that gets the error is not warned about as well.
+///
+/// DOGF-1/2: who decides "is this a secret", in order: the contract's
+/// `secret`, then the value, then the name.
+///
+/// * `secret = true`: any real value is the error, publishable shape or not.
+/// * `secret = false`: no finding, except a strong secret shape, which is a
+///   `contract_secret_mismatch` warning rather than silence.
+/// * Undeclared: a value public by design (`sb_publishable_…`, an `anon` JWT,
+///   a Sentry DSN, see `heuristic::is_public_by_design`) is no finding at all.
 pub fn check_public_secrets(
     env_vars: &Vars,
+    spec: &crate::core::spec::Spec,
     env_path: &str,
     ignore: &HashSet<String>,
 ) -> Vec<Issue> {
+    use crate::core::classify::{is_secret_shaped, url_password};
+    use crate::core::secretscan::heuristic::is_public_by_design;
     let skip_value = ignore.contains(IssueType::PublicSecret.as_str());
     let skip_name = ignore.contains(IssueType::PublicSecretName.as_str());
-    if skip_value && skip_name {
+    let skip_mismatch = ignore.contains(IssueType::ContractSecretMismatch.as_str());
+    if skip_value && skip_name && skip_mismatch {
         return Vec::new();
     }
     env_vars
@@ -900,52 +913,78 @@ pub fn check_public_secrets(
         .map(|(k, v)| (k, v.expose()))
         .filter_map(|(name, value)| {
             let (prefix, tool) = crate::core::secretscan::rules::public_prefix(name)?;
-            let secret = crate::core::classify::is_secret_shaped(value)
-                || crate::core::classify::url_password(value).is_some();
-            if secret && !is_placeholder(name, value) {
+            let real = !value.trim().is_empty() && !is_placeholder(name, value);
+            let public = is_public_by_design(name, value);
+            let strong = real
+                && !public
+                && (is_secret_shaped(value) || url_password(value).is_some());
+            let issue = |severity, issue_type, message: String, suggestion: &str| Issue {
+                severity,
+                issue_type,
+                variable: name.clone(),
+                message,
+                location: env_path.to_string(),
+                suggestion: Some(suggestion.to_string()),
+                auto_fixable: false,
+            };
+            let declared = spec.get(name).and_then(|v| v.secret);
+            if declared == Some(false) {
+                return (strong && !skip_mismatch).then(|| {
+                    issue(
+                        Severity::Warning,
+                        IssueType::ContractSecretMismatch,
+                        format!(
+                            "{name} is declared `secret = false`, but its value looks like                              a secret key, and {tool} ships it in the browser bundle"
+                        ),
+                        "Check the value: if it is a secret key, rotate it and keep it on                          the server; if it is public, keep `secret = false`",
+                    )
+                });
+            }
+            if real && (strong || declared == Some(true)) {
                 if skip_value {
                     return None;
                 }
-                return Some(Issue {
-                    severity: Severity::Error,
-                    issue_type: IssueType::PublicSecret,
-                    variable: name.clone(),
-                    message: format!(
-                        "{name} holds a secret under {prefix}, which {tool} ships in the \
-                         browser bundle — anyone who loads the site can read it"
-                    ),
-                    location: env_path.to_string(),
-                    suggestion: Some(
-                        "Rotate the value where it is issued, and read it on the server \
-                         under a name without the public prefix"
-                            .to_string(),
-                    ),
-                    auto_fixable: false,
-                });
+                let message = if declared == Some(true) {
+                    format!(
+                        "{name} is declared `secret = true` in the contract, but sits under                          {prefix}, which {tool} ships in the browser bundle — anyone who                          loads the site can read it"
+                    )
+                } else if names_a_public_value(name) {
+                    format!(
+                        "{name} looks like a secret key under a publishable name, and                          {prefix} makes {tool} ship it in the browser bundle — anyone who                          loads the site can read it"
+                    )
+                } else {
+                    format!(
+                        "{name} holds a secret under {prefix}, which {tool} ships in the                          browser bundle — anyone who loads the site can read it"
+                    )
+                };
+                return Some(issue(
+                    Severity::Error,
+                    IssueType::PublicSecret,
+                    message,
+                    "Rotate the value where it is issued, and read it on the server                      under a name without the public prefix",
+                ));
             }
-            if skip_name || !secret_like_public_name(name, prefix) {
+            if skip_name || public || !secret_like_public_name(name, prefix) {
                 return None;
             }
-            Some(Issue {
-                severity: Severity::Warning,
-                issue_type: IssueType::PublicSecretName,
-                variable: name.clone(),
-                message: format!(
-                    "{name} is named like a secret under {prefix}, which {tool} ships in \
-                     the browser bundle — whatever value it gets, anyone who loads the \
-                     site can read it"
+            Some(issue(
+                Severity::Warning,
+                IssueType::PublicSecretName,
+                format!(
+                    "{name} is named like a secret under {prefix}, which {tool} ships in                      the browser bundle — whatever value it gets, anyone who loads the                      site can read it"
                 ),
-                location: env_path.to_string(),
-                suggestion: Some(
-                    "Keep the secret on the server under a name without the public \
-                     prefix; a value meant to be public is better named without \
-                     SECRET, PASSWORD, PRIVATE, TOKEN or KEY"
-                        .to_string(),
-                ),
-                auto_fixable: false,
-            })
+                "Keep the secret on the server under a name without the public                  prefix; a value meant to be public is better named without                  SECRET, PASSWORD, PRIVATE, TOKEN or KEY",
+            ))
         })
         .collect()
+}
+
+/// A name that says its value is meant to be public: `…_PUBLISHABLE_KEY`,
+/// `…_ANON_KEY`, `…_PUBLIC_KEY`. A secret-shaped value there is a mix-up worth
+/// naming (`sb_secret_…` pasted into the publishable slot).
+fn names_a_public_value(name: &str) -> bool {
+    let upper = name.to_ascii_uppercase();
+    upper.contains("PUBLISHABLE") || upper.contains("ANON") || upper.ends_with("PUBLIC_KEY")
 }
 
 /// The part of `name` after a browser-exposed `prefix` reads like a secret:

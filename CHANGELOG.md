@@ -80,6 +80,15 @@ listed under **Changed**.
 - A `.gitignore` line that re-includes `.env` is named, and no "already set
   up" tick is printed beside it.
 - `validate`'s "Files parsed" line is no longer padded to the terminal width.
+- `validate` and `scan` no longer flag publishable keys under a browser
+  prefix (`VITE_`, `NEXT_PUBLIC_`, …): Supabase `sb_publishable_…` and `anon`
+  JWTs, Stripe and Clerk `pk_…`, Mapbox `pk.…`, Sentry DSNs and Firebase
+  `AIza…` web keys. Their secret twins (`sb_secret_…`, `service_role`, `sk_…`)
+  still fail, and a secret pasted under a `*_PUBLISHABLE_KEY` name says so.
+- The contract's `secret` now decides `public_secret`: `secret = false`
+  silences it, and `secret = true` fails any real value under a public prefix.
+  `secret = false` on a value that still looks like a secret key is the new
+  `contract_secret_mismatch` warning.
 
 ### Security
 

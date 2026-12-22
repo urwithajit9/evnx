@@ -254,3 +254,125 @@ fn a_url_or_a_switch_named_after_a_secret_word_gets_no_warning() {
         );
     }
 }
+
+// ── DOGF-1/2: public-by-design values, and the contract's `secret` ──────────
+
+/// A Supabase-style JWT with this `role`, built at run time.
+fn jwt(role: &str) -> String {
+    use base64::Engine;
+    let enc = |s: &str| base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(s);
+    format!(
+        "{}.{}.c2lnbmF0dXJlX3NpZ25hdHVyZV9zaWduYXR1cmVfeHg",
+        enc(r#"{"alg":"HS256","typ":"JWT"}"#),
+        enc(&format!(
+            r#"{{"iss":"supabase","role":"{role}","exp":2000000000}}"#
+        ))
+    )
+}
+
+fn sb(kind: &str) -> String {
+    ["sb_", kind, "_Q2xpZW50S2V5X2Zvcl90ZXN0aW5nX29ubHk"].concat()
+}
+
+/// The issues of one type for a one-line `.env` and an optional contract.
+fn issues_of(env: &str, toml: Option<&str>, kind: &str) -> Vec<serde_json::Value> {
+    let name = env.split('=').next().unwrap();
+    let mut p = Project::new()
+        .env(&format!("{env}\n"))
+        .example(&format!("{name}=\n"));
+    if let Some(t) = toml {
+        p = p.toml(t);
+    }
+    json(&p, &["validate", "--format", "json"])["issues"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|i| i["type"] == kind)
+        .cloned()
+        .collect()
+}
+
+#[test]
+fn dogf1_public_by_design_values_pass_under_a_public_prefix() {
+    for env in [
+        format!("VITE_SUPABASE_PUBLISHABLE_KEY={}", sb("publishable")),
+        format!("VITE_SUPABASE_ANON_KEY={}", jwt("anon")),
+        format!("VITE_SUPABASE_KEY={}", jwt("anon")),
+        "VITE_STRIPE_KEY=pk_test_51AbCdEfGhIjKlMnOpQrStUv".into(),
+        "VITE_CLERK_PUBLISHABLE_KEY=pk_test_Y2xlcmsuZXhhbXBsZS5jb20kAAAAAAAAAAAA".into(),
+        // Split: GitHub push protection blocks a whole Mapbox token, even a fake one.
+        [
+            "VITE_MAPBOX_TOKEN=pk",
+            ".eyJ1IjoiZXhhbXBsZSIsImEiOiJja2V4YW1wbGUxMjM0NTY3ODkwIn0",
+            ".abcdefghijklmnopqrstuv",
+        ]
+        .concat(),
+        "VITE_SENTRY_DSN=https://0123456789abcdef0123456789abcdef@o123456.ingest.sentry.io/4504"
+            .into(),
+        "VITE_FIREBASE_API_KEY=AIzaSyA1b2C3d4E5f6G7h8I9j0KlMnOpQrStUvW".into(),
+    ] {
+        assert!(
+            public_secret_issues(&format!("{env}\n")).is_empty(),
+            "{env}"
+        );
+        let p = Project::new().env(&format!("{env}\n"));
+        let doc = json(&p, &["scan", ".env", "--format", "json"]);
+        assert!(
+            doc["findings"].as_array().unwrap().is_empty(),
+            "{env}: {doc:#}"
+        );
+    }
+}
+
+#[test]
+fn dogf1_their_secret_twins_still_fail() {
+    for env in [
+        format!("VITE_SUPABASE_KEY={}", sb("secret")),
+        format!("VITE_SUPABASE_ANON_KEY={}", jwt("service_role")),
+        ["VITE_STRIPE_KEY=sk", "_test_51AbCdEfGhIjKlMnOpQrStUv"].concat(),
+    ] {
+        let hits = issues_of(&env, None, "public_secret");
+        assert_eq!(hits.len(), 1, "{env}: {hits:#?}");
+        assert_eq!(hits[0]["severity"], "error");
+    }
+}
+
+#[test]
+fn dogf1_a_secret_under_a_publishable_name_says_so() {
+    let env = format!("VITE_SUPABASE_PUBLISHABLE_KEY={}", sb("secret"));
+    let hits = issues_of(&env, None, "public_secret");
+    let msg = hits[0]["message"].as_str().unwrap();
+    assert!(msg.contains("publishable name"), "{msg}");
+    assert!(
+        !msg.contains(&sb("secret")),
+        "the value must not be printed"
+    );
+}
+
+#[test]
+fn dogf2_the_contract_secret_wins() {
+    let decl = |v: bool| format!("[vars.VITE_SUPABASE_PUBLISHABLE_KEY]\nsecret = {v}\n");
+    let publishable = format!("VITE_SUPABASE_PUBLISHABLE_KEY={}", sb("publishable"));
+    let secret = format!("VITE_SUPABASE_PUBLISHABLE_KEY={}", sb("secret"));
+
+    // secret = false, public value: nothing at all.
+    for kind in [
+        "public_secret",
+        "public_secret_name",
+        "contract_secret_mismatch",
+    ] {
+        assert!(
+            issues_of(&publishable, Some(&decl(false)), kind).is_empty(),
+            "{kind}"
+        );
+    }
+    // secret = false, secret value: one warning, not silence and not an error.
+    assert!(issues_of(&secret, Some(&decl(false)), "public_secret").is_empty());
+    let hits = issues_of(&secret, Some(&decl(false)), "contract_secret_mismatch");
+    assert_eq!(hits.len(), 1, "{hits:#?}");
+    assert_eq!(hits[0]["severity"], "warning");
+    // secret = true, public value: the user said secret, so shipping it fails.
+    let hits = issues_of(&publishable, Some(&decl(true)), "public_secret");
+    assert_eq!(hits.len(), 1, "{hits:#?}");
+    assert_eq!(hits[0]["severity"], "error");
+}
