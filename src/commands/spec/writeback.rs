@@ -96,6 +96,7 @@ pub fn record(start: &Path, vars: &VarCollection) -> Result<Outcome> {
         let hints = super::hints::Hints {
             description: None,
             format: super::hints::suggested_format(name, &meta.example_value),
+            required: None,
         };
         block.push_str(&super::render_entry(
             name,

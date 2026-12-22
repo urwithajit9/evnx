@@ -513,8 +513,12 @@ pub(crate) fn template_vars(target: &Target) -> Result<VarCollection> {
         return Ok(vars);
     };
     let comments = comments_above(&target.template_path());
+    let optional = crate::commands::spec::hints::optional_by_comment(
+        &fs::read_to_string(target.template_path()).unwrap_or_default(),
+    );
     for (name, value) in map {
-        let required = crate::commands::spec::infer::required(&name, value.expose());
+        let required = !optional.contains_key(&name)
+            && crate::commands::spec::infer::required(&name, value.expose());
         let description = comments.get(&name).cloned();
         vars.vars.insert(
             name,

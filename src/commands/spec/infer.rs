@@ -107,9 +107,20 @@ pub const BROWSER_PREFIXES: &[&str] = &[
     "GATSBY_",
 ];
 
+/// The browser prefix `upper` (an upper-cased name) starts with, if any.
+pub fn browser_prefix(upper: &str) -> Option<&'static str> {
+    BROWSER_PREFIXES
+        .iter()
+        .copied()
+        .find(|p| upper.starts_with(p))
+}
+
 /// Whether `name` (with sample `value`) is a secret in a contract.
 ///
-/// - A browser-prefixed name never is: it ships in the client bundle.
+/// - A browser-prefixed name is not, unless it says `SECRET`, `PRIVATE` or
+///   `SERVICE_ROLE` (D-K2, DOGF-4): such a value ships to the browser, so the
+///   contract marks it secret and `validate` fails any real value there.
+///   `PUBLISHABLE`, `ANON`, `PUBLIC` and `DSN` names stay public.
 /// - A key that is public by design is not (`*_ANON_KEY`, `*_PUBLISHABLE_KEY`,
 ///   `*_SITE_KEY`).
 /// - A URL with a password in it is (DEC-SP10). A connection string becomes
@@ -118,8 +129,14 @@ pub const BROWSER_PREFIXES: &[&str] = &[
 /// - Otherwise the strict name rule.
 pub fn is_secret(name: &str, value: &str) -> bool {
     let upper = name.to_ascii_uppercase();
-    if BROWSER_PREFIXES.iter().any(|p| upper.starts_with(p)) {
-        return false;
+    if let Some(p) = browser_prefix(&upper) {
+        let rest = &upper[p.len()..];
+        return !["PUBLISHABLE", "ANON", "PUBLIC", "DSN"]
+            .iter()
+            .any(|w| rest.contains(w))
+            && ["SECRET", "PRIVATE", "SERVICE_ROLE"]
+                .iter()
+                .any(|w| rest.contains(w));
     }
     if ["_ANON_KEY", "_PUBLISHABLE_KEY", "_SITE_KEY", "_PUBLIC_KEY"]
         .iter()
@@ -188,13 +205,27 @@ mod e2c_tests {
     fn browser_names_and_public_keys_are_not_secret() {
         for name in [
             "NEXT_PUBLIC_SUPABASE_ANON_KEY",
-            "VITE_STRIPE_SECRET_LOOKALIKE",
+            "VITE_SUPABASE_PUBLISHABLE_KEY",
+            "VITE_SENTRY_DSN",
+            "VITE_API_URL",
             "SUPABASE_ANON_KEY",
             "CLERK_PUBLISHABLE_KEY",
             "STRIPE_PUBLIC_KEY",
             "TURNSTILE_SITE_KEY",
         ] {
             assert!(!is_secret(name, ""), "{name}");
+        }
+    }
+
+    /// DOGF-4 (D-K2): a secret-looking name under a browser prefix is secret.
+    #[test]
+    fn dogf4_a_secret_name_under_a_browser_prefix_is_secret() {
+        for name in [
+            "VITE_SUPABASE_SERVICE_ROLE_KEY",
+            "NEXT_PUBLIC_STRIPE_SECRET_KEY",
+            "VITE_PRIVATE_TOKEN",
+        ] {
+            assert!(is_secret(name, ""), "{name}");
         }
     }
 

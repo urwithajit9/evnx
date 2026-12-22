@@ -192,3 +192,34 @@ fn adopting_with_no_template_creates_it() {
     );
     assert!(p.read(".evnx.toml").contains("[vars.PORT]"));
 }
+
+/// DOGF-3 lite (D-K6): init keeps a template and reads its comments the way
+/// `spec init` does, so a group headed "leave these unset" is optional and a
+/// bare `KEY=` elsewhere stays required.
+#[test]
+fn dogf3_init_reads_an_optional_comment_like_spec_init() {
+    let p = Project::new().git().example(
+        "# Leave these unset to run the admin in demo mode\n\
+         VITE_SUPABASE_URL=\n\
+         VITE_SUPABASE_PUBLISHABLE_KEY=\n\
+         \n\
+         API_KEY=\n",
+    );
+    run(p.path(), &["init", "--yes"]).assert_code(0);
+    let t = p.read(".evnx.toml");
+    let table = |name: &str| {
+        let head = format!("[vars.{name}]");
+        let rest = &t[t
+            .find(&head)
+            .unwrap_or_else(|| panic!("no {head} in:\n{t}"))..];
+        rest[head.len()..]
+            .split("\n[")
+            .next()
+            .unwrap_or_default()
+            .to_string()
+    };
+    for name in ["VITE_SUPABASE_URL", "VITE_SUPABASE_PUBLISHABLE_KEY"] {
+        assert!(table(name).contains("required = false"), "{t}");
+    }
+    assert!(table("API_KEY").contains("required = true"), "{t}");
+}

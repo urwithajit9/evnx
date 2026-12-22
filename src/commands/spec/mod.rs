@@ -461,6 +461,7 @@ fn from_collection(
         let hints = hints::Hints {
             description: None,
             format: hints::suggested_format(name, &meta.example_value),
+            required: None,
         };
         // ⚠️ From `meta.source`, not `component::declaring`. The resolver records
         // which of the components *the user named* contributed this variable;
@@ -535,9 +536,9 @@ fn from_project(inputs: &Inputs) -> Result<(Vec<Entry>, LeftOut)> {
     let from_template = !template.is_empty();
     // The comment right above a template line is its description, offered
     // as a hint (never as a real field: a comment is not a contract).
-    let comments = std::fs::read_to_string(&inputs.example)
-        .map(|text| hints::template_comments(&text))
-        .unwrap_or_default();
+    let template_text = std::fs::read_to_string(&inputs.example).unwrap_or_default();
+    let comments = hints::template_comments(&template_text);
+    let optional = hints::optional_by_comment(&template_text);
     let template_file = Path::new(&inputs.example)
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -546,7 +547,8 @@ fn from_project(inputs: &Inputs) -> Result<(Vec<Entry>, LeftOut)> {
         .into_iter()
         .map(|n| {
             let required = !from_template
-                || infer::required(n, template.get(n).map(Secret::expose).unwrap_or(""));
+                || (!optional.contains_key(n.as_str())
+                    && infer::required(n, template.get(n).map(Secret::expose).unwrap_or("")));
             (n, required, false)
         })
         .chain(extras.into_iter().map(|n| (n, false, true)))
@@ -569,6 +571,7 @@ fn from_project(inputs: &Inputs) -> Result<(Vec<Entry>, LeftOut)> {
                 )
             }),
             format: hints::suggested_format(name, sample),
+            required: optional.get(name.as_str()).cloned(),
         };
         // ⚠️ No `# from <component>` comment here, deliberately.
         // `component::declaring` returns the **first** component in the
@@ -665,15 +668,26 @@ pub(crate) fn render_entry(
     if let Some(d) = &spec.description {
         s.push_str(&format!("description = {}\n", toml_string(d)));
     }
-    s.push_str(&format!("required = {}\n", spec.required.unwrap_or(true)));
+    let required = spec.required.unwrap_or(true);
+    match hints.and_then(|h| h.required.as_deref()) {
+        Some(why) if !required => s.push_str(&format!(
+            "required = false  # inferred: \"{}\" comment above\n",
+            why.replace('"', "'")
+        )),
+        _ => s.push_str(&format!("required = {required}\n")),
+    }
     if let Some(f) = &spec.format {
         s.push_str(&format!(
             "format = {}\n",
             toml_string(&hints::format_value(f))
         ));
     }
-    if spec.secret == Some(true) {
-        s.push_str("secret = true\n");
+    match crate::commands::spec::infer::browser_prefix(&name.to_ascii_uppercase()) {
+        Some(p) if spec.secret == Some(true) && hints.is_some() => s.push_str(&format!(
+            "secret = true  # a secret under {p} ships to the browser: move it server-side\n"
+        )),
+        _ if spec.secret == Some(true) => s.push_str("secret = true\n"),
+        _ => {}
     }
     if let Some(h) = hints {
         s.push_str(&hints::render(spec, h, toml_string));
@@ -937,6 +951,7 @@ mod tests {
                     "from the comment above it".into(),
                 )),
                 format: hints::suggested_format("API_URL", ""),
+                required: None,
             },
         }
     }

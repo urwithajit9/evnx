@@ -218,3 +218,31 @@ fn spec_init_dry_run_is_stdout() {
         assert!(!p.path().join(".evnx.toml").exists(), "{flag}");
     }
 }
+
+/// kenly-web's template (DOGF-3 lite, DOGF-4): a comment saying the group may
+/// stay unset makes both lines optional, and a service-role key under `VITE_`
+/// is a secret with a note that it ships to the browser.
+#[test]
+fn dogf3_dogf4_kenly_web_template() {
+    let template = "# Leave these unset to run the admin in demo mode\n\
+                    VITE_SUPABASE_URL=\n\
+                    VITE_SUPABASE_PUBLISHABLE_KEY=\n\
+                    \n\
+                    # The API\n\
+                    VITE_API_URL=http://localhost:8000\n\
+                    VITE_SUPABASE_SERVICE_ROLE_KEY=\n";
+    let p = Project::new().dir(".git").example(template);
+    let out = run(p.path(), &["spec", "init", "--stdout"]);
+    out.assert_code(0);
+    let s = &out.stdout;
+    for name in ["VITE_SUPABASE_URL", "VITE_SUPABASE_PUBLISHABLE_KEY"] {
+        let t = table(s, name);
+        assert!(t.contains("required = false"), "{t}");
+        assert!(t.contains("Leave these unset"), "{t}");
+        assert!(!t.contains("\nsecret = true"), "{t}");
+    }
+    let role = table(s, "VITE_SUPABASE_SERVICE_ROLE_KEY");
+    assert!(role.contains("\nsecret = true"), "{role}");
+    assert!(role.contains("ships to the browser"), "{role}");
+    assert!(!role.contains("Leave these unset"), "{role}");
+}
