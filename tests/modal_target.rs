@@ -59,6 +59,8 @@ impl Fake {
             .env("PATH", format!("{}:{path}", self.p.join("bin").display()))
             .env("MODAL_LOG", self.p.join("log"))
             .env("XDG_RUNTIME_DIR", self.p.join("run"))
+            // The push record's key: one per test.
+            .env("EVNX_CONFIG_DIR", self.p.join("conf"))
             .envs(self.vars.iter().map(|(k, v)| (*k, v)))
             .stdin(Stdio::null());
         c
@@ -364,4 +366,215 @@ fn modal_f1_the_old_hugging_face_name_gets_a_rename_hint() {
         out.contains("evnx rename HF_API_TOKEN HF_TOKEN --all"),
         "{out}"
     );
+}
+
+// ── F4: where the token is kept ───────────────────────────────────────
+
+/// `doctor --format json`'s check called `name`, with a home of our own.
+fn doctor(f: &Fake, args: &[&str], name: &str) -> (i32, serde_json::Value) {
+    let out = f
+        .command(&[&["doctor", "--format", "json"], args].concat())
+        .env("HOME", f.p.join("home"))
+        .env_remove("MODAL_CONFIG_PATH")
+        .output()
+        .unwrap();
+    let doc: serde_json::Value = serde_json::from_slice(&out.stdout)
+        .unwrap_or_else(|e| panic!("{e}: {}", String::from_utf8_lossy(&out.stderr)));
+    let checks = doc["checks"].as_array().unwrap();
+    let check = checks.iter().find(|c| c["name"] == name);
+    (
+        out.status.code().unwrap(),
+        check.cloned().unwrap_or_default(),
+    )
+}
+
+#[test]
+fn modal_f4_doctor_looks_at_the_token_only_in_a_modal_project() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = |p: Project| {
+        let f = Fake::new(p.dir("home").file("home/.modal.toml", "[me]\n"));
+        let open = std::fs::Permissions::from_mode(0o644);
+        std::fs::set_permissions(f.p.join("home/.modal.toml"), open).unwrap();
+        f
+    };
+    let f = home(Project::new().env("A=1\n"));
+    assert!(doctor(&f, &[], "modal_token").1.is_null());
+
+    let f = home(Project::new().env(ENV).toml(TOML));
+    let (_, check) = doctor(&f, &[], "modal_token");
+    assert_eq!(check["severity"], "warning");
+    assert!(check["details"].as_str().unwrap().contains("chmod 600"));
+
+    let f = home(Project::new().env(ENV).file(".modal.toml", "[me]\n"));
+    let (code, check) = doctor(&f, &[], "modal_token");
+    assert_eq!((code, &check["severity"]), (1, &"error".into()));
+
+    let token = "MODAL_TOKEN_SECRET=x\n";
+    let f = Fake::new(Project::new().dir("home").env(token));
+    let (_, check) = doctor(&f, &[], "modal_token");
+    assert_eq!(check["severity"], "info");
+    let f = Fake::new(Project::new().dir("home").file(".env.ci", token));
+    assert!(doctor(&f, &[], "modal_token").1.is_null());
+}
+
+// ── F5: the push record ───────────────────────────────────────────────
+
+const IN_MODAL: &str = r#"[{"name": "app"}]"#;
+
+/// A project that has pushed once.
+fn pushed() -> Fake {
+    let f = project();
+    let (code, out) = f.run(&["migrate", "--to", "modal"]);
+    assert_eq!(code, 0, "{out}");
+    f.with("MODAL_LIST", IN_MODAL)
+}
+
+impl Fake {
+    fn status(&self, args: &[&str]) -> (i32, String) {
+        self.run(&[&["platform", "status", "--modal"], args].concat())
+    }
+}
+
+#[test]
+fn modal_f5_status_says_what_changed_and_never_a_value() {
+    let f = pushed();
+    let record = f.p.read(".evnx/targets.json");
+    assert!(record.contains("modal:me/app@main") && record.contains("LLM_KEY"));
+    assert!(!record.contains("s3cr3t"), "{record}");
+    let (code, out) = f.status(&[]);
+    assert_eq!(code, 0, "{out}");
+    assert!(
+        out.contains("app@main: in sync with .env since 20"),
+        "{out}"
+    );
+
+    // Only a name the target sends counts.
+    std::fs::write(f.p.join(".env"), ENV.replace("llama", "mistral")).unwrap();
+    assert_eq!(f.status(&[]).0, 0);
+    std::fs::write(f.p.join(".env"), ENV.replace("value-9", "value-8")).unwrap();
+    let (code, out) = f.status(&[]);
+    assert_eq!(code, 1, "{out}");
+    assert!(
+        out.contains("changed: LLM_KEY") && out.contains("--overwrite"),
+        "{out}"
+    );
+    assert!(!out.contains("s3cr3t"), "{out}");
+    let doc: serde_json::Value = {
+        let c = f.command(&["platform", "status", "--modal", "--format", "json"]);
+        let out = { c }.output().unwrap();
+        serde_json::from_slice(&out.stdout).unwrap()
+    };
+    assert_eq!(doc["secrets"][0]["state"], "changed");
+    assert_eq!(doc["secrets"][0]["changed"], serde_json::json!(["LLM_KEY"]));
+
+    // Pushing again settles it.
+    let (code, out) = f.run(&["migrate", "--to", "modal", "--overwrite"]);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(f.status(&[]).0, 0);
+}
+
+#[test]
+fn modal_f5_missing_unrecorded_and_renamed() {
+    // Never pushed from here, but there.
+    let f = project().with("MODAL_LIST", IN_MODAL);
+    let (code, out) = f.status(&[]);
+    assert_eq!(code, 1);
+    assert!(out.contains("no push recorded on this machine"), "{out}");
+    // Pushed, then deleted in Modal.
+    let mut f = pushed();
+    f.vars.clear();
+    let (code, out) = f.status(&[]);
+    assert_eq!(code, 1);
+    assert!(out.contains("not in Modal"), "{out}");
+    // Names changed on the way: the old record is dropped, not kept as true.
+    let f = pushed();
+    let (code, out) = f.run(&[
+        "migrate",
+        "--to",
+        "modal",
+        "--overwrite",
+        "--add-prefix",
+        "X_",
+    ]);
+    assert_eq!(code, 0, "{out}");
+    assert!(f.status(&[]).1.contains("no push recorded"));
+
+    assert_eq!(project().status(&["--target", "x"]).0, 2);
+    assert_eq!(Fake::new(Project::new().env(ENV)).status(&[]).0, 2);
+    let f = project().with("MODAL_SIGNED_OUT", "1");
+    assert_eq!(f.status(&[]).0, 10);
+}
+
+#[test]
+fn modal_f5_set_says_when_a_name_is_sent_to_modal() {
+    let f = project();
+    let (code, out) = f.run(&["set", "LLM_KEY=q8Zr2LmX0vTn5KcY7b", "--yes"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("LLM_KEY is sent to Modal (app)"), "{out}");
+    let (_, out) = f.run(&["set", "MODEL=x", "--yes"]);
+    assert!(!out.contains("Modal"), "{out}");
+}
+
+#[test]
+fn modal_f5_validate_fix_says_when_a_name_is_sent_to_modal() {
+    let f = Fake::new(
+        Project::new()
+            .env("LLM_KEY=q8Zr2LmX0vTn5KcY7b\nDEBUG=\"False\"\n")
+            .example("LLM_KEY=\nDEBUG=\n")
+            .toml(&TOML.replace("[\"LLM_KEY\"]", "[\"LLM_KEY\", \"DEBUG\"]")),
+    );
+    let (_, out) = f.run(&["validate", "--fix"]);
+    assert!(out.contains("DEBUG is sent to Modal (app)"), "{out}");
+}
+
+// ── F6: the app file ──────────────────────────────────────────────────
+
+const APP: &str = "import os, subprocess\nimport modal\n\napp = modal.App(\"x\")\n\
+    s = modal.Secret.from_name(\"app\")\n\n@app.function(secrets=[s])\ndef serve():\n    \
+    subprocess.Popen([\"vllm\", \"--api-key\", os.environ[\"LLM_KEY\"]])\n";
+
+#[test]
+fn modal_f6_doctor_reads_the_app_and_fixes_one_thing() {
+    let f = Fake::new(
+        Project::new()
+            .dir("home")
+            .env(ENV)
+            .toml(TOML)
+            .file("modal_app.py", APP),
+    );
+    // Without --modal the app is not read.
+    assert!(doctor(&f, &[], "M007").1.is_null());
+    let (code, check) = doctor(&f, &["--modal"], "M007");
+    assert_eq!((code, &check["severity"]), (1, &"error".into()));
+    let said = check["details"].as_str().unwrap();
+    assert!(said.contains("modal_app.py:9: LLM_KEY"), "{said}");
+
+    let (_, check) = doctor(&f, &["--modal", "--fix"], "M003");
+    assert_eq!(check["fixed"], true, "{check}");
+    let fixed = "from_name(\"app\", required_keys=[\"LLM_KEY\"])";
+    assert_eq!(
+        f.p.read("modal_app.py"),
+        APP.replace("from_name(\"app\")", fixed)
+    );
+    // Then the contract moves on, and `spec check` says so.
+    let toml = TOML.replace("[\"LLM_KEY\"]", "[\"LLM_KEY\", \"HF_TOKEN\"]");
+    std::fs::write(
+        f.p.join(".evnx.toml"),
+        format!("{toml}\n[vars.LLM_KEY]\nsecret = true\n[vars.HF_TOKEN]\nsecret = true\n"),
+    )
+    .unwrap();
+    std::fs::write(f.p.join(".env.example"), "LLM_KEY=\nHF_TOKEN=\n").unwrap();
+    let (_, out) = f.run(&["spec", "check"]);
+    assert!(out.contains("required_keys leaves out HF_TOKEN"), "{out}");
+}
+
+#[test]
+fn modal_f6_no_app_to_read_is_not_a_clean_result() {
+    let f = Fake::new(Project::new().env(ENV).toml(TOML));
+    let (code, out) = f.run(&["doctor", "--modal"]);
+    assert_eq!(code, 2, "{out}");
+    let f = Fake::new(Project::new().env(ENV));
+    let (code, out) = f.run(&["doctor", "--modal"]);
+    assert_eq!(code, 2, "{out}");
+    assert!(out.contains("no Modal app"), "{out}");
 }

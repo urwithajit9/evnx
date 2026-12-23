@@ -437,6 +437,33 @@ confidence = "high"
 severity = "high"
 url = "https://huggingface.co/settings/tokens"
 
+# Modal's token pair: `as-` is the credential, `ak-` only says which one. The
+# prefixes are short, so the entropy floor keeps words out
+# (`as-internationalization`).
+[[rules]]
+id = "modal-token-secret"
+name = "Modal Token Secret"
+provider = "Modal"
+category = "ai"
+regex = '\bas-[A-Za-z0-9]{20,}\b'
+keywords = ["as-"]
+entropy = 3.5
+confidence = "high"
+severity = "high"
+url = "https://modal.com/settings/tokens"
+
+[[rules]]
+id = "modal-token-id"
+name = "Modal Token ID"
+provider = "Modal"
+category = "ai"
+regex = '\bak-[A-Za-z0-9]{20,}\b'
+keywords = ["ak-"]
+entropy = 3.5
+confidence = "low"
+severity = "low"
+url = "https://modal.com/settings/tokens"
+
 # Heroku's 2024 key format; the older UUID keys are left out (see the header).
 [[rules]]
 id = "heroku-api-key"

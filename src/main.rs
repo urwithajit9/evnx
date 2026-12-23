@@ -1376,12 +1376,15 @@ fn run() -> Result<Verdict, EvnxError> {
             fix,
             yes: _,
             all,
+            modal,
             strict,
             skip_without_env,
             output,
             verbose,
         } => (if all {
             evnx::commands::doctor::run_all
+        } else if modal {
+            evnx::commands::doctor::run_modal
         } else {
             evnx::commands::doctor::run
         })(
@@ -1509,8 +1512,7 @@ fn run() -> Result<Verdict, EvnxError> {
                         .and_then(|p| std::fs::read_to_string(p).ok())
                 };
                 commands::spec::check(
-                    &cfg.vars,
-                    &cfg.targets,
+                    &cfg,
                     contract.as_deref(),
                     &files.template,
                     &files.env,

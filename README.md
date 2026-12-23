@@ -822,7 +822,13 @@ evnx migrate --to modal --dry-run     # which names go where
 evnx migrate --to modal               # check, then create the Secret
 evnx migrate --to modal --overwrite   # replace it: Modal replaces the whole Secret
 evnx spec export --modal-required-keys  # ["API_TOKEN", "LLM_KEY"], for Secret.from_name
+evnx platform status --modal          # did the .env change since the last push? exit 1 if so
+evnx doctor --modal                   # check the app file: secrets in logs, missing required_keys, …
 ```
+
+Modal never returns a value, so `status` compares with evnx's own record of the last
+push from **this machine** (`.evnx/targets.json`, git-ignored: names and keyed digests,
+never a value). It does not see a push from another machine or a change made in Modal.
 
 ---
 
@@ -927,6 +933,7 @@ evnx doctor                          # check current directory
 evnx doctor path/to/project          # or -C path/to/project
 evnx doctor --fix                    # repair .gitignore and file modes, then check again
 evnx doctor --strict --format json   # a CI gate: warnings fail too
+evnx doctor --modal                  # also check the Modal app file (M001 to M009)
 evnx doctor --skip-without-env       # a pre-commit hook: a fresh clone with no .env passes
 ```
 

@@ -692,6 +692,22 @@ pub struct MigrateOptions {
 #[cfg(feature = "net")]
 #[derive(Subcommand, Debug)]
 pub enum PlatformCommands {
+    /// Say whether a Modal Secret holds what the env file has now.
+    ///
+    /// Modal never returns a value, so evnx compares the file with its own
+    /// record of the last `evnx migrate --to modal` from this machine
+    /// (`.evnx/targets.json`: names and keyed digests, never a value), and asks
+    /// Modal which Secrets exist. A change made in Modal's dashboard, or a push
+    /// from another machine, is not seen.
+    #[command(after_help = "\
+Examples:
+  evnx platform status --modal                     every Secret under [targets.modal]
+  evnx platform status --modal --target my-app     one of them
+  evnx platform status --modal --format json       names and states, never a value
+
+Full guide: https://docs.evnx.dev/cli/commands/platform")]
+    Status(PlatformStatusArgs),
+
     /// Show what differs between a local .env and a Vercel environment.
     ///
     /// Prints keys, types and actions, never a value. A Config variable's value
@@ -841,6 +857,34 @@ impl PlatformCommon {
             .clone()
             .unwrap_or(crate::platform::vercel::plan::Environment::Development)
     }
+}
+
+/// Arguments of `evnx platform status`.
+#[cfg(feature = "net")]
+#[derive(Args, Debug, Clone)]
+pub struct PlatformStatusArgs {
+    /// The Secrets under [targets.modal] in .evnx.toml.
+    #[arg(long, required = true)]
+    pub modal: bool,
+
+    /// One Secret, when .evnx.toml has several (default: all of them).
+    #[arg(long, value_name = "SECRET")]
+    pub target: Option<String>,
+
+    /// Env file to compare (default: the one that was sent).
+    #[arg(long, value_name = "FILE")]
+    pub env: Option<String>,
+
+    /// Modal environment (default: [targets.modal], then Modal's active one).
+    #[arg(long, value_name = "ENV")]
+    pub modal_env: Option<String>,
+
+    /// Profile in ~/.modal.toml (default: [targets.modal], then the active one).
+    #[arg(long, value_name = "PROFILE")]
+    pub modal_profile: Option<String>,
+
+    #[command(flatten)]
+    pub output: args::OutputArgs,
 }
 
 /// Arguments of `evnx platform diff`.
@@ -3054,7 +3098,7 @@ Full guide: https://docs.evnx.dev/cli/commands/migrate
         /// is set to 0600 — a symlinked one only when its target is inside the
         /// project. Every fix is checked again afterwards; one that did not
         /// work says "not fixed". Nothing is deleted, nothing is committed, and
-        /// no file's contents are edited.
+        /// no file's contents are edited (but see `--modal`).
         ///
         /// With `--all` it repairs the same things and nothing more: it never
         /// runs `validate --fix`.
@@ -3079,6 +3123,16 @@ Full guide: https://docs.evnx.dev/cli/commands/migrate
         /// `doctor`, `validate`, `sync` and `scan` (`run.schema_version` 2).
         #[arg(long)]
         all: bool,
+
+        /// Also check the Modal app: settings read at import, secrets on a
+        /// command line, `required_keys` and more (M001 to M009).
+        ///
+        /// Reads `app_file` under `[targets.modal]` in `.evnx.toml`, or every
+        /// `*.py` in the project folder that imports `modal`. Contacts nothing.
+        /// With `--fix` it adds `required_keys` to `Secret.from_name` calls that
+        /// fit on one line, and changes nothing else in the file.
+        #[arg(long, conflicts_with = "all")]
+        modal: bool,
 
         /// Count warnings as problems, so they affect the exit code.
         ///

@@ -99,8 +99,13 @@ pub fn run(opts: Options) -> Result<()> {
             }
         }
         let text = match p.kind {
-            Kind::Contract if !has(old) => continue,
-            Kind::Contract => rename_table(&p.original, old, new, &p.label)?,
+            Kind::Contract => {
+                let table = match has(old) {
+                    true => rename_table(&p.original, old, new, &p.label)?,
+                    false => p.original.clone(),
+                };
+                rename_in_targets(&table, old, new)?
+            }
             _ => rename_entry(&p.original, old, new, &p.label)?,
         };
         if text != p.original {
@@ -383,6 +388,34 @@ fn rename_table(text: &str, old: &str, new: &str, label: &str) -> Result<String>
     }
 }
 
+/// `text` with `old` renamed where `[targets.modal]` spells it out: a target
+/// left with the old name would stop the next push.
+fn rename_in_targets(text: &str, old: &str, new: &str) -> Result<String> {
+    let doc = ImDocument::parse(text)?;
+    let modal = doc.get("targets").and_then(|t| t.get("modal"));
+    let extra = modal
+        .and_then(|m| m.get("extra"))
+        .and_then(|e| e.as_array_of_tables());
+    let lists = modal
+        .and_then(|m| m.as_table_like())
+        .into_iter()
+        .chain(extra.into_iter().flatten().map(|t| t as _))
+        .flat_map(|t: &dyn toml_edit::TableLike| [t.get("include"), t.get("exclude")]);
+    let mut spans: Vec<_> = lists
+        .flatten()
+        .filter_map(|l| l.as_array())
+        .flatten()
+        .filter(|v| v.as_str() == Some(old))
+        .filter_map(|v| v.span())
+        .collect();
+    spans.sort_by_key(|s| std::cmp::Reverse(s.start));
+    let mut out = text.to_string();
+    for span in spans {
+        out.replace_range(span, &format!("\"{new}\""));
+    }
+    Ok(out)
+}
+
 /// `path:line` of every source line that says `name` as a whole word.
 fn in_code(project: &Path, name: &str) -> Result<Vec<String>> {
     /// Larger than any source file worth editing by hand.
@@ -484,6 +517,21 @@ mod tests {
                 "OLD=1\nOLDER=2\nA=${OLD}/$OLD$OLD\nB=\"${OLD:-x} $OLDER\"\nC='${OLD}'\nD=\"\\$OLD\"\n"
             ),
             "NEW=1\nOLDER=2\nA=${NEW}/$NEW$NEW\nB=\"${NEW:-x} $OLDER\"\nC='${OLD}'\nD=\"\\$OLD\"\n"
+        );
+    }
+
+    #[test]
+    fn modal_f3_a_target_follows_the_name() {
+        let text = "[targets.modal] # t\ninclude = [\"A\", 'OLD', \"OLD_*\"]\n\
+                    [[targets.modal.extra]]\nsecret = \"OLD\"\nexclude = [\"OLD\"]\n";
+        assert_eq!(
+            rename_in_targets(text, "OLD", "NEW").unwrap(),
+            "[targets.modal] # t\ninclude = [\"A\", \"NEW\", \"OLD_*\"]\n\
+             [[targets.modal.extra]]\nsecret = \"OLD\"\nexclude = [\"NEW\"]\n"
+        );
+        assert_eq!(
+            rename_in_targets("[vars]\n", "OLD", "NEW").unwrap(),
+            "[vars]\n"
         );
     }
 

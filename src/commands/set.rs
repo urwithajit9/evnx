@@ -377,6 +377,13 @@ pub fn run(opts: Options) -> Result<()> {
             b.undo()
         ));
     }
+    for hint in config::load(project)?
+        .config
+        .targets
+        .push_hints(std::iter::once(name))
+    {
+        ui::say(format!("  {hint}"));
+    }
     Ok(())
 }
 

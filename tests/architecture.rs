@@ -488,6 +488,7 @@ fn t_wp9b_json_on_stdout_goes_through_core_json() {
         ("cloud/keybundle.rs", "encoded bundle"),
         ("cloud/auth.rs", "account export file"),
         ("core/backups.rs", "backup registry file"),
+        ("core/pushes.rs", "push record file"),
         ("commands/scan/runner.rs", "baseline file"),
         ("commands/scan/history_state.rs", "state file in .git"),
         ("commands/template.rs", "rendered value, not an envelope"),
@@ -563,6 +564,10 @@ const EXPOSE_ALLOW: &[(&str, &str)] = &[
     (
         "core/parser/expand.rs",
         "`${VAR}` expansion substitutes one value into another",
+    ),
+    (
+        "core/pushes.rs",
+        "hashes each value with this machine's key, to see later whether it changed",
     ),
     (
         "core/secretscan/engine.rs",

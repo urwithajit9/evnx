@@ -27,7 +27,7 @@ use crate::core::args::{self, Name};
 use crate::core::secret::Vars;
 use crate::core::targets::ModalSecret;
 use crate::core::verdict::{NeedsConfirmation, stopped, usage};
-use crate::core::{modal, shell};
+use crate::core::{modal, pushes, shell};
 use crate::utils::{prompt, term, ui};
 
 pub struct ModalDestination {
@@ -35,6 +35,10 @@ pub struct ModalDestination {
     app_file: Option<String>,
     /// `--print-only` or `--output`: print a script, contact nothing.
     script: bool,
+    /// The env file, for the record of the push; `None`: the environment.
+    source: Option<std::path::PathBuf>,
+    /// `--strip-prefix` or `--add-prefix`: the names sent are not the file's.
+    renamed: bool,
 }
 
 /// The Secrets this run sends: the flags over `[targets.modal]`. Asks for a
@@ -161,6 +165,9 @@ impl ModalDestination {
             },
             app_file: args.targets.modal.as_ref().and_then(|m| m.app_file.clone()),
             script: args.print_only || args.output.is_some(),
+            source: (args.from.as_deref() != Some("environment"))
+                .then(|| args.source_file.clone().into()),
+            renamed: args.strip_prefix.is_some() || args.add_prefix.is_some(),
         })
     }
 
@@ -183,6 +190,23 @@ impl ModalDestination {
             out.push((s, own));
         }
         Ok(out)
+    }
+
+    /// Record the push for `platform status --modal`. The Secret is sent
+    /// already, so a record that cannot be written is a warning.
+    fn remember(&self, s: &ModalSecret, vars: &Vars) {
+        let here = std::path::Path::new(".");
+        let done = if self.renamed {
+            // Compared with the file, every name would look changed.
+            pushes::forget(here, &s.record_id())
+        } else {
+            pushes::record(here, &s.record_id(), self.source.as_deref(), vars)
+        };
+        if let Err(e) = done {
+            ui::warning(format!(
+                "sent, but not recorded for `evnx platform status --modal`: {e:#}"
+            ));
+        }
     }
 
     /// Leave out, refuse or ask about the Secrets that exist already. Every
@@ -357,6 +381,7 @@ impl MigrationDestination for ModalDestination {
                 None => {
                     result.uploaded += vars.len();
                     out.status(format!("  {} {}: {}", "✓".green(), s.label(), names(&vars)));
+                    self.remember(s, &vars);
                 }
                 Some(said) => {
                     result.failed += 1;

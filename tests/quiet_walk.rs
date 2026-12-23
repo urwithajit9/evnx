@@ -175,6 +175,10 @@ const EXEMPT: &[(&str, &str)] = &[
     // Network.
     ("update", "needs the network"),
     (
+        "platform status",
+        "needs the modal command; the states are the answer: tests/modal_target.rs",
+    ),
+    (
         "platform diff",
         "needs a Vercel server; the plan is the answer and stays under -q: tests/platform_vercel.rs",
     ),

@@ -99,6 +99,24 @@ impl Targets {
         out
     }
 
+    /// One line for each Secret that holds one of `names`, which just changed
+    /// in the env file.
+    pub fn push_hints<'a>(&self, names: impl Iterator<Item = &'a str> + Clone) -> Vec<String> {
+        let mut out = Vec::new();
+        for s in self.modal_secrets() {
+            let held: Vec<&str> = names.clone().filter(|n| s.holds(n)).collect();
+            if !held.is_empty() {
+                out.push(format!(
+                    "{} {} sent to Modal ({}): evnx migrate --to modal --overwrite",
+                    held.join(", "),
+                    if held.len() == 1 { "is" } else { "are" },
+                    s.secret
+                ));
+            }
+        }
+        out
+    }
+
     /// Every Modal Secret this project declares, `[targets.modal]` first.
     pub fn modal_secrets(&self) -> Vec<ModalSecret> {
         let Some(m) = &self.modal else {
@@ -128,6 +146,12 @@ pub fn is_pattern(entry: &str) -> bool {
 }
 
 impl ModalSecret {
+    /// The key of this Secret's record in `.evnx/targets.json`.
+    pub fn record_id(&self) -> String {
+        let profile = self.profile.as_ref().map(|p| format!("{p}/"));
+        format!("modal:{}{}", profile.unwrap_or_default(), self.label())
+    }
+
     pub fn holds(&self, name: &str) -> bool {
         admits(name, self.include.as_deref(), self.exclude.as_deref())
     }

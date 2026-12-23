@@ -55,9 +55,24 @@ listed under **Changed**.
 - **`evnx spec export --modal-required-keys`** prints the names as a Python
   list for `modal.Secret.from_name`, and `spec check` warns where
   `[targets.modal]` and `[vars]` disagree.
+- **`evnx platform status --modal`** says whether a Modal Secret holds what the
+  env file has now, and which names changed (exit 1). Modal gives no values
+  back, so evnx keeps its own record of each push in `.evnx/targets.json`:
+  names and digests keyed with a key on this machine, never a value. `set` and
+  `validate --fix` say when a name they changed is sent to Modal.
+- **`evnx doctor --modal`** reads the Modal app file: settings read at import,
+  secrets on a subprocess's command line, `Secret.from_dotenv`, missing
+  `required_keys` and five more (M001 to M009). `--fix` adds `required_keys`,
+  and nothing else. In a Modal project `doctor` also checks where the token is
+  kept.
+- **Scan rules** `modal-token-secret` and `modal-token-id` (low confidence).
 
 ### Changed
 
+- **`spec init` and `init` read "optional" comments** in the template
+  (`optional`, `leave unset`, `leave empty`, `can be empty`): the variables
+  under one are `required = false`. A name with `SECRET`, `PRIVATE` or
+  `SERVICE_ROLE` under a browser prefix gets `secret = true` and a note.
 - **The `huggingface` component writes `HF_TOKEN`**, which Hugging Face tools
   read, not `HF_API_TOKEN`. In a project with the old name, `validate` gives
   the command: `evnx rename HF_API_TOKEN HF_TOKEN --all`.

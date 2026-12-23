@@ -20,6 +20,7 @@ use std::path::Path;
 
 use crate::core::Parser;
 use crate::core::config;
+use crate::core::modal_app;
 use crate::core::spec::{Format, VarSpec};
 use crate::docs;
 use crate::schema::component;
@@ -31,8 +32,7 @@ use crate::utils::ui;
 /// rather than a skip. `contract` is the text of `.evnx.toml` when hints are
 /// on; its commented suggestions are the only ones the note counts.
 pub fn check(
-    spec: &crate::core::spec::Spec,
-    targets: &crate::core::targets::Targets,
+    cfg: &config::Config,
     contract: Option<&str>,
     example: &str,
     env: &str,
@@ -40,6 +40,7 @@ pub fn check(
     json: bool,
     verbose: bool,
 ) -> Result<crate::core::verdict::Verdict> {
+    let (spec, targets) = (&cfg.vars, &cfg.targets);
     use crate::core::verdict::{self, Verdict};
     use colored::Colorize;
 
@@ -313,6 +314,14 @@ fn target_notes(
             }
         }
     }
+    // M004, where there is an app file to read; `doctor --modal` has the rest.
+    if targets.modal.as_ref().is_some_and(|m| m.app_file.is_some()) {
+        for app in modal_app::apps(Path::new("."), targets).unwrap_or_default() {
+            let found = modal_app::check(&app, targets, spec);
+            let differ = found.iter().filter(|f| f.rule == "M004");
+            out.extend(differ.map(|f| format!("{}:{}: {}", app.name, f.line, f.message)));
+        }
+    }
     out
 }
 
@@ -350,14 +359,8 @@ pub fn export_modal_keys(
             s.secret
         );
     }
-    println!("{}", python_list(&names));
+    println!("{}", modal_app::python_list(&names));
     Ok(())
-}
-
-/// Variable names hold no quote or backslash, so a Python literal is `"NAME"`.
-pub(crate) fn python_list(names: &[&str]) -> String {
-    let quoted: Vec<String> = names.iter().map(|n| format!("\"{n}\"")).collect();
-    format!("[{}]", quoted.join(", "))
 }
 
 /// The commented `[targets.modal]` for a project set up with Modal, with the
@@ -385,7 +388,7 @@ pub(crate) fn modal_stub(
          # secret = \"my-app\"\n\
          # include = {}\n\
          # app_file = \"modal_app.py\"\n",
-        python_list(&names)
+        modal_app::python_list(&names)
     ))
 }
 

@@ -140,6 +140,8 @@ fn spec(path: &[&str]) -> (Vec<u8>, bool) {
         ["run"] => (vec![0, 2], true),
         // ── the platform (Vercel) ───────────────────────────────────────
         ["platform"] => (s(&[0, 1, 2, 4, 14], &[VERCEL]), false),
+        // Modal, through its own command: 10 when nobody is signed in.
+        ["platform", "status"] => (vec![0, 1, 2, 10], false),
         ["platform", "diff"] => (s(&[0, 1, 2], &[VERCEL]), false),
         ["platform", "pull"] => (s(&[0, 2, 4], &[VERCEL]), false),
         ["platform", "push"] => (s(&[0, 1, 2, 4, 14], &[VERCEL]), false),
