@@ -303,6 +303,7 @@ fn template_from_env(target: &Target) -> Result<Option<String>> {
 /// The variables of a template's text, with the shared `required` rule.
 fn vars_of(text: &str) -> crate::schema::models::VarCollection {
     let mut vars = crate::schema::models::VarCollection::default();
+    let optional = crate::commands::spec::hints::optional_by_comment(text);
     for line in text.lines() {
         let t = line.trim();
         if t.is_empty() || t.starts_with('#') {
@@ -318,7 +319,7 @@ fn vars_of(text: &str) -> crate::schema::models::VarCollection {
                 example_value: v.to_string(),
                 description: None,
                 category: None,
-                required: crate::commands::spec::infer::required(k, v),
+                required: !optional.contains_key(k) && crate::commands::spec::infer::required(k, v),
                 source: crate::schema::models::VarSource::BlueprintOverride,
             },
         );

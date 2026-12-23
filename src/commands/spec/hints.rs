@@ -54,6 +54,8 @@ pub(crate) struct Hints {
     pub description: Option<(String, String)>,
     /// A format, and why it is suggested.
     pub format: Option<(Format, String)>,
+    /// Why the entry is `required = false`, when a comment said so (D-K6).
+    pub required: Option<String>,
 }
 
 /// Whether hints are on for the project at or above `start`: on unless
@@ -110,6 +112,58 @@ fn by_name(name: &str) -> Option<(Format, String)> {
         return None;
     };
     Some((format, why))
+}
+
+/// The variables a template comment marks optional (D-K6, DOGF-3), each with
+/// that comment. A comment counts for the assignment right below it and for
+/// the assignments that follow without a blank line: kenly-web's
+/// `# Leave these unset to run the admin in demo mode` heads two lines.
+pub(crate) fn optional_by_comment(text: &str) -> HashMap<String, String> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let mut out = HashMap::new();
+    // The comment heading the current run of lines, if it says optional.
+    let mut heading: Option<String> = None;
+    let mut comment: Option<String> = None;
+    for line in text.lines().map(str::trim) {
+        if line.is_empty() {
+            (heading, comment) = (None, None);
+        } else if let Some(c) = line.strip_prefix('#') {
+            let c = c.trim_start_matches('#').trim();
+            if assignment_name(c).is_none() {
+                comment = Some(c.to_string());
+                heading = None;
+            }
+        } else if let Some(name) = assignment_name(line) {
+            if let Some(c) = comment.take() {
+                heading = says_optional(&c).then_some(c);
+            }
+            if let Some(c) = &heading {
+                out.insert(name.to_string(), c.clone());
+            }
+        }
+    }
+    out
+}
+
+/// Whether a template comment says the variables under it may stay unset.
+fn says_optional(comment: &str) -> bool {
+    let c = comment.to_ascii_lowercase();
+    // Strict on purpose: a false yes hides a missing variable from validate.
+    let optional = c.contains("optional") && !c.contains("not optional");
+    let leave_unset = c.find("leave").is_some_and(|i| {
+        ["unset", "empty", "blank"]
+            .iter()
+            .any(|w| c[i..].contains(w))
+    });
+    let may_be_empty = [
+        "can be empty",
+        "may be empty",
+        "can be blank",
+        "may be blank",
+    ]
+    .iter()
+    .any(|p| c.contains(p));
+    optional || leave_unset || may_be_empty
 }
 
 /// The comment directly above each assignment in an env template, as a
@@ -286,6 +340,44 @@ fn padded(left: &str, note: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// DOGF-3 (D-K6): kenly-web's demo-mode comment heads two lines; a blank
+    /// line or another comment ends the run.
+    #[test]
+    fn dogf3_a_comment_saying_optional_marks_its_group() {
+        let t = "VITE_API_URL=https://api.kenly.dev\n\
+                 # Leave these unset to run the admin in demo mode\n\
+                 VITE_SUPABASE_URL=\nVITE_SUPABASE_PUBLISHABLE_KEY=\n\n\
+                 VITE_SENTRY_DSN=\n\
+                 # Optional: the Plausible domain\nPLAUSIBLE_DOMAIN=\n\
+                 # The database\nDATABASE_URL=\n";
+        let mut got: Vec<_> = optional_by_comment(t).into_keys().collect();
+        got.sort();
+        assert_eq!(
+            got,
+            [
+                "PLAUSIBLE_DOMAIN",
+                "VITE_SUPABASE_PUBLISHABLE_KEY",
+                "VITE_SUPABASE_URL"
+            ]
+        );
+    }
+
+    #[test]
+    fn dogf3_which_comments_say_optional() {
+        for c in [
+            "Optional",
+            "optional: the Plausible domain",
+            "Leave these unset to run the admin in demo mode",
+            "leave empty to disable uploads",
+            "Can be empty",
+        ] {
+            assert!(says_optional(c), "{c}");
+        }
+        for c in ["The database", "Required", "Not optional", "Leave as is"] {
+            assert!(!says_optional(c), "{c}");
+        }
+    }
 
     #[test]
     fn a_comment_directly_above_is_the_description() {

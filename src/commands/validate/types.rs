@@ -64,11 +64,14 @@ pub enum IssueType {
     /// A warning, and a type of its own so that turning it off leaves the
     /// error for a real secret value in place.
     PublicSecretName,
+    /// The contract says `secret = false`, but the value has a strong secret
+    /// shape (DOGF-2). A warning: the contract wins, the safety net stays.
+    ContractSecretMismatch,
 }
 
 impl IssueType {
     /// Every type, in the order `--ignore`'s error lists them.
-    pub const ALL: [IssueType; 23] = [
+    pub const ALL: [IssueType; 24] = [
         IssueType::MissingVariable,
         IssueType::ExtraVariable,
         IssueType::PlaceholderValue,
@@ -92,6 +95,7 @@ impl IssueType {
         IssueType::PartialPresence,
         IssueType::PublicSecret,
         IssueType::PublicSecretName,
+        IssueType::ContractSecretMismatch,
     ];
 
     pub fn as_str(&self) -> &'static str {
@@ -119,6 +123,7 @@ impl IssueType {
             IssueType::PartialPresence => "partial_presence",
             IssueType::PublicSecret => "public_secret",
             IssueType::PublicSecretName => "public_secret_name",
+            IssueType::ContractSecretMismatch => "contract_secret_mismatch",
         }
     }
 }

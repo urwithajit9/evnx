@@ -541,6 +541,18 @@ impl DetectorRegistry {
         // flag could silently disable a declaration the project made.
         let declared = self.spec.get(key).and_then(|v| v.secret);
 
+        // DOGF-1: behind a browser prefix, a value public by design
+        // (`sb_publishable_…`, an `anon` JWT, a Sentry DSN) is no finding,
+        // unless the project declared it secret. Owner 2026-12-22 (D-K5): on a
+        // server name the low-severity `sentry-dsn` / `google-api-key` rules
+        // still report, as the schema catalogue promises.
+        if declared != Some(true)
+            && super::rules::public_prefix(key).is_some()
+            && heuristic::is_public_by_design(key, value)
+        {
+            return Vec::new();
+        }
+
         // Declared not a secret: the project has looked at this variable and
         // said so, which retracts a guess made from its **name**.
         //

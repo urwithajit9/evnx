@@ -313,17 +313,81 @@ pub fn names_a_public_key(key: &str) -> bool {
     })
 }
 
-/// A Stripe **publishable** key, `pk_live_…` or `pk_test_…` (SCAN-FP d).
+/// A value that is **public by design** (SCAN-FP d, DOGF-1): it ships in every
+/// browser that loads the site, so a `*_KEY` name or a `VITE_` prefix must not
+/// make it a finding. `scan` and `validate` both ask this one function.
 ///
-/// It ships in every page that takes a card, so `NEXT_PUBLIC_STRIPE_KEY=pk_live_…`
-/// is not a leak and the `*_KEY` name must not make it one. Only the value
-/// decides, and only this prefix: the secret `sk_live_…` under the same name
-/// still reports (by the Stripe rule, and by the F14-5 public-prefix guard).
-fn is_publishable_key(v: &str) -> bool {
-    ["pk_live_", "pk_test_"].iter().any(|p| {
+/// | Provider | Public here | Still secret |
+/// |---|---|---|
+/// | Stripe, Clerk | `pk_live_…`, `pk_test_…` | `sk_…`, `rk_…` |
+/// | Supabase | `sb_publishable_…`, a JWT whose `role` is `anon` | `sb_secret_…`, `service_role` |
+/// | Mapbox | `pk.…` | `sk.…` |
+/// | Sentry | a DSN `https://<32 hex>@….sentry.io/<id>` | `sntrys_…`, a DSN with `key:secret@` |
+/// | Firebase | `AIza…` under a name with `FIREBASE` and `API_KEY` | service-account JSON |
+///
+/// Only the value decides, except Firebase: `AIza…` is any Google API key, and
+/// only a Firebase web config is published on purpose.
+pub fn is_public_by_design(key: &str, v: &str) -> bool {
+    let v = v.trim();
+    let tail = |p: &str, min: usize, ok: fn(u8) -> bool| {
         v.strip_prefix(p)
-            .is_some_and(|rest| rest.len() >= 10 && rest.bytes().all(|b| b.is_ascii_alphanumeric()))
-    })
+            .is_some_and(|rest| rest.len() >= min && rest.bytes().all(ok))
+    };
+    let upper = key.to_ascii_uppercase();
+    ["pk_live_", "pk_test_"]
+        .iter()
+        .any(|p| tail(p, 10, |b| b.is_ascii_alphanumeric()))
+        || tail("sb_publishable_", 10, |b| {
+            b.is_ascii_alphanumeric() || b == b'_' || b == b'-'
+        })
+        || tail("pk.", 20, |b| {
+            b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-')
+        })
+        || is_sentry_dsn(v)
+        || (upper.contains("FIREBASE")
+            && upper.contains("API_KEY")
+            && v.len() == 39
+            && tail("AIza", 35, |b| {
+                b.is_ascii_alphanumeric() || b == b'_' || b == b'-'
+            }))
+        || jwt_role(v).as_deref() == Some("anon")
+}
+
+/// `https://<32 hex>@<host>.sentry.io/<digits>`. The hex-only key leaves out
+/// the old `key:secret@` form, whose second half is a real secret.
+fn is_sentry_dsn(v: &str) -> bool {
+    let Some((key, rest)) = v.strip_prefix("https://").and_then(|r| r.split_once('@')) else {
+        return false;
+    };
+    let Some((host, project)) = rest.split_once('/') else {
+        return false;
+    };
+    key.len() == 32
+        && key.bytes().all(|b| b.is_ascii_hexdigit())
+        && (host == "sentry.io" || host.ends_with(".sentry.io"))
+        && !project.is_empty()
+        && project.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// The `role` claim of a JWT, read without checking the signature. Used only to
+/// lower a finding for `anon`, so a forged token gains nothing. ⚠️ The decoded
+/// payload is never printed or returned: it can carry personal data.
+pub fn jwt_role(v: &str) -> Option<String> {
+    use base64::Engine;
+    let mut parts = v.split('.');
+    let (Some(h), Some(payload), Some(_), None) =
+        (parts.next(), parts.next(), parts.next(), parts.next())
+    else {
+        return None;
+    };
+    if !h.starts_with("eyJ") {
+        return None;
+    }
+    let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(payload.trim_end_matches('='))
+        .ok()?;
+    let claims: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+    claims.get("role")?.as_str().map(str::to_string)
 }
 
 /// `CACHE_KEY=<32, 40 or 64 hex digits>`: a name that ends in `KEY` only
@@ -387,7 +451,7 @@ pub fn name_suggests_secret(key: &str, value: &str) -> bool {
     let v = value.trim();
 
     // SCAN-FP (d): public by design, whatever the name says.
-    if is_publishable_key(v) {
+    if is_public_by_design(key, v) {
         return false;
     }
     // SCAN-FP (c): an identifier named like a key, not a credential.
@@ -439,7 +503,7 @@ pub fn short_secret_value(key: &str, value: &str) -> bool {
     if !NAMES.iter().any(|n| upper.contains(n)) || names_a_public_key(key) {
         return false;
     }
-    if is_publishable_key(v) || names_a_cache_digest(key, v) {
+    if is_public_by_design(key, v) || names_a_cache_digest(key, v) {
         return false;
     }
     let lower = v.to_ascii_lowercase();
@@ -747,8 +811,8 @@ pub fn detect_heuristic(value: &str, key: &str) -> Option<(String, Confidence, O
     if value.chars().count() >= ENTROPY_MIN_LEN
         && looks_like_key_material(value)
         && !names_a_public_key(key)
-        // A Stripe publishable key is public by design (SCAN-FP d).
-        && !is_publishable_key(value.trim())
+        // Public by design (SCAN-FP d, DOGF-1).
+        && !is_public_by_design(key, value)
     {
         let entropy = calculate_entropy(value);
         if entropy > ENTROPY_MIN {
@@ -766,6 +830,43 @@ pub fn detect_heuristic(value: &str, key: &str) -> Option<(String, Confidence, O
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// DOGF-1: the public-by-design table, each shape beside its secret twin.
+    #[test]
+    fn dogf1_public_by_design_table() {
+        use base64::Engine;
+        let enc = |s: &str| base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(s);
+        let jwt = |role: &str| {
+            format!(
+                "eyJhbGciOiJIUzI1NiJ9.{}.sig",
+                enc(&format!(r#"{{"role":"{role}"}}"#))
+            )
+        };
+        let dsn = "https://0123456789abcdef0123456789abcdef@o1.ingest.sentry.io/42";
+        let firebase = "AIzaSyA1b2C3d4E5f6G7h8I9j0KlMnOpQrStUvW";
+        for (key, value, public) in [
+            ("K", "pk_live_51AbCdEfGhIjKl".to_string(), true),
+            ("K", ["sk", "_live_51AbCdEfGhIjKl"].concat(), false),
+            ("K", "sb_publishable_abcdefghijkl".into(), true),
+            ("K", ["sb_", "secret_abcdefghijkl"].concat(), false),
+            ("K", "pk.eyJ1IjoiZXhhbXBsZSJ9.abcdef".into(), true),
+            ("K", ["sk", ".eyJ1IjoiZXhhbXBsZSJ9.abcdef"].concat(), false),
+            ("K", dsn.into(), true),
+            (
+                "K",
+                dsn.replace("0123456789abcdef0123456789abcdef@", "0123:abcd@"),
+                false,
+            ),
+            ("K", dsn.replace("sentry.io", "sentry.io.evil.com"), false),
+            ("VITE_FIREBASE_API_KEY", firebase.into(), true),
+            ("GOOGLE_API_KEY", firebase.into(), false),
+            ("K", jwt("anon"), true),
+            ("K", jwt("service_role"), false),
+            ("K", "eyJhbGciOiJIUzI1NiJ9.not-base64!.sig".into(), false),
+        ] {
+            assert_eq!(is_public_by_design(key, &value), public, "{key}={value}");
+        }
+    }
 
     /// C4 step 0: entropy is per character. A non-ASCII string and an ASCII
     /// one with the same distribution of characters score the same.
