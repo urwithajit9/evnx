@@ -24,6 +24,7 @@ pub mod key_rules;
 pub mod layout;
 pub mod lock;
 pub mod mask;
+pub mod modal;
 pub mod output;
 pub mod parser;
 pub mod permissions;
@@ -40,6 +41,7 @@ pub mod shell;
 #[cfg(unix)]
 pub mod signals;
 pub mod spec;
+pub mod targets;
 pub mod value;
 pub mod value_file;
 pub mod verdict;

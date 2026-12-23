@@ -1,6 +1,6 @@
-Move a .env into a secret manager: print the commands, or upload to GitHub.
+Move a .env into a secret manager: print the commands, or upload to GitHub or Modal.
 
-For eight destinations evnx prints the commands for you to run and contacts nothing; only github uploads (over the GitHub API). `convert` writes a file; `migrate` prints a provider's own commands, or uploads to GitHub.
+For eight destinations evnx prints the commands for you to run and contacts nothing; github uploads over the GitHub API, and modal through the `modal` command. `convert` writes a file; `migrate` prints a provider's own commands, or uploads to GitHub or Modal.
 
 Usage: evnx migrate [OPTIONS]
 
@@ -13,11 +13,13 @@ Options:
           [possible values: env-file, environment]
 
       --to <TO>
-          Destination system: github | aws-secrets-manager | doppler | infisical | gcp-secret-manager | azure-keyvault | vercel | heroku | railway (experimental)
+          Destination system: github | aws-secrets-manager | doppler | infisical | gcp-secret-manager | azure-keyvault | vercel | heroku | railway (experimental) | modal
+          
+          `github` and `modal` upload; the others print the commands to run.
           
           The names `convert --to` takes work too: aws and aws-secrets for aws-secrets-manager, gcp and gcp-secrets for gcp-secret-manager, azure for azure-keyvault.
           
-          [possible values: github, aws-secrets-manager, doppler, infisical, gcp-secret-manager, azure-keyvault, vercel, heroku, railway]
+          [possible values: github, aws-secrets-manager, doppler, infisical, gcp-secret-manager, azure-keyvault, vercel, heroku, railway, modal]
 
   -n, --dry-run
           Preview what would be migrated without making any changes
@@ -102,6 +104,20 @@ Options:
       --railway-service <RAILWAY_SERVICE>
           Railway service (default: the linked service, or the project's only one)
 
+      --modal-secret <NAME>
+          Modal Secret to create (default: every one under [targets.modal])
+          
+          evnx runs `modal secret create` with the values in a private temporary file, never on its command line. A Secret that exists is replaced only with --overwrite, and then whole: a name not sent is gone from it.
+
+      --modal-env <ENV>
+          Modal environment (default: [targets.modal], then Modal's active one)
+
+      --modal-profile <PROFILE>
+          Profile in ~/.modal.toml (default: [targets.modal], then the active one)
+
+      --no-validate
+          Send to Modal without checking the variables first, as `evnx validate` would
+
       --no-color
           Disable colored output
 
@@ -171,6 +187,8 @@ Exit codes:
     1  Ran, and found something: findings, problems, a difference, not in sync
     2  Could not run: usage, config, I/O, or refused before any change
     4  Declined: answered no, or a confirmation was needed and could not be asked (no terminal, or CI set) and there was no --yes
+   10  Not signed in, or the token was rejected
+  130  Interrupted with Ctrl+C
   141  Output closed early (broken pipe)
 
 Full guide: https://docs.evnx.dev/cli/commands/migrate

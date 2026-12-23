@@ -351,6 +351,12 @@ pub fn run(options: InitOptions) -> Result<()> {
             empty,
             &validate_cmd,
         );
+        let template = std::fs::read_to_string(target.template_path()).unwrap_or_default();
+        if template.contains("MODAL_TOKEN_ID") {
+            crate::say!(
+                "  Modal: name the Secret under [targets.modal] in .evnx.toml, then evnx migrate --to modal"
+            );
+        }
     }
     print_docs_hint(&docs::INIT);
     Ok(())

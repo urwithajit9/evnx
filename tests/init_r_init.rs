@@ -763,8 +763,8 @@ fn t_init_37_the_five_new_components_are_listed() {
         .filter(|l| l.starts_with("    ") && !l.trim().is_empty())
         .filter_map(|l| l.split_whitespace().next())
         .collect();
-    // 58 since 0.16.2: `nextauth` and `jwt` (E2b).
-    assert_eq!(ids.len(), 58, "{ids:?}");
+    // 59 since 0.16.2: `nextauth`, `jwt` (E2b) and `modal`.
+    assert_eq!(ids.len(), 59, "{ids:?}");
     for id in ["astro", "hono", "neon", "turnstile", "fly"] {
         assert!(ids.contains(&id), "{id}");
     }

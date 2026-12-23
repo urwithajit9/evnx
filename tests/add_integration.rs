@@ -1144,7 +1144,7 @@ fn add_list_matches_init_and_adds_blueprints() {
     let (components, blueprints) = add.stdout.split_once("BLUEPRINT").unwrap();
     assert_eq!(listed_ids(components), listed_ids(&init.stdout));
     assert!(listed_ids(&init.stdout).len() > 40);
-    assert_eq!(listed_ids(blueprints).len(), 10, "{blueprints}");
+    assert_eq!(listed_ids(blueprints).len(), 11, "{blueprints}");
     assert!(!p.exists(".env.example"));
 }
 

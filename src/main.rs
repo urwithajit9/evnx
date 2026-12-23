@@ -1065,6 +1065,14 @@ fn run() -> Result<Verdict, EvnxError> {
                 railway_project: opts.railway_project.clone(),
                 railway_environment: opts.railway_environment.clone(),
                 railway_service: opts.railway_service.clone(),
+                modal_secret: opts.modal_secret.clone(),
+                modal_env: opts.modal_env.clone(),
+                modal_profile: opts.modal_profile.clone(),
+                no_validate: opts.no_validate,
+                modal: Vec::new(),
+                targets: cfg.targets.clone(),
+                spec: cfg.vars.clone(),
+                validate_ignore: cfg.validate.ignore.clone().unwrap_or_default(),
             })
         }
 
@@ -1460,6 +1468,11 @@ fn run() -> Result<Verdict, EvnxError> {
                 dry_run: dry.dry_run,
             })
             .map(clean),
+            SpecAction::Export {
+                modal_required_keys: _,
+                target,
+            } => commands::spec::export_modal_keys(&cfg.vars, &cfg.targets, target.as_deref())
+                .map(clean),
             SpecAction::Check {
                 files: file_args,
                 output,
@@ -1497,6 +1510,7 @@ fn run() -> Result<Verdict, EvnxError> {
                 };
                 commands::spec::check(
                     &cfg.vars,
+                    &cfg.targets,
                     contract.as_deref(),
                     &files.template,
                     &files.env,

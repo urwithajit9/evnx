@@ -27,7 +27,7 @@ S1() { scene S1; run "$EVNX" init --yes; expect 0 "blank init"; run ls -A; run c
 S2() { scene S2; run "$EVNX" init --yes; run "$EVNX" init --yes; expect 0 "FIXED DQ-31 (R-init): a second init --yes is already set up, not a refusal"; echo "KEEP=1" > .env; run "$EVNX" init --yes --force; expect 0 "--force replaces .env.example"; run cat .env
   check ".env still holds KEEP=1 (never overwritten)" grep -qx 'KEEP=1' .env; }
 S3() { scene S3; run "$EVNX" init --list-components; expect 0 "list components"
-  check "58 components (R-init, IN-14: astro, hono, neon, turnstile, fly; 0.16.2 E2b: nextauth, jwt)" bash -c "[ \$('$EVNX' init --list-components | grep -cE '^    [a-z_0-9]+ ') -eq 58 ]"
+  check "59 components (R-init, IN-14: astro, hono, neon, turnstile, fly; 0.16.2 E2b: nextauth, jwt, modal)" bash -c "[ \$('$EVNX' init --list-components | grep -cE '^    [a-z_0-9]+ ') -eq 59 ]"
   check "aliases are listed" bash -c "'$EVNX' init --list-components | grep -q 'PostgreSQL (also: postgres, pg)'"; }
 S4() { scene S4; run "$EVNX" init --with vite,supabase,clerk,vercel --yes; expect 0 "pulse stack"; run cat .env.example
   check "10 variables (R-init, I-002b: Clerk's and Vercel's NEXT_PUBLIC_ names are Next.js only; 0.16.2 E2a/E2b: Vercel's are CI secrets, Vite's generic names gone)" bash -c "[ \$(grep -cE '^[A-Z][A-Z0-9_]*=' .env.example) -eq 10 ]"

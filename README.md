@@ -767,6 +767,7 @@ uploads**, over the GitHub API.
 | `doppler`, `infisical` | `secrets set` per key | `--project`, optional config / env |
 | `railway` | one `railway variable set` | `--railway-project` with `--railway-environment`, or a linked directory |
 | `github` | uploads each secret, encrypted for the repository | `--repo`, `GITHUB_TOKEN` |
+| `modal` | creates one Modal Secret through the `modal` command; `--print-only` prints a script | `[targets.modal]` or `--modal-secret`, `modal setup` |
 
 ```bash
 # Print the commands, read them, run them
@@ -793,7 +794,7 @@ evnx migrate --to github --repo owner/repo --yes --skip-existing
 `--include` / `--exclude` take comma-separated globs; `--strip-prefix` and `--add-prefix`
 rename. Two names that end up as one — by renaming, or because Azure Key Vault and GitHub
 ignore case — are refused (exit 2) unless `--allow-collisions` keeps the last value.
-`--skip-existing` and `--overwrite` apply to `github`. For `vercel`, `--overwrite`
+`--skip-existing` and `--overwrite` apply to `github` and `modal`. For `vercel`, `--overwrite`
 is also accepted: the printed `vercel env add` commands then carry `--force`, so a
 re-run replaces a variable that exists, and without it Vercel stops on one
 (`--skip-existing` is still refused there). The other destinations evnx only prints
@@ -804,7 +805,24 @@ work for `--to` here too.
 
 `--dry-run` needs no target flag: `evnx migrate --to heroku --dry-run` shows
 `<--heroku-app not set>` in its place and says which flag a real run needs. Exit codes:
-0 done, 1 some GitHub uploads failed, 2 could not run.
+0 done, 1 some uploads failed (or, for Modal, the variables did not pass the check),
+2 could not run, 4 a Modal Secret exists and nobody said what to do, 10 not signed in to Modal.
+
+**Modal.** `.evnx.toml` says what each Secret holds:
+
+```toml
+[targets.modal]
+secret = "my-app"
+include = ["LLM_KEY", "API_TOKEN"]   # names or globs
+app_file = "modal_app.py"
+```
+
+```bash
+evnx migrate --to modal --dry-run     # which names go where
+evnx migrate --to modal               # check, then create the Secret
+evnx migrate --to modal --overwrite   # replace it: Modal replaces the whole Secret
+evnx spec export --modal-required-keys  # ["API_TOKEN", "LLM_KEY"], for Secret.from_name
+```
 
 ---
 

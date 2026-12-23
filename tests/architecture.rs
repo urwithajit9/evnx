@@ -673,6 +673,10 @@ const EXPOSE_ALLOW: &[(&str, &str)] = &[
         "sends values to Infisical",
     ),
     (
+        "commands/migrate/destinations/modal.rs",
+        "writes values to the private file `modal secret create` reads, and takes them out of its errors",
+    ),
+    (
         "commands/migrate/destinations/railway.rs",
         "sends values to Railway",
     ),

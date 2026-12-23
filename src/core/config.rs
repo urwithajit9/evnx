@@ -391,6 +391,9 @@ pub struct Config {
     /// section, and an absent spec means the previous behaviour exactly.
     #[serde(default)]
     pub vars: crate::core::spec::Spec,
+    /// Where the variables are deployed; see [`crate::core::targets`].
+    #[serde(default)]
+    pub targets: crate::core::targets::Targets,
     #[serde(flatten)]
     extra: Extra,
 }
@@ -521,6 +524,7 @@ impl Config {
                     .map(|k| format!("vars.{name}.{k}")),
             );
         }
+        out.extend(self.targets.unknown_keys());
         out.sort();
         out
     }
@@ -874,8 +878,8 @@ fn lexical(path: &Path) -> PathBuf {
 /// Keys each section of `.evnx.toml` knows, for "did you mean" (D10). Kept
 /// beside the structs above; `known_keys_are_accepted_without_a_warning` fails
 /// when one drifts.
-const SECTIONS: [&str; 9] = [
-    "defaults", "scan", "validate", "sync", "diff", "backup", "cloud", "spec", "vars",
+const SECTIONS: [&str; 10] = [
+    "defaults", "scan", "validate", "sync", "diff", "backup", "cloud", "spec", "vars", "targets",
 ];
 const DEFAULTS_KEYS: [&str; 2] = ["env_name", "example"];
 const SCAN_KEYS: [&str; 9] = [
@@ -928,6 +932,12 @@ fn key_hint(key: &str) -> Option<String> {
     };
     if section == "scan" && rest.starts_with("patterns[") {
         return near(rest.rsplit('.').next()?, &PATTERN_KEYS);
+    }
+    if section == "targets" {
+        return match rest.rsplit_once('.') {
+            Some((_, last)) => near(last, &crate::core::targets::MODAL_KEYS),
+            None => near(rest, &crate::core::targets::TARGETS_KEYS),
+        };
     }
     let known: &[&str] = match section {
         "defaults" => &DEFAULTS_KEYS,
@@ -1581,6 +1591,17 @@ vault = "v"
 file = "f"
 [spec]
 hints = false
+[targets.modal]
+secret = "s"
+environment = "main"
+profile = "p"
+include = ["A"]
+exclude = ["B"]
+app_file = "modal_app.py"
+[[targets.modal.extra]]
+secret = "t"
+include = ["C"]
+exclude = ["D"]
 "#;
         let cfg: Config = toml::from_str(toml).unwrap();
         assert!(cfg.unknown_keys().is_empty(), "{:?}", cfg.unknown_keys());
@@ -1593,6 +1614,8 @@ hints = false
     fn a_misspelt_key_gets_a_hint_in_every_section() {
         for (typo, want) in [
             ("scan.severty", "severity"),
+            ("targets.modl", "modal"),
+            ("targets.modal.secrt", "secret"),
             ("defaults.env_nme", "env_name"),
             ("validate.fail_no", "fail_on"),
             ("sync.naming_polcy", "naming_policy"),

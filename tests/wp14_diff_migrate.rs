@@ -203,7 +203,7 @@ mod migrate {
         );
         assert!(
             out.stderr
-                .contains("prints a provider's own commands, or uploads to GitHub"),
+                .contains("prints a provider's own commands, or uploads to GitHub or Modal"),
             "{}",
             out.stderr
         );

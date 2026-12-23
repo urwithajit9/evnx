@@ -19,7 +19,7 @@ listed under **Changed**.
   case or a display name (`T3 Turbo`); brand names are aliases (`resend`,
   `openai`, `s3`, `spring`, `gitlab`, `lemonsqueezy`).
 - **`nextauth` and `jwt` components** (aliases `authjs`, `next-auth`,
-  `jsonwebtoken`); `--detect` finds them. The catalogue has 58 components.
+  `jsonwebtoken`); `--detect` finds them. The catalogue has 59 components.
 - **Deploy credentials as template comments:** Vercel, Railway and Fly
   tokens are listed under `# ── Set in CI, not here ──` in the template, never
   in `.env` or the contract; names the runner or platform sets itself
@@ -45,8 +45,22 @@ listed under **Changed**.
   value, quotes, comments and `export`; `${OLD}` in other values follows.
   `--all` covers every env file, the template and the contract; `--code` lists
   the source lines that still say the old name.
+- **Modal.** A `modal` component and an `ai_inference_modal` blueprint;
+  `--detect` finds a Modal app in the project folder. `[targets.modal]` in
+  `.evnx.toml` says which variables a Modal Secret holds, and
+  `evnx migrate --to modal` sends them through the `modal` command: checked
+  first, in a private temporary file, never on a command line. A Secret that
+  exists is replaced only with `--overwrite`, and Modal replaces it whole.
+  `--print-only` prints a script instead. Exit 10 when nobody is signed in.
+- **`evnx spec export --modal-required-keys`** prints the names as a Python
+  list for `modal.Secret.from_name`, and `spec check` warns where
+  `[targets.modal]` and `[vars]` disagree.
 
 ### Changed
+
+- **The `huggingface` component writes `HF_TOKEN`**, which Hugging Face tools
+  read, not `HF_API_TOKEN`. In a project with the old name, `validate` gives
+  the command: `evnx rename HF_API_TOKEN HF_TOKEN --all`.
 
 - **A folder without its own `.evnx.toml` gets one.** `init` in
   `apps/web` no longer records into the root's contract (which made the

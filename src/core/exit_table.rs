@@ -113,7 +113,9 @@ fn spec(path: &[&str]) -> (Vec<u8>, bool) {
         // ── local commands ──────────────────────────────────────────────
         ["init"] => (vec![0, 2, 4, EXIT_INTERRUPTED], false),
         ["add", ..] | ["undo"] | ["rename"] => (vec![0, 2, 4], false),
-        ["remove"] | ["sync"] | ["migrate"] => (vec![0, 1, 2, 4], false),
+        ["remove"] | ["sync"] => (vec![0, 1, 2, 4], false),
+        // 10 and 130: `--to modal`, nobody signed in and Ctrl+C while sending.
+        ["migrate"] => (vec![0, 1, 2, 4, 10, EXIT_INTERRUPTED], false),
         // `set` asks before it replaces a value, and needs a value from stdin
         // or a prompt (4); `get` exits 1 for a name that is not there and 4
         // for a secret read without `--reveal`.

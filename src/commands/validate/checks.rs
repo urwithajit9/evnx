@@ -152,16 +152,18 @@ pub fn check_missing_variables(
             // the contract — but a lone `[vars.X]` would switch the whole
             // project to the contract and stop every other template line
             // counting as required, so the hint starts from `spec init`.
-            suggestion: Some(if template_value.expose().trim().is_empty() {
-                format!(
-                    "{}. If it is optional: run `evnx spec init`, \
+            suggestion: under_its_old_name(key, env_vars).or(Some(
+                if template_value.expose().trim().is_empty() {
+                    format!(
+                        "{}. If it is optional: run `evnx spec init`, \
                      then set `required = false` under [vars.{}] in .evnx.toml",
-                    add_to(key, env_path),
-                    crate::core::spec::toml_key(key)
-                )
-            } else {
-                add_to(key, env_path)
-            }),
+                        add_to(key, env_path),
+                        crate::core::spec::toml_key(key)
+                    )
+                } else {
+                    add_to(key, env_path)
+                },
+            )),
             auto_fixable: true,
         })
         .collect()
@@ -1212,6 +1214,16 @@ pub fn check_formats(
 
 /// "Add KEY=<value> to ./.env". Input that is no file (`<stdin>`) has nowhere
 /// to add it to, so the target is left out rather than named as `<stdin>`.
+/// The old name of `key` when the file still has it: evnx's catalogue wrote
+/// `HF_API_TOKEN` until 0.16.2, and no Hugging Face tool reads that.
+fn under_its_old_name(key: &str, env_vars: &Vars) -> Option<String> {
+    (key == "HF_TOKEN" && env_vars.contains_key("HF_API_TOKEN")).then(|| {
+        "HF_API_TOKEN is here, and Hugging Face tools read HF_TOKEN: \
+         evnx rename HF_API_TOKEN HF_TOKEN --all"
+            .to_string()
+    })
+}
+
 fn add_to(key: &str, env_path: &str) -> String {
     if env_path.starts_with('<') {
         format!("Add {key}=<value>")
@@ -1464,12 +1476,14 @@ pub fn check_spec_required(
             variable: key.to_string(),
             message: format!("Missing required variable: {key}"),
             location: env_path.to_string(),
-            suggestion: Some(match spec.get(key).and_then(|v| v.description.as_deref()) {
-                // The spec already says what the variable is for, so the
-                // suggestion can say it too rather than repeating the name.
-                Some(d) => format!("{} — {d}", add_to(key, env_path)),
-                None => add_to(key, env_path),
-            }),
+            suggestion: under_its_old_name(key, env_vars).or(Some(
+                match spec.get(key).and_then(|v| v.description.as_deref()) {
+                    // The spec already says what the variable is for, so the
+                    // suggestion can say it too rather than repeating the name.
+                    Some(d) => format!("{} — {d}", add_to(key, env_path)),
+                    None => add_to(key, env_path),
+                },
+            )),
             auto_fixable: true,
         })
         .collect()

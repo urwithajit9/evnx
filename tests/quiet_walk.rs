@@ -191,6 +191,10 @@ const EXEMPT: &[(&str, &str)] = &[
         "this project has no [vars]; with a contract -q is silent: tests/spec_set_rename.rs",
     ),
     (
+        "spec export",
+        "prints the list it is asked for, under -q too: tests/modal_target.rs",
+    ),
+    (
         "spec check",
         "this project has no [vars], so it says it skipped, as every skip does \
          (DEC-U8-5); with a contract -q is silent: tests/spec_check.rs",
