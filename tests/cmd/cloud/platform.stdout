@@ -15,10 +15,11 @@ A failed Vercel request has its own exit code (10, 11, 13, 15; 14 when
 Usage: evnx platform [OPTIONS] <COMMAND>
 
 Commands:
-  diff  Show what differs between a local .env and a Vercel environment
-  pull  Write Vercel's readable values into the local file
-  push  Create and update Vercel variables from the local file
-  help  Print this message or the help of the given subcommand(s)
+  status  Say whether a Modal Secret holds what the env file has now
+  diff    Show what differs between a local .env and a Vercel environment
+  pull    Write Vercel's readable values into the local file
+  push    Create and update Vercel variables from the local file
+  help    Print this message or the help of the given subcommand(s)
 
 Options:
       --no-color

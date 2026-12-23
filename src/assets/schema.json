@@ -32,10 +32,12 @@
     "FLY_API_TOKEN": "flyio-token",
     "GITHUB_TOKEN": "github-token",
     "GOOGLE_CLIENT_SECRET": "google-oauth-client-secret",
-    "HF_API_TOKEN": "huggingface-token",
+    "HF_TOKEN": "huggingface-token",
     "JWT_SECRET": "heuristic",
     "LEMON_SQUEEZY_API_KEY": "heuristic",
     "LOGTAIL_SOURCE_TOKEN": "heuristic",
+    "MODAL_TOKEN_ID": "modal-token-id",
+    "MODAL_TOKEN_SECRET": "modal-token-secret",
     "MONGODB_URI": "connection-string-credentials",
     "NEXTAUTH_SECRET": "heuristic",
     "NEXTAUTH_URL": "heuristic",
@@ -626,7 +628,12 @@
       },
       "huggingface": {
         "display_name": "Hugging Face",
-        "vars": ["HF_API_TOKEN", "HF_MODEL_NAME"],
+        "vars": ["HF_TOKEN", "HF_MODEL_NAME", "HF_HOME"],
+        "defaults": { "HF_HOME": "~/.cache/huggingface" },
+        "descriptions": {
+          "HF_TOKEN": "Hugging Face access token, read by huggingface_hub, transformers and vLLM",
+          "HF_HOME": "Where Hugging Face tools keep downloads and the token"
+        },
         "category": "AI/ML"
       }
     },
@@ -753,6 +760,13 @@
       "ci_secrets": ["FLY_API_TOKEN"],
       "note": "FLY_API_TOKEN is the deploy token flyctl reads in CI (fly tokens create deploy); FLY_APP_NAME and FLY_REGION are set by Fly itself",
       "category": "Deployment Platform"
+    },
+    "modal": {
+      "display_name": "Modal",
+      "vars": [],
+      "ci_secrets": ["MODAL_TOKEN_ID", "MODAL_TOKEN_SECRET"],
+      "note": "The modal CLI reads MODAL_TOKEN_ID (ak-...) and MODAL_TOKEN_SECRET (as-...) in CI; locally `modal setup` writes ~/.modal.toml. App secrets go to a Modal Secret: evnx migrate --to modal",
+      "category": "Deployment Platform"
     }
   },
 
@@ -866,6 +880,17 @@
         "infrastructure": ["vercel"]
       },
       "tags": ["static-site", "seo", "ecommerce", "content"]
+    },
+    "ai_inference_modal": {
+      "name": "AI Inference on Modal (FastAPI + Hugging Face)",
+      "description": "Serve an open model on a serverless GPU, with an API in front.",
+      "components": {
+        "language": "python",
+        "framework": "fastapi_flask",
+        "services": ["huggingface"],
+        "infrastructure": ["modal", "github_actions"]
+      },
+      "tags": ["ai", "gpu", "inference", "python", "serverless"]
     }
   }
 }

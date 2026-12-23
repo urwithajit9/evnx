@@ -190,7 +190,7 @@ fn list_components_json_is_one_json_document() {
         let doc: serde_json::Value =
             serde_json::from_slice(&out.stdout).expect("stdout is one JSON document");
         let components = doc["components"].as_array().unwrap();
-        assert_eq!(components.len(), 58);
+        assert_eq!(components.len(), 59);
         let next = components.iter().find(|c| c["id"] == "nextjs").unwrap();
         assert_eq!(next["aliases"], serde_json::json!(["next"]));
         assert_eq!(next["kind"], "framework");

@@ -25,6 +25,7 @@ pub mod check;
 pub mod contract;
 pub mod edit;
 pub mod prune;
+pub mod rename;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};

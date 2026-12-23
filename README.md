@@ -411,6 +411,7 @@ evnx spec init --with django,postgresql   # or start from the component catalogu
 evnx spec init --stdout                   # print it instead (only TOML goes to stdout)
 evnx spec init --merge                    # later: add only the names [vars] does not declare yet
 evnx spec check                           # v0.11.0+: the contract against .env.example (and .env); a pre-commit hook
+evnx spec set API_URL required=true format=url   # change fields of one variable, keep the rest of .evnx.toml
 ```
 
 Every field is a guess from your files — read it before you commit it. A `format` is
@@ -766,6 +767,7 @@ uploads**, over the GitHub API.
 | `doppler`, `infisical` | `secrets set` per key | `--project`, optional config / env |
 | `railway` | one `railway variable set` | `--railway-project` with `--railway-environment`, or a linked directory |
 | `github` | uploads each secret, encrypted for the repository | `--repo`, `GITHUB_TOKEN` |
+| `modal` | creates one Modal Secret through the `modal` command; `--print-only` prints a script | `[targets.modal]` or `--modal-secret`, `modal setup` |
 
 ```bash
 # Print the commands, read them, run them
@@ -792,7 +794,7 @@ evnx migrate --to github --repo owner/repo --yes --skip-existing
 `--include` / `--exclude` take comma-separated globs; `--strip-prefix` and `--add-prefix`
 rename. Two names that end up as one — by renaming, or because Azure Key Vault and GitHub
 ignore case — are refused (exit 2) unless `--allow-collisions` keeps the last value.
-`--skip-existing` and `--overwrite` apply to `github`. For `vercel`, `--overwrite`
+`--skip-existing` and `--overwrite` apply to `github` and `modal`. For `vercel`, `--overwrite`
 is also accepted: the printed `vercel env add` commands then carry `--force`, so a
 re-run replaces a variable that exists, and without it Vercel stops on one
 (`--skip-existing` is still refused there). The other destinations evnx only prints
@@ -803,7 +805,30 @@ work for `--to` here too.
 
 `--dry-run` needs no target flag: `evnx migrate --to heroku --dry-run` shows
 `<--heroku-app not set>` in its place and says which flag a real run needs. Exit codes:
-0 done, 1 some GitHub uploads failed, 2 could not run.
+0 done, 1 some uploads failed (or, for Modal, the variables did not pass the check),
+2 could not run, 4 a Modal Secret exists and nobody said what to do, 10 not signed in to Modal.
+
+**Modal.** `.evnx.toml` says what each Secret holds:
+
+```toml
+[targets.modal]
+secret = "my-app"
+include = ["LLM_KEY", "API_TOKEN"]   # names or globs
+app_file = "modal_app.py"
+```
+
+```bash
+evnx migrate --to modal --dry-run     # which names go where
+evnx migrate --to modal               # check, then create the Secret
+evnx migrate --to modal --overwrite   # replace it: Modal replaces the whole Secret
+evnx spec export --modal-required-keys  # ["API_TOKEN", "LLM_KEY"], for Secret.from_name
+evnx platform status --modal          # did the .env change since the last push? exit 1 if so
+evnx doctor --modal                   # check the app file: secrets in logs, missing required_keys, …
+```
+
+Modal never returns a value, so `status` compares with evnx's own record of the last
+push from **this machine** (`.evnx/targets.json`, git-ignored: names and keyed digests,
+never a value). It does not see a push from another machine or a change made in Modal.
 
 ---
 
@@ -908,6 +933,7 @@ evnx doctor                          # check current directory
 evnx doctor path/to/project          # or -C path/to/project
 evnx doctor --fix                    # repair .gitignore and file modes, then check again
 evnx doctor --strict --format json   # a CI gate: warnings fail too
+evnx doctor --modal                  # also check the Modal app file (M001 to M009)
 evnx doctor --skip-without-env       # a pre-commit hook: a fresh clone with no .env passes
 ```
 
@@ -1193,6 +1219,7 @@ evnx validate                   # operates on .env.staging
 evnx sync --dry-run
 evnx add service redis
 evnx remove OLD_TOKEN --dry-run
+evnx rename OLD_KEY NEW_KEY --all --dry-run          # in place: every env file, the template and the contract
 evnx validate --env-name production   # the flag wins over the default for this run
 ```
 

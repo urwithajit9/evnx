@@ -454,6 +454,7 @@ pub enum MigrateTarget {
     Vercel,
     Heroku,
     Railway,
+    Modal,
 }
 
 #[cfg(feature = "migrate")]
@@ -470,6 +471,7 @@ impl MigrateTarget {
             Self::Vercel => "vercel",
             Self::Heroku => "heroku",
             Self::Railway => "railway",
+            Self::Modal => "modal",
         }
     }
 }
@@ -491,7 +493,10 @@ pub struct MigrateOptions {
 
     // ── Destination ───────────────────────────────────────────────────────────
     /// Destination system: github | aws-secrets-manager | doppler | infisical |
-    /// gcp-secret-manager | azure-keyvault | vercel | heroku | railway (experimental)
+    /// gcp-secret-manager | azure-keyvault | vercel | heroku | railway
+    /// (experimental) | modal
+    ///
+    /// `github` and `modal` upload; the others print the commands to run.
     ///
     /// The names `convert --to` takes work too: aws and aws-secrets for
     /// aws-secrets-manager, gcp and gcp-secrets for gcp-secret-manager, azure
@@ -655,6 +660,28 @@ pub struct MigrateOptions {
     /// Railway service (default: the linked service, or the project's only one)
     #[arg(long)]
     pub railway_service: Option<String>,
+
+    // ── Modal ─────────────────────────────────────────────────────────────────
+    /// Modal Secret to create (default: every one under [targets.modal])
+    ///
+    /// evnx runs `modal secret create` with the values in a private temporary
+    /// file, never on its command line. A Secret that exists is replaced only
+    /// with --overwrite, and then whole: a name not sent is gone from it.
+    #[arg(long, value_name = "NAME")]
+    pub modal_secret: Option<String>,
+
+    /// Modal environment (default: [targets.modal], then Modal's active one)
+    #[arg(long, value_name = "ENV")]
+    pub modal_env: Option<String>,
+
+    /// Profile in ~/.modal.toml (default: [targets.modal], then the active one)
+    #[arg(long, value_name = "PROFILE")]
+    pub modal_profile: Option<String>,
+
+    /// Send to Modal without checking the variables first, as `evnx validate`
+    /// would.
+    #[arg(long)]
+    pub no_validate: bool,
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -665,6 +692,22 @@ pub struct MigrateOptions {
 #[cfg(feature = "net")]
 #[derive(Subcommand, Debug)]
 pub enum PlatformCommands {
+    /// Say whether a Modal Secret holds what the env file has now.
+    ///
+    /// Modal never returns a value, so evnx compares the file with its own
+    /// record of the last `evnx migrate --to modal` from this machine
+    /// (`.evnx/targets.json`: names and keyed digests, never a value), and asks
+    /// Modal which Secrets exist. A change made in Modal's dashboard, or a push
+    /// from another machine, is not seen.
+    #[command(after_help = "\
+Examples:
+  evnx platform status --modal                     every Secret under [targets.modal]
+  evnx platform status --modal --target my-app     one of them
+  evnx platform status --modal --format json       names and states, never a value
+
+Full guide: https://docs.evnx.dev/cli/commands/platform")]
+    Status(PlatformStatusArgs),
+
     /// Show what differs between a local .env and a Vercel environment.
     ///
     /// Prints keys, types and actions, never a value. A Config variable's value
@@ -814,6 +857,34 @@ impl PlatformCommon {
             .clone()
             .unwrap_or(crate::platform::vercel::plan::Environment::Development)
     }
+}
+
+/// Arguments of `evnx platform status`.
+#[cfg(feature = "net")]
+#[derive(Args, Debug, Clone)]
+pub struct PlatformStatusArgs {
+    /// The Secrets under [targets.modal] in .evnx.toml.
+    #[arg(long, required = true)]
+    pub modal: bool,
+
+    /// One Secret, when .evnx.toml has several (default: all of them).
+    #[arg(long, value_name = "SECRET")]
+    pub target: Option<String>,
+
+    /// Env file to compare (default: the one that was sent).
+    #[arg(long, value_name = "FILE")]
+    pub env: Option<String>,
+
+    /// Modal environment (default: [targets.modal], then Modal's active one).
+    #[arg(long, value_name = "ENV")]
+    pub modal_env: Option<String>,
+
+    /// Profile in ~/.modal.toml (default: [targets.modal], then the active one).
+    #[arg(long, value_name = "PROFILE")]
+    pub modal_profile: Option<String>,
+
+    #[command(flatten)]
+    pub output: args::OutputArgs,
 }
 
 /// Arguments of `evnx platform diff`.
@@ -2566,6 +2637,15 @@ pub enum Commands {
     #[command(mut_arg("json", |a| a.help("Print the result as one JSON document (needs --yes or --dry-run; with --check it never asks, so neither is needed).")))]
     Remove(Box<RemoveArgs>),
 
+    /// Rename a variable where it stands, keeping its value and comments.
+    ///
+    /// Only the name changes: the line keeps its place, quotes, comments and
+    /// `export`, and `${OLD}` in another value becomes `${NEW}`. By default
+    /// one env file changes; `--all` takes every env file, the template and
+    /// `[vars.OLD]` in `.evnx.toml`. Each file is kept as a `.bak` copy first.
+    #[command(after_help = docs::RENAME.after_help, arg_required_else_help = true)]
+    Rename(RenameArgs),
+
     /// Set one variable in the env file, in place.
     ///
     /// Only that line changes: its position, comments, `export` prefix and
@@ -2711,7 +2791,7 @@ Examples:
   # Interactive mode (opens the format selector)
   evnx convert
 
-convert writes a file; migrate prints a provider's own commands, or uploads to GitHub.
+convert writes a file; migrate prints a provider's own commands, or uploads to GitHub or Modal.
 
 Supported formats:
   Generic:        json, yaml, shell, dotenv
@@ -2736,11 +2816,12 @@ Full guide: https://docs.evnx.dev/cli/commands/convert
     #[command(mut_arg("dry_run", |a| a.help("With --output, check everything and say what would be written, but write nothing").requires("output")))]
     Convert(Box<ConvertArgs>),
 
-    /// Move a .env into a secret manager: print the commands, or upload to GitHub.
+    /// Move a .env into a secret manager: print the commands, or upload to GitHub or Modal.
     ///
     /// For eight destinations evnx prints the commands for you to run and
-    /// contacts nothing; only github uploads (over the GitHub API).
-    /// `convert` writes a file; `migrate` prints a provider's own commands, or uploads to GitHub.
+    /// contacts nothing; github uploads over the GitHub API, and modal through
+    /// the `modal` command.
+    /// `convert` writes a file; `migrate` prints a provider's own commands, or uploads to GitHub or Modal.
     // ⚠️ The first line said "Full migration workflow to secret managers", and
     // the banner "Generate destination commands" — true for eight of nine
     // (D-59). The examples were a `///` block, which clap folded into one line
@@ -3017,7 +3098,7 @@ Full guide: https://docs.evnx.dev/cli/commands/migrate
         /// is set to 0600 — a symlinked one only when its target is inside the
         /// project. Every fix is checked again afterwards; one that did not
         /// work says "not fixed". Nothing is deleted, nothing is committed, and
-        /// no file's contents are edited.
+        /// no file's contents are edited (but see `--modal`).
         ///
         /// With `--all` it repairs the same things and nothing more: it never
         /// runs `validate --fix`.
@@ -3042,6 +3123,16 @@ Full guide: https://docs.evnx.dev/cli/commands/migrate
         /// `doctor`, `validate`, `sync` and `scan` (`run.schema_version` 2).
         #[arg(long)]
         all: bool,
+
+        /// Also check the Modal app: settings read at import, secrets on a
+        /// command line, `required_keys` and more (M001 to M009).
+        ///
+        /// Reads `app_file` under `[targets.modal]` in `.evnx.toml`, or every
+        /// `*.py` in the project folder that imports `modal`. Contacts nothing.
+        /// With `--fix` it adds `required_keys` to `Secret.from_name` calls that
+        /// fit on one line, and changes nothing else in the file.
+        #[arg(long, conflicts_with = "all")]
+        modal: bool,
 
         /// Count warnings as problems, so they affect the exit code.
         ///
@@ -3528,6 +3619,40 @@ pub struct RemoveArgs {
         ]
     )]
     pub check: bool,
+}
+
+/// The options of `evnx rename`.
+#[derive(Args, Debug)]
+pub struct RenameArgs {
+    /// The name now. Case-sensitive.
+    pub old: String,
+
+    /// The name it should have.
+    pub new: String,
+
+    #[command(flatten)]
+    pub dir: args::DirArgs,
+
+    #[command(flatten)]
+    pub files: args::EnvArgs,
+
+    #[command(flatten)]
+    pub dry: args::DryRunArgs,
+
+    #[command(flatten)]
+    pub confirm: args::ConfirmArgs,
+
+    /// Rename in every environment file, the template and the contract.
+    #[arg(long, conflicts_with_all = ["env", "env_name"])]
+    pub all: bool,
+
+    /// Rename even though NEW is already there: its line stays and OLD's goes.
+    #[arg(long)]
+    pub force: bool,
+
+    /// Also list the source lines that still say OLD. Code is never edited.
+    #[arg(long)]
+    pub code: bool,
 }
 
 /// The options of `evnx validate`, boxed in [`Commands::Validate`] so the enum stays small (RUST-16).
@@ -4748,6 +4873,53 @@ pub enum SpecAction {
         /// Kept hidden so the error can point at `--merge`.
         #[arg(long, hide = true)]
         force: bool,
+    },
+
+    /// Change fields of one variable in the contract, and nothing else.
+    ///
+    /// Every other byte of `.evnx.toml` stays, comments and order included.
+    /// The result must load as a contract, or nothing is written.
+    ///
+    /// Fields: `required` and `secret` (true or false), `format` (url, int,
+    /// port, bool, email or regex:PATTERN), `description`, and `environments`
+    /// (names separated by commas).
+    ///
+    /// Example: evnx spec set API_URL required=true format=url --unset secret
+    Set {
+        /// The variable, as declared in `[vars]`.
+        name: String,
+
+        /// What to set: `required=true`, `format=url`.
+        #[arg(value_name = "FIELD=VALUE")]
+        fields: Vec<String>,
+
+        /// Take a field out, so its default applies. Repeatable.
+        #[arg(long, value_name = "FIELD")]
+        unset: Vec<String>,
+
+        /// Declare the variable when `[vars]` does not have it.
+        #[arg(long)]
+        create: bool,
+
+        #[command(flatten)]
+        dry: args::DryRunArgs,
+    },
+
+    /// Print the contract in a form another tool reads.
+    ///
+    /// Example: evnx spec export --modal-required-keys
+    Export {
+        /// The names a Modal Secret holds, as a Python list for
+        /// `modal.Secret.from_name("…", required_keys=[…])`.
+        ///
+        /// From `include` under [targets.modal]; a pattern there stands for
+        /// the names in [vars] it matches.
+        #[arg(long, required = true)]
+        modal_required_keys: bool,
+
+        /// Which Secret, when .evnx.toml has several (default: the first).
+        #[arg(long, value_name = "SECRET")]
+        target: Option<String>,
     },
 
     /// Check the contract against `.env.example`, and `.env` when there is

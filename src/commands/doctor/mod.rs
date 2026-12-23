@@ -27,11 +27,12 @@
 //! before it existed.
 
 // Re-export the main entry point so callers use: doctor::run(...)
-pub use runner::{run, run_all};
+pub use runner::{run, run_all, run_modal};
 // use crate::{docs, utils::ui};
 
 // Internal modules — not public API yet
 mod all;
+mod modal;
 mod runner;
 mod types; // This is your existing doctor.rs content (renamed)
 

@@ -83,18 +83,21 @@ $ evnx init --list-components
     aws_advanced             AWS (Advanced)
     docker_advanced          Docker (Advanced)
     fly                      Fly.io
+    modal                    Modal
 
   →  evnx init --with nextjs,postgresql,stripe
   →  named stacks of these: evnx init --list-blueprints
 
 [exit 0]
   ok: list (exit 0)
-  ok: 58 components
+  ok: 59 components
   ok: F03-a: points at --list-blueprints
 
 $ evnx init --list-blueprints
 
   BLUEPRINTS
+    ai_inference_modal     AI Inference on Modal (FastAPI + Hugging Face)
+                           --with fastapi_flask,huggingface,modal,github_actions
     content_marketing      SEO Content Stack (Nuxt + S3 + Stripe)
                            --with nuxt,aws_s3,stripe,cloudinary,vercel
     django_enterprise      Django Secure (Django + Postgres + RabbitMQ + Redis)

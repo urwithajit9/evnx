@@ -158,6 +158,8 @@ fn package_table() -> BTreeMap<&'static str, &'static str> {
         ("@anthropic-ai/sdk", "anthropic"),
         ("anthropic", "anthropic"),
         ("@huggingface/inference", "huggingface"),
+        // The Python SDK, and Modal's own JavaScript one.
+        ("modal", "modal"),
         // ── Email / SMS ──
         ("resend", "resend_email"),
         ("@sendgrid/mail", "sendgrid"),
@@ -230,8 +232,34 @@ pub fn detect(root: &Path) -> Result<Vec<Detected>> {
             push(component, marker, marker, &mut found);
         }
     }
+    if let Some(file) = modal_app(root) {
+        push("modal", &file, "modal.App(", &mut found);
+    }
 
     Ok(found)
+}
+
+/// A Modal app in the project folder itself: `modal_app.py`, or a `*.py` that
+/// imports `modal` and creates an app. `modal` is usually installed for the
+/// CLI, not declared, so the manifests do not name it.
+///
+/// shortcut: the project folder only, no subfolders; walk `src/` too if apps
+/// kept there are reported missing.
+pub(crate) fn modal_app(root: &Path) -> Option<String> {
+    if root.join("modal_app.py").is_file() {
+        return Some("modal_app.py".into());
+    }
+    let mut files: Vec<String> = std::fs::read_dir(root)
+        .ok()?
+        .flatten()
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|n| n.ends_with(".py"))
+        .collect();
+    files.sort();
+    files.into_iter().find(|n| {
+        let text = std::fs::read_to_string(root.join(n)).unwrap_or_default();
+        text.contains("modal.App(") && text.lines().any(|l| l.trim_start() == "import modal")
+    })
 }
 
 /// Things detection saw and deliberately did not turn into a component, each
@@ -514,6 +542,21 @@ mod tests {
                 ids(&found)
             );
         }
+    }
+
+    #[test]
+    fn modal_f1_a_modal_app_is_detected() {
+        for files in [
+            &[("modal_app.py", "")][..],
+            &[("serve.py", "import modal\n\napp = modal.App(\"x\")\n")],
+            &[("requirements.txt", "modal>=1.0\n")],
+            &[("pyproject.toml", "[project]\ndependencies = [\"modal\"]\n")],
+        ] {
+            let found = detect(project(files).path()).unwrap();
+            assert_eq!(ids(&found), ["modal"], "{files:?}");
+        }
+        let d = project(&[("a.py", "import modal\n"), ("b.py", "# modal.App(\n")]);
+        assert!(detect(d.path()).unwrap().is_empty());
     }
 
     /// I-240 (T-INIT-30): `sqlx` names no database by itself — its features do.

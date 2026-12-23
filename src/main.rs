@@ -422,6 +422,22 @@ fn run() -> Result<Verdict, EvnxError> {
             .map(clean)
         }
 
+        Commands::Rename(args) => {
+            commands::remove::rename::run(commands::remove::rename::Options {
+                old: args.old,
+                new: args.new,
+                dir: project_dir(args.dir),
+                env: args.files.env,
+                env_name: args.files.env_name,
+                all: args.all,
+                force: args.force,
+                code: args.code,
+                dry_run: args.dry.dry_run,
+                yes: args.confirm.yes,
+            })
+            .map(clean)
+        }
+
         Commands::Remove(args) => {
             let RemoveArgs {
                 names,
@@ -1049,6 +1065,14 @@ fn run() -> Result<Verdict, EvnxError> {
                 railway_project: opts.railway_project.clone(),
                 railway_environment: opts.railway_environment.clone(),
                 railway_service: opts.railway_service.clone(),
+                modal_secret: opts.modal_secret.clone(),
+                modal_env: opts.modal_env.clone(),
+                modal_profile: opts.modal_profile.clone(),
+                no_validate: opts.no_validate,
+                modal: Vec::new(),
+                targets: cfg.targets.clone(),
+                spec: cfg.vars.clone(),
+                validate_ignore: cfg.validate.ignore.clone().unwrap_or_default(),
             })
         }
 
@@ -1352,12 +1376,15 @@ fn run() -> Result<Verdict, EvnxError> {
             fix,
             yes: _,
             all,
+            modal,
             strict,
             skip_without_env,
             output,
             verbose,
         } => (if all {
             evnx::commands::doctor::run_all
+        } else if modal {
+            evnx::commands::doctor::run_modal
         } else {
             evnx::commands::doctor::run
         })(
@@ -1430,6 +1457,25 @@ fn run() -> Result<Verdict, EvnxError> {
                 commands::spec::run(source, stdout, merge, force, with_hints, cli.verbose)
                     .map(clean)
             }
+            SpecAction::Set {
+                name,
+                fields,
+                unset,
+                create,
+                dry,
+            } => commands::spec::set::run(commands::spec::set::Options {
+                name,
+                fields,
+                unset,
+                create,
+                dry_run: dry.dry_run,
+            })
+            .map(clean),
+            SpecAction::Export {
+                modal_required_keys: _,
+                target,
+            } => commands::spec::export_modal_keys(&cfg.vars, &cfg.targets, target.as_deref())
+                .map(clean),
             SpecAction::Check {
                 files: file_args,
                 output,
@@ -1466,7 +1512,7 @@ fn run() -> Result<Verdict, EvnxError> {
                         .and_then(|p| std::fs::read_to_string(p).ok())
                 };
                 commands::spec::check(
-                    &cfg.vars,
+                    &cfg,
                     contract.as_deref(),
                     &files.template,
                     &files.env,

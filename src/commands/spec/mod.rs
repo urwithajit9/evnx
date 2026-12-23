@@ -11,6 +11,7 @@
 
 pub mod hints;
 pub mod infer;
+pub mod set;
 pub mod writeback;
 
 use crate::core::secret::{Secret, Vars};
@@ -19,6 +20,7 @@ use std::path::Path;
 
 use crate::core::Parser;
 use crate::core::config;
+use crate::core::modal_app;
 use crate::core::spec::{Format, VarSpec};
 use crate::docs;
 use crate::schema::component;
@@ -30,7 +32,7 @@ use crate::utils::ui;
 /// rather than a skip. `contract` is the text of `.evnx.toml` when hints are
 /// on; its commented suggestions are the only ones the note counts.
 pub fn check(
-    spec: &crate::core::spec::Spec,
+    cfg: &config::Config,
     contract: Option<&str>,
     example: &str,
     env: &str,
@@ -38,6 +40,7 @@ pub fn check(
     json: bool,
     verbose: bool,
 ) -> Result<crate::core::verdict::Verdict> {
+    let (spec, targets) = (&cfg.vars, &cfg.targets);
     use crate::core::verdict::{self, Verdict};
     use colored::Colorize;
 
@@ -150,6 +153,8 @@ pub fn check(
         })
         .collect();
 
+    let target_notes = target_notes(spec, targets, crate::core::env_name::name_of(env));
+
     let problems = not_in_template.len()
         + undeclared.len()
         + missing_from_env.as_ref().map_or(0, Vec::len)
@@ -182,6 +187,7 @@ pub fn check(
                     "absent_from": p.absent_from,
                 }))
                 .collect::<Vec<_>>(),
+            "targets": target_notes,
         }))?;
         return Ok(if problems == 0 {
             Verdict::Clean
@@ -257,6 +263,9 @@ pub fn check(
             p.absent_from.join(", ")
         ));
     }
+    for note in &target_notes {
+        ui::warning(note);
+    }
     if env_vars.is_none() && !ui::is_quiet() {
         eprintln!("· {env_label} not found, so only the template was checked");
     }
@@ -265,6 +274,122 @@ pub fn check(
     } else {
         Verdict::Findings
     })
+}
+
+/// Where `[targets.modal]` and `[vars]` disagree. Warnings: a target is about
+/// the deploy, not about whether this project's files agree.
+fn target_notes(
+    spec: &crate::core::spec::Spec,
+    targets: &crate::core::targets::Targets,
+    env: Option<&str>,
+) -> Vec<String> {
+    let secrets = targets.modal_secrets();
+    let mut out = Vec::new();
+    for s in &secrets {
+        for name in s.exact() {
+            match spec.get(name) {
+                None => out.push(format!(
+                    "{name} goes to the Modal Secret {} and is not declared in [vars]",
+                    s.secret
+                )),
+                Some(v) if v.secret != Some(true) => out.push(format!(
+                    "{name} goes to the Modal Secret {} and [vars] does not say `secret = true`: \
+                     evnx spec set {name} secret=true",
+                    s.secret
+                )),
+                Some(_) => {}
+            }
+        }
+    }
+    if !secrets.is_empty() {
+        for (name, v) in spec {
+            // A browser variable is built in, not deployed as a secret.
+            let deployed = v.secret == Some(true)
+                && v.applies_to(env)
+                && infer::browser_prefix(&name.to_uppercase()).is_none();
+            if deployed && !secrets.iter().any(|s| s.holds(name)) {
+                out.push(format!(
+                    "{name} is a secret that no target in [targets] sends"
+                ));
+            }
+        }
+    }
+    // M004, where there is an app file to read; `doctor --modal` has the rest.
+    if targets.modal.as_ref().is_some_and(|m| m.app_file.is_some()) {
+        for app in modal_app::apps(Path::new("."), targets).unwrap_or_default() {
+            let found = modal_app::check(&app, targets, spec);
+            let differ = found.iter().filter(|f| f.rule == "M004");
+            out.extend(differ.map(|f| format!("{}:{}: {}", app.name, f.line, f.message)));
+        }
+    }
+    out
+}
+
+/// `spec export --modal-required-keys`: the names one Modal Secret holds, as a
+/// Python list for `modal.Secret.from_name(…, required_keys=[…])`.
+pub fn export_modal_keys(
+    spec: &crate::core::spec::Spec,
+    targets: &crate::core::targets::Targets,
+    target: Option<&str>,
+) -> Result<()> {
+    let secrets = targets.modal_secrets();
+    let found = match target {
+        Some(t) => secrets.iter().find(|s| s.secret == t),
+        None => secrets.first(),
+    };
+    let Some(s) = found else {
+        return Err(crate::core::verdict::usage(match target {
+            Some(t) if !secrets.is_empty() => format!(
+                "--target {t:?} is not in [targets.modal], which has {}.",
+                secrets
+                    .iter()
+                    .map(|s| s.secret.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+            _ => "no Modal Secret in .evnx.toml. Add one:\n\n  [targets.modal]\n  \
+                  secret = \"my-app\"\n  include = [\"API_KEY\"]"
+                .to_string(),
+        }));
+    };
+    let names = s.names(spec.keys().map(String::as_str));
+    if names.is_empty() {
+        bail!(
+            "the Modal Secret {} holds no name: neither `include` nor [vars] gives one",
+            s.secret
+        );
+    }
+    println!("{}", modal_app::python_list(&names));
+    Ok(())
+}
+
+/// The commented `[targets.modal]` for a project set up with Modal, with the
+/// secrets it just declared. A comment, because the Secret's name is the
+/// user's to choose (D-K3). `None` when there is one, or the project has no Modal.
+pub(crate) fn modal_stub(
+    text: &str,
+    vars: &crate::schema::models::VarCollection,
+) -> Option<String> {
+    let modal = vars.ci_secrets.iter().any(|n| n == "MODAL_TOKEN_ID");
+    if !modal || text.contains("[targets.modal]") {
+        return None;
+    }
+    let mut names: Vec<&str> = vars
+        .vars
+        .iter()
+        .filter(|(n, m)| infer::is_secret(n, &m.example_value))
+        .map(|(n, _)| n.as_str())
+        .collect();
+    names.sort_unstable();
+    Some(format!(
+        "\n# ── Modal ───────────────────────────────────────────────────────────\n\
+         # What `evnx migrate --to modal` sends. Name the Secret and uncomment.\n\
+         # [targets.modal]\n\
+         # secret = \"my-app\"\n\
+         # include = {}\n\
+         # app_file = \"modal_app.py\"\n",
+        modal_app::python_list(&names)
+    ))
 }
 
 /// `spec check --format json`: one document on stdout.
@@ -844,6 +969,7 @@ pub(crate) fn contract_into(
         }
         out.push_str(INIT_GENERATED);
         out.push_str("\n[vars]\n");
+        out.push_str(&modal_stub(&out, vars).unwrap_or_default());
         let written = config::save(path, &out)?;
         crate::core::safe_write::report(&written);
         return Ok(Declared::default());
@@ -858,6 +984,10 @@ pub(crate) fn contract_into(
     };
     let with_hints = hints::enabled(path.parent().unwrap_or(Path::new(".")));
     write_into_with(path, &entries, true, INIT_GENERATED, MERGED, with_hints)?;
+    let text = std::fs::read_to_string(path)?;
+    if let Some(stub) = modal_stub(&text, vars) {
+        config::save(path, &(text + &stub))?;
+    }
     Ok(declared)
 }
 

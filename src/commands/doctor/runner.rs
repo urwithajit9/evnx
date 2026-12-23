@@ -82,7 +82,15 @@ pub fn run(
     json: Option<bool>,
     skip_without_env: bool,
 ) -> Result<Verdict> {
-    run_checks(path, verbose, fix, strict, json, skip_without_env, false)
+    run_checks(
+        path,
+        verbose,
+        fix,
+        strict,
+        json,
+        skip_without_env,
+        Scope::Project,
+    )
 }
 
 /// `doctor --all`: the doctor checks, then `validate`, `sync --check` and
@@ -96,7 +104,46 @@ pub fn run_all(
     json: Option<bool>,
     skip_without_env: bool,
 ) -> Result<Verdict> {
-    run_checks(path, verbose, fix, strict, json, skip_without_env, true)
+    run_checks(
+        path,
+        verbose,
+        fix,
+        strict,
+        json,
+        skip_without_env,
+        Scope::All,
+    )
+}
+
+/// `doctor --modal`: the doctor checks, and those on the Modal app
+/// ([`crate::core::modal_app`]).
+pub fn run_modal(
+    path: String,
+    verbose: bool,
+    fix: bool,
+    strict: bool,
+    json: Option<bool>,
+    skip_without_env: bool,
+) -> Result<Verdict> {
+    run_checks(
+        path,
+        verbose,
+        fix,
+        strict,
+        json,
+        skip_without_env,
+        Scope::Modal,
+    )
+}
+
+/// What one run looks at.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Scope {
+    Project,
+    /// And the Modal app.
+    Modal,
+    /// And `validate`, `sync --check` and `scan`.
+    All,
 }
 
 fn run_checks(
@@ -106,7 +153,7 @@ fn run_checks(
     strict: bool,
     json: Option<bool>,
     skip_without_env: bool,
-    all: bool,
+    scope: Scope,
 ) -> Result<Verdict> {
     let project_root = PathBuf::from(&path);
 
@@ -181,7 +228,7 @@ fn run_checks(
         }
     }
 
-    if all {
+    if scope == Scope::All {
         return super::all::run(
             &project_root,
             &config,
@@ -193,10 +240,15 @@ fn run_checks(
         );
     }
 
+    if scope == Scope::Modal {
+        super::modal::readable(&project_root, &config.targets)
+            .map_err(|e| no_verdict(format!("{e:#}")))?;
+    }
+
     let result = if json_output {
-        run_json(&project_root, &template, verbose, auto_fix, strict)
+        run_json(&project_root, &template, verbose, auto_fix, strict, scope)
     } else {
-        run_text(&project_root, &template, verbose, auto_fix, strict, false)
+        run_text(&project_root, &template, verbose, auto_fix, strict, scope)
     };
 
     // ✅ Always print — eprintln never pollutes stdout. After a clean run only,
@@ -255,6 +307,7 @@ pub(super) fn build_report(
     template: &Template,
     verbose: bool,
     auto_fix: bool,
+    scope: Scope,
     mut each: impl FnMut(&CheckResult),
 ) -> DiagnosticReport {
     let mut report = DiagnosticReport {
@@ -263,7 +316,9 @@ pub(super) fn build_report(
         summary: Summary::new(),
         timestamp: Utc::now().to_rfc3339(),
     };
-    for check in get_all_checks(template) {
+    let mut checks = get_all_checks(template);
+    checks.extend(super::modal::checks(project_root, scope));
+    for check in checks {
         let mut result = run_check(check.as_ref(), project_root, verbose, auto_fix);
         normalise_details(&mut result);
         report.summary.add(&result);
@@ -316,7 +371,7 @@ pub(super) fn run_text(
     verbose: bool,
     auto_fix: bool,
     strict: bool,
-    all: bool,
+    scope: Scope,
 ) -> Result<Verdict> {
     // Use existing UI header function (requires subtitle param)
     ui::print_header("evnx doctor", Some("Diagnosing environment setup"));
@@ -333,7 +388,7 @@ pub(super) fn run_text(
     }
 
     // Print each result as it completes, using existing UI utilities
-    let report = build_report(project_root, template, verbose, auto_fix, |result| {
+    let report = build_report(project_root, template, verbose, auto_fix, scope, |result| {
         if !quiet {
             print_check_result_text(result, verbose);
         }
@@ -359,7 +414,7 @@ pub(super) fn run_text(
     }
 
     // With `--all` the three commands it names were run.
-    if !quiet && !all {
+    if !quiet && scope != Scope::All {
         print_not_examined_text();
     }
 
@@ -376,8 +431,9 @@ fn run_json(
     verbose: bool,
     auto_fix: bool,
     strict: bool,
+    scope: Scope,
 ) -> Result<Verdict> {
-    let report = build_report(project_root, template, verbose, auto_fix, |_| {});
+    let report = build_report(project_root, template, verbose, auto_fix, scope, |_| {});
 
     // Output JSON to stdout (machine-readable for CI/CD)
     crate::core::json::emit(&report, 1, None)?;
@@ -390,7 +446,7 @@ fn run_json(
 // ─────────────────────────────────────────────────────────────
 
 /// Trait for individual diagnostic checks
-trait DiagnosticCheck: Send + Sync {
+pub(super) trait DiagnosticCheck: Send + Sync {
     fn name(&self) -> &'static str;
     fn description(&self) -> &'static str;
     fn run(&self, project_root: &Path, verbose: bool) -> Result<CheckResult>;
@@ -412,7 +468,7 @@ trait DiagnosticCheck: Send + Sync {
 }
 
 /// `lines` as a check's `details`: one per line, `None` when there are none.
-fn details(lines: Vec<String>) -> Option<String> {
+pub(super) fn details(lines: Vec<String>) -> Option<String> {
     (!lines.is_empty()).then(|| lines.join("\n"))
 }
 
@@ -475,7 +531,7 @@ fn could_not_run(check: &dyn DiagnosticCheck, error: &anyhow::Error) -> CheckRes
 
 /// One "Fixed:" line per change (DEC-D1). On stderr, so `--format json` keeps
 /// stdout as JSON; hidden by `-q` like other success lines.
-fn report_fix(line: String) {
+pub(super) fn report_fix(line: String) {
     if !ui::is_quiet() {
         eprintln!("{} Fixed: {line}", ui::glyph::OK.green());
     }
@@ -742,8 +798,8 @@ fn nested_env_lines(project_root: &Path) -> Vec<String> {
 }
 
 /// One env file doctor checks: in the project folder, by name.
-struct EnvFile {
-    name: String,
+pub(super) struct EnvFile {
+    pub(super) name: String,
     /// A plaintext copy (`.env.bak`, `.env.backup`, …), not the file itself
     /// (DEC-D5). An `evnx backup` is ciphertext and never listed.
     copy: bool,
@@ -776,7 +832,7 @@ impl EnvFile {
 /// ⚠️ **Symlinks are listed** (I-159, DEC-D6). Only regular files were, so a
 /// symlinked `.env` was "not found" here while the permission check followed
 /// the link — and `--fix` chmod'ed a target outside the project.
-fn env_files(project_root: &Path) -> Vec<EnvFile> {
+pub(super) fn env_files(project_root: &Path) -> Vec<EnvFile> {
     let Ok(entries) = fs::read_dir(project_root) else {
         return Vec::new();
     };

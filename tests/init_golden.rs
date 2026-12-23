@@ -45,6 +45,7 @@ const BLUEPRINTS: &[&str] = &[
     "django_enterprise",
     "firebase_mobile",
     "content_marketing",
+    "ai_inference_modal",
 ];
 
 /// Blank out what legitimately differs between runs: the date and version in

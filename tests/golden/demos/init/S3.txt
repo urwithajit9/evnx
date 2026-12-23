@@ -82,13 +82,14 @@ $ evnx init --list-components
     aws_advanced             AWS (Advanced)
     docker_advanced          Docker (Advanced)
     fly                      Fly.io
+    modal                    Modal
 
   →  evnx init --with nextjs,postgresql,stripe
   →  named stacks of these: evnx init --list-blueprints
 
 [exit 0]
   ok: list components (exit 0)
-  ok: 58 components (R-init, IN-14: astro, hono, neon, turnstile, fly; 0.16.2 E2b: nextauth, jwt)
+  ok: 59 components (R-init, IN-14: astro, hono, neon, turnstile, fly; 0.16.2 E2b: nextauth, jwt, modal)
   ok: aliases are listed
 
 ================ summary: 3 ok, 0 mismatch   ================

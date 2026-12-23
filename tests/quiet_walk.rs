@@ -83,6 +83,7 @@ fn cases() -> Vec<Case> {
         case("run", &["run", "--", "true"]),
         case("remove", &["remove", "PORT", "--yes"]),
         case("set", &["set", "PORT=1", "--yes"]),
+        case("rename", &["rename", "PORT", "HTTP_PORT", "--yes"]),
         case("scan rules new", &["scan", "rules", "new", "quiet-rule"]),
     ];
     if cfg!(feature = "backup") {
@@ -174,6 +175,10 @@ const EXEMPT: &[(&str, &str)] = &[
     // Network.
     ("update", "needs the network"),
     (
+        "platform status",
+        "needs the modal command; the states are the answer: tests/modal_target.rs",
+    ),
+    (
         "platform diff",
         "needs a Vercel server; the plan is the answer and stays under -q: tests/platform_vercel.rs",
     ),
@@ -184,6 +189,14 @@ const EXEMPT: &[(&str, &str)] = &[
     (
         "platform push",
         "needs a Vercel server; -q with --yes is silent: tests/platform_vercel.rs",
+    ),
+    (
+        "spec set",
+        "this project has no [vars]; with a contract -q is silent: tests/spec_set_rename.rs",
+    ),
+    (
+        "spec export",
+        "prints the list it is asked for, under -q too: tests/modal_target.rs",
     ),
     (
         "spec check",

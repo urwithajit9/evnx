@@ -52,6 +52,7 @@ pub const GROUPS: &[Group] = &[
             ("set", Local),
             ("get", Local),
             ("remove", Local),
+            ("rename", Local),
             ("validate", Local),
             ("sync", Local),
             ("align", Local),

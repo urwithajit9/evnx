@@ -2,6 +2,9 @@
 //! variables. Vercel is the first; others (Netlify, Fly, Railway, Render) slot in
 //! as another `--to` value and another module beside `vercel`.
 //!
+//! `status` is Modal's: its values cannot be read, so it compares with evnx's
+//! record of the last push.
+//!
 //! `diff` and `pull` only read the platform; `push` creates and updates variables
 //! on it (never an upsert, never a delete). Behind the `net` feature, like
 //! everything that opens a socket.
@@ -18,6 +21,7 @@ use crate::core::verdict::Verdict;
 
 pub mod error;
 pub mod local;
+pub mod modal;
 pub mod secret;
 pub mod vercel;
 
@@ -44,5 +48,6 @@ pub fn run(command: PlatformCommands) -> Result<Verdict> {
         PlatformCommands::Push(a) => match a.common.to {
             Platform::Vercel => vercel::push::run(&a),
         },
+        PlatformCommands::Status(a) => modal::run(&a),
     }
 }

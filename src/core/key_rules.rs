@@ -86,6 +86,11 @@ pub const TARGET_KEY_RULES: &[TargetKeyRule] = &[
         source: "no published rule found; refused as a shell name until checked",
     },
     TargetKeyRule {
+        names: &["modal", "Modal"],
+        rule: KeyRule::Shell,
+        source: "a Modal Secret reaches the container as environment variables; no published rule",
+    },
+    TargetKeyRule {
         names: &["Infisical"],
         rule: KeyRule::Shell,
         source: "no published rule found; refused as a shell name until checked",

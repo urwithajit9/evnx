@@ -1,0 +1,15 @@
+# Fixtures for `modal-token-id` (MODAL-F4). Values are written as parts that
+# are joined at test time, so this file never holds a whole token.
+
+expect_severity = "low"
+
+positive = [
+  ["ak-", "q7RzL2vXw", "9KmTb4NcYp3Hd"],
+]
+
+near_miss = [
+  # Too short, a word, and the prefix inside another word.
+  ["ak-", "q7RzL2vXw9"],
+  ["ak-", "internationalization"],
+  ["yak-", "q7RzL2vXw_"],
+]

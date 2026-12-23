@@ -560,3 +560,30 @@ id = "neg-payment-near-misses"
 family = "payment"
 format = "dotenv"
 as = ".env"
+
+# MODAL-F4: `modal setup`'s file, and the pair as JSON.
+[[case]]
+id = "pos-ai-modal-toml"
+family = "ai"
+format = "text"
+as = ".modal.toml"
+expect = [
+  { line = 2, rule = "modal-token-id" },
+  { line = 3, rule = "modal-token-secret" },
+]
+
+[[case]]
+id = "pos-ai-modal-json"
+family = "ai"
+format = "json"
+as = "modal.json"
+expect = [
+  { line = 2, rule = "modal-token-id" },
+  { line = 3, rule = "modal-token-secret" },
+]
+
+[[case]]
+id = "neg-ai-modal-prose"
+family = "ai"
+format = "text"
+as = "notes.txt"

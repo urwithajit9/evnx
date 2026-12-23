@@ -16,7 +16,7 @@ use anyhow::Result;
 use colored::Colorize;
 use serde_json::{Map, Value, json};
 
-use super::runner;
+use super::runner::{self, Scope};
 use crate::cli::args::ValidateFormat;
 use crate::core::config::{Config, Template};
 use crate::core::verdict::{self, Verdict};
@@ -61,7 +61,7 @@ pub(super) fn run(
 
     // 1. doctor
     if json_output {
-        let report = runner::build_report(project_root, template, verbose, fix, |_| {});
+        let report = runner::build_report(project_root, template, verbose, fix, Scope::All, |_| {});
         let verdict = runner::finish(&report, strict);
         sections.insert(
             "doctor".into(),
@@ -69,7 +69,7 @@ pub(super) fn run(
         );
         parts.push(("doctor", from_result(verdict)));
     } else {
-        let verdict = runner::run_text(project_root, template, verbose, fix, strict, true);
+        let verdict = runner::run_text(project_root, template, verbose, fix, strict, Scope::All);
         parts.push(("doctor", from_result(verdict)));
     }
 
