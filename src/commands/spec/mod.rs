@@ -11,6 +11,7 @@
 
 pub mod hints;
 pub mod infer;
+pub mod set;
 pub mod writeback;
 
 use crate::core::secret::{Secret, Vars};

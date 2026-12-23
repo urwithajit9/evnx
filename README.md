@@ -411,6 +411,7 @@ evnx spec init --with django,postgresql   # or start from the component catalogu
 evnx spec init --stdout                   # print it instead (only TOML goes to stdout)
 evnx spec init --merge                    # later: add only the names [vars] does not declare yet
 evnx spec check                           # v0.11.0+: the contract against .env.example (and .env); a pre-commit hook
+evnx spec set API_URL required=true format=url   # change fields of one variable, keep the rest of .evnx.toml
 ```
 
 Every field is a guess from your files — read it before you commit it. A `format` is
@@ -1193,6 +1194,7 @@ evnx validate                   # operates on .env.staging
 evnx sync --dry-run
 evnx add service redis
 evnx remove OLD_TOKEN --dry-run
+evnx rename OLD_KEY NEW_KEY --all --dry-run          # in place: every env file, the template and the contract
 evnx validate --env-name production   # the flag wins over the default for this run
 ```
 

@@ -25,6 +25,7 @@ pub(crate) mod detect;
 mod report;
 pub(crate) mod shared;
 mod source;
+pub(crate) use source::SKIP_DIRS;
 
 pub use shared::{WriteOptions, target_config, write_env_files};
 

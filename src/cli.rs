@@ -2566,6 +2566,15 @@ pub enum Commands {
     #[command(mut_arg("json", |a| a.help("Print the result as one JSON document (needs --yes or --dry-run; with --check it never asks, so neither is needed).")))]
     Remove(Box<RemoveArgs>),
 
+    /// Rename a variable where it stands, keeping its value and comments.
+    ///
+    /// Only the name changes: the line keeps its place, quotes, comments and
+    /// `export`, and `${OLD}` in another value becomes `${NEW}`. By default
+    /// one env file changes; `--all` takes every env file, the template and
+    /// `[vars.OLD]` in `.evnx.toml`. Each file is kept as a `.bak` copy first.
+    #[command(after_help = docs::RENAME.after_help, arg_required_else_help = true)]
+    Rename(RenameArgs),
+
     /// Set one variable in the env file, in place.
     ///
     /// Only that line changes: its position, comments, `export` prefix and
@@ -3528,6 +3537,40 @@ pub struct RemoveArgs {
         ]
     )]
     pub check: bool,
+}
+
+/// The options of `evnx rename`.
+#[derive(Args, Debug)]
+pub struct RenameArgs {
+    /// The name now. Case-sensitive.
+    pub old: String,
+
+    /// The name it should have.
+    pub new: String,
+
+    #[command(flatten)]
+    pub dir: args::DirArgs,
+
+    #[command(flatten)]
+    pub files: args::EnvArgs,
+
+    #[command(flatten)]
+    pub dry: args::DryRunArgs,
+
+    #[command(flatten)]
+    pub confirm: args::ConfirmArgs,
+
+    /// Rename in every environment file, the template and the contract.
+    #[arg(long, conflicts_with_all = ["env", "env_name"])]
+    pub all: bool,
+
+    /// Go on when NEW is already there: its line stays and OLD's goes.
+    #[arg(long)]
+    pub force: bool,
+
+    /// Also list the source lines that still say OLD. Code is never edited.
+    #[arg(long)]
+    pub code: bool,
 }
 
 /// The options of `evnx validate`, boxed in [`Commands::Validate`] so the enum stays small (RUST-16).
@@ -4748,6 +4791,36 @@ pub enum SpecAction {
         /// Kept hidden so the error can point at `--merge`.
         #[arg(long, hide = true)]
         force: bool,
+    },
+
+    /// Change fields of one variable in the contract, and nothing else.
+    ///
+    /// Every other byte of `.evnx.toml` stays, comments and order included.
+    /// The result must load as a contract, or nothing is written.
+    ///
+    /// Fields: `required` and `secret` (true or false), `format` (url, int,
+    /// port, bool, email or regex:PATTERN), `description`, and `environments`
+    /// (names separated by commas).
+    ///
+    /// Example: evnx spec set API_URL required=true format=url --unset secret
+    Set {
+        /// The variable, as declared in `[vars]`.
+        name: String,
+
+        /// What to set: `required=true`, `format=url`.
+        #[arg(value_name = "FIELD=VALUE")]
+        fields: Vec<String>,
+
+        /// Take a field out, so its default applies. Repeatable.
+        #[arg(long, value_name = "FIELD")]
+        unset: Vec<String>,
+
+        /// Declare the variable when `[vars]` does not have it.
+        #[arg(long)]
+        create: bool,
+
+        #[command(flatten)]
+        dry: args::DryRunArgs,
     },
 
     /// Check the contract against `.env.example`, and `.env` when there is

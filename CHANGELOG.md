@@ -37,6 +37,14 @@ listed under **Changed**.
   filtered first. The confirmation lists the names it will write.
 - **Ctrl+C during init** prints "Aborted. Nothing was written." and exits
   130 (new, documented exit code).
+- **`evnx spec set NAME field=value…`** changes fields of one variable in
+  `.evnx.toml` and nothing else: comments, order and line endings stay.
+  `--unset FIELD` takes one out, `--create` declares a new name, `-n` prints
+  the changed lines, `evnx undo .evnx.toml` reverts.
+- **`evnx rename OLD NEW`** renames a variable where it stands, keeping its
+  value, quotes, comments and `export`; `${OLD}` in other values follows.
+  `--all` covers every env file, the template and the contract; `--code` lists
+  the source lines that still say the old name.
 
 ### Changed
 

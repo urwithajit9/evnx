@@ -8,6 +8,7 @@ Local files:
   set          Set one variable in the env file, in place
   get          Print one variable's value, without sourcing the file
   remove       Remove variables from the env file, and the template and contract too [aliases: rm]
+  rename       Rename a variable where it stands, keeping its value and comments
   validate     Check .env against .env.example, find issues
   sync         Keep .env and .env.example in sync
   align        Give .env files the template's sections, comments and key order, keeping their values

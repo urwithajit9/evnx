@@ -422,6 +422,22 @@ fn run() -> Result<Verdict, EvnxError> {
             .map(clean)
         }
 
+        Commands::Rename(args) => {
+            commands::remove::rename::run(commands::remove::rename::Options {
+                old: args.old,
+                new: args.new,
+                dir: project_dir(args.dir),
+                env: args.files.env,
+                env_name: args.files.env_name,
+                all: args.all,
+                force: args.force,
+                code: args.code,
+                dry_run: args.dry.dry_run,
+                yes: args.confirm.yes,
+            })
+            .map(clean)
+        }
+
         Commands::Remove(args) => {
             let RemoveArgs {
                 names,
@@ -1430,6 +1446,20 @@ fn run() -> Result<Verdict, EvnxError> {
                 commands::spec::run(source, stdout, merge, force, with_hints, cli.verbose)
                     .map(clean)
             }
+            SpecAction::Set {
+                name,
+                fields,
+                unset,
+                create,
+                dry,
+            } => commands::spec::set::run(commands::spec::set::Options {
+                name,
+                fields,
+                unset,
+                create,
+                dry_run: dry.dry_run,
+            })
+            .map(clean),
             SpecAction::Check {
                 files: file_args,
                 output,

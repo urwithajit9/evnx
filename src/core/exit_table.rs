@@ -112,7 +112,7 @@ fn spec(path: &[&str]) -> (Vec<u8>, bool) {
     let (mut codes, child): (Vec<u8>, bool) = match path {
         // ── local commands ──────────────────────────────────────────────
         ["init"] => (vec![0, 2, 4, EXIT_INTERRUPTED], false),
-        ["add", ..] | ["undo"] => (vec![0, 2, 4], false),
+        ["add", ..] | ["undo"] | ["rename"] => (vec![0, 2, 4], false),
         ["remove"] | ["sync"] | ["migrate"] => (vec![0, 1, 2, 4], false),
         // `set` asks before it replaces a value, and needs a value from stdin
         // or a prompt (4); `get` exits 1 for a name that is not there and 4

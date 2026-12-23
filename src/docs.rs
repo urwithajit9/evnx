@@ -80,6 +80,18 @@ pub const REMOVE: CommandDoc = CommandDoc {
 Full guide: https://docs.evnx.dev/cli/commands/remove",
 };
 
+pub const RENAME: CommandDoc = CommandDoc {
+    command: "rename",
+    url: "https://docs.evnx.dev/cli/commands/rename",
+    description: "Renaming a variable in place, in one file or everywhere",
+    after_help: "Examples:
+  evnx rename OLD_KEY NEW_KEY                    in .env only
+  evnx rename OLD_KEY NEW_KEY --all --dry-run    every env file, the template and .evnx.toml: preview
+  evnx rename OLD_KEY NEW_KEY --all --code       and list the source lines that still say OLD_KEY
+
+Full guide: https://docs.evnx.dev/cli/commands/rename",
+};
+
 pub const VALIDATE: CommandDoc = CommandDoc {
     command: "validate",
     url: "https://docs.evnx.dev/cli/commands/validate",
@@ -547,6 +559,7 @@ pub const ALL: &[&CommandDoc] = &[
     &SPEC,
     &ADD,
     &REMOVE,
+    &RENAME,
     &SET,
     &GET,
     &VALIDATE,
