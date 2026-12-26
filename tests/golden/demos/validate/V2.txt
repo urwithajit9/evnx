@@ -21,7 +21,7 @@ $ evnx validate
 
   ✗  SECRET_KEY looks like a placeholder
      ./.env
-     →  Run: openssl rand -hex 32
+     →  Run: evnx set SECRET_KEY --generate
      ·  fixable with --fix
 
   !  DEBUG is set to "False" (string, not boolean)

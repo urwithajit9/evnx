@@ -12,6 +12,9 @@
 //! * `--only <glob>` narrows the names asked for. `--dry-run` lists them and
 //!   needs no terminal. Without a terminal, or under `--yes` or `--json`, there
 //!   is nobody to answer: exit 4, naming `--dry-run` and `evnx set NAME`.
+//! * `--generate` asks nothing: every name asked for above that evnx may
+//!   invent a value for ([`crate::core::generate::plan`]) gets a new random
+//!   one, and the rest stay as they are. While asking, `g` does it for one name.
 //! * `--json` is `{run, dry_run, file, filled, skipped, remaining, would_ask,
 //!   missing, backup}`: names only, never a value.
 //!
@@ -36,6 +39,9 @@ struct Report {
     file: String,
     /// Names given a value.
     filled: Vec<String>,
+    /// Those of `filled` whose value evnx generated. Left out when none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    generated: Vec<String>,
     /// Names Enter was pressed for.
     skipped: Vec<String>,
     /// Names still empty or a placeholder in the file afterwards (`--only`
@@ -49,7 +55,7 @@ struct Report {
 }
 
 /// Whether `name`'s current value still has to be filled in.
-fn needs_value(name: &str, value: &Secret) -> bool {
+pub(super) fn needs_value(name: &str, value: &Secret) -> bool {
     crate::commands::validate::policy::is_placeholder(name, value.expose())
         || value.expose().trim().is_empty()
 }
@@ -92,7 +98,7 @@ pub fn run(opts: Options) -> Result<()> {
     let all = env_set::assignments(&original, &file)?;
     let wanted = |name: &str| opts.only.is_empty() || glob::admits(name, Some(&opts.only), None);
     let open: Vec<&(String, Secret)> = all.iter().filter(|(n, v)| needs_value(n, v)).collect();
-    let asking: Vec<&str> = open
+    let mut asking: Vec<&str> = open
         .iter()
         .map(|(n, _)| n.as_str())
         .filter(|n| wanted(n))
@@ -106,12 +112,19 @@ pub fn run(opts: Options) -> Result<()> {
         ));
     }
 
+    let contract = config::load(project)?.config.vars;
+    let how = |name: &str| set::plan_generate(name, opts.generate.flatten(), &contract).ok();
+    if opts.generate.is_some() {
+        asking.retain(|n| how(n).is_some());
+    }
+
     // ── Dry run: the names, and no terminal needed.
     if opts.dry_run {
         let report = Report {
             dry_run: true,
             file: file.clone(),
             filled: vec![],
+            generated: vec![],
             skipped: vec![],
             remaining: open.iter().map(|(n, _)| n.clone()).collect(),
             would_ask: asking.iter().map(|s| s.to_string()).collect(),
@@ -123,11 +136,17 @@ pub fn run(opts: Options) -> Result<()> {
         }
         println!("Dry run: nothing was written.");
         if asking.is_empty() {
-            println!("  {file}: no empty or placeholder value to ask for.");
+            println!("  {file}: {}", nothing_to_do(&opts, open.len()));
         } else {
-            println!("  {file}: would ask for {}:", count(asking.len()));
+            if opts.generate.is_some() {
+                println!("  {file}: would generate {}:", count(asking.len()));
+            } else {
+                println!("  {file}: would ask for {}:", count(asking.len()));
+            }
             for n in &asking {
-                let how = if classify::is_sensitive_key(n) {
+                let how = if let (Some(_), Some(g)) = (opts.generate, how(n)) {
+                    &g.describe()
+                } else if classify::is_sensitive_key(n) {
                     "typed with no echo"
                 } else {
                     "typed"
@@ -144,6 +163,7 @@ pub fn run(opts: Options) -> Result<()> {
             dry_run: false,
             file: file.clone(),
             filled: vec![],
+            generated: vec![],
             skipped: vec![],
             remaining: open.iter().map(|(n, _)| n.clone()).collect(),
             would_ask: vec![],
@@ -153,13 +173,18 @@ pub fn run(opts: Options) -> Result<()> {
         if opts.json {
             return crate::core::json::emit(&report, 1, None);
         }
-        ui::say(format!("{file}: no empty or placeholder value to fill in."));
+        ui::say(format!("{file}: {}", nothing_to_do(&opts, open.len())));
+        if opts.generate.is_some() {
+            say_left(&report.remaining);
+        }
         say_missing(&report.missing);
         return Ok(());
     }
 
     // ── Asking needs someone to ask.
-    let reason = if opts.json {
+    let reason = if opts.generate.is_some() {
+        None
+    } else if opts.json {
         Some("--json never asks")
     } else if opts.yes {
         Some("--yes cannot answer for you")
@@ -180,16 +205,28 @@ pub fn run(opts: Options) -> Result<()> {
     }
 
     // ── Ask. Everything is kept in memory until the end.
-    println!(
-        "{file}: {} to fill in. Enter skips one; Ctrl-C writes nothing.",
-        count(asking.len())
-    );
+    if opts.generate.is_none() {
+        println!(
+            "{file}: {} to fill in. Enter skips one; Ctrl-C writes nothing.",
+            count(asking.len())
+        );
+    }
     let mut given: Vec<(String, Secret)> = Vec::new();
+    let mut generated: Vec<String> = Vec::new();
     let mut skipped: Vec<String> = Vec::new();
     for (i, name) in asking.iter().enumerate() {
+        let may = how(name);
+        if let (Some(_), Some(g)) = (opts.generate, may) {
+            generated.push(name.to_string());
+            given.push((name.to_string(), g.value()));
+            continue;
+        }
         let prompt = format!("Value for {name} ({} of {})", i + 1, asking.len());
-        let typed = ask(&prompt, classify::is_sensitive_key(name))?;
-        if typed.is_empty() {
+        let typed = ask(&prompt, classify::is_sensitive_key(name), may.is_some())?;
+        if let (Some(g), "g") = (may, typed.expose()) {
+            generated.push(name.to_string());
+            given.push((name.to_string(), g.value()));
+        } else if typed.is_empty() {
             skipped.push(name.to_string());
         } else {
             given.push((name.to_string(), typed));
@@ -230,6 +267,7 @@ pub fn run(opts: Options) -> Result<()> {
         dry_run: false,
         file: file.clone(),
         filled: given.iter().map(|(n, _)| n.clone()).collect(),
+        generated,
         skipped,
         remaining,
         would_ask: vec![],
@@ -243,10 +281,24 @@ pub fn run(opts: Options) -> Result<()> {
     if report.filled.is_empty() {
         ui::say("Nothing entered; nothing was written.");
     } else {
-        ui::success(format!(
-            "{file}: filled {} (values hidden)",
-            report.filled.join(", ")
-        ));
+        let typed: Vec<&str> = report
+            .filled
+            .iter()
+            .filter(|n| !report.generated.contains(n))
+            .map(String::as_str)
+            .collect();
+        if !typed.is_empty() {
+            ui::success(format!(
+                "{file}: filled {} (values hidden)",
+                typed.join(", ")
+            ));
+        }
+        if !report.generated.is_empty() {
+            ui::success(format!(
+                "{file}: generated {} (values hidden)",
+                report.generated.join(", ")
+            ));
+        }
         if let Some((p, undo)) = &backup {
             ui::say(format!("  backup {p}   undo: {undo}"));
         }
@@ -254,14 +306,18 @@ pub fn run(opts: Options) -> Result<()> {
     if !report.skipped.is_empty() {
         ui::say(format!("  skipped: {}", report.skipped.join(", ")));
     }
+    if opts.generate.is_some() {
+        say_left(&report.remaining);
+    }
     say_missing(&report.missing);
     summarise(&opts, project, &report.remaining);
     Ok(())
 }
 
 /// One answer, wrapped at once. A secret-looking name is read with no echo.
-fn ask(prompt: &str, secret: bool) -> Result<Secret> {
-    let prompt = format!("{prompt}, Enter to skip");
+fn ask(prompt: &str, secret: bool, may_generate: bool) -> Result<Secret> {
+    let g = if may_generate { ", g to generate" } else { "" };
+    let prompt = format!("{prompt}{g}, Enter to skip");
     let typed = if secret {
         dialoguer::Password::new()
             .with_prompt(prompt)
@@ -275,6 +331,28 @@ fn ask(prompt: &str, secret: bool) -> Result<Secret> {
     }
     .map_err(|e| anyhow::anyhow!("stopped while asking ({e}); nothing was written"))?;
     Ok(Secret::new(typed))
+}
+
+/// Why there is no name to work on: nothing is open, or nothing that is open
+/// may be generated.
+fn nothing_to_do(opts: &Options, open: usize) -> &'static str {
+    if opts.generate.is_some() && open > 0 {
+        "nothing evnx may generate a value for."
+    } else if opts.dry_run {
+        "no empty or placeholder value to ask for."
+    } else {
+        "no empty or placeholder value to fill in."
+    }
+}
+
+/// After `--generate`: the names a person still has to fill in.
+fn say_left(remaining: &[String]) {
+    if !remaining.is_empty() {
+        ui::say(format!(
+            "  yours to fill in: {}   (evnx set --fill)",
+            remaining.join(", ")
+        ));
+    }
 }
 
 fn count(n: usize) -> String {

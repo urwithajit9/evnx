@@ -153,3 +153,27 @@ fn fill_ctrl_c_before_the_end_writes_nothing() {
     assert_eq!(p.read(".env"), FILL_ENV);
     assert!(!p.exists(".env.bak"));
 }
+
+#[test]
+fn fill_answered_g_generates_that_one() {
+    let p = Project::new().env("SESSION_SECRET=\nSTRIPE_KEY=\n");
+    let mut s = Pty::spawn(p.path(), &["set", "--fill"]);
+    s.wait_for("Value for SESSION_SECRET (1 of 2), g to generate, Enter to skip");
+    s.wait_for_echo_off();
+    s.type_line("g");
+    s.wait_for("Value for STRIPE_KEY (2 of 2), Enter to skip");
+    s.wait_for_echo_off();
+    s.type_line("");
+    let (rest, code) = s.finish();
+    assert_eq!(code, 0, "{rest}");
+    assert!(rest.contains("generated SESSION_SECRET"), "{rest}");
+    let env = p.read(".env");
+    let v = env
+        .lines()
+        .next()
+        .unwrap()
+        .strip_prefix("SESSION_SECRET=")
+        .unwrap();
+    assert_eq!(v.len(), 64, "{env}");
+    assert!(!rest.contains(v), "the value was printed:\n{rest}");
+}

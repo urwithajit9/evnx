@@ -6,6 +6,8 @@ Without a value, it is read from standard input when that is piped, and asked fo
 
 `--from-file PATH` (or `-` for standard input) reads the value from a file: a certificate, a key, a service-account JSON. Several lines are fine; the value is never printed.
 
+`--generate` makes a new random value for a secret the project makes itself (`SESSION_SECRET`, a password) and never prints it. A name someone else issues a value for is refused.
+
 `--fill` goes through every name in the file whose value is empty or a placeholder (`YOUR_KEY_HERE`, `changeme`) and asks for each one: a secret-looking name with no echo, Enter to skip. Nothing is written until the last answer, in one write with one `.bak`. It needs a terminal (exit 4 without one); `--dry-run` lists the names it would ask for. It sets names that are in the file; one that is only in the template is added by `evnx sync --direction reverse`.
 
 A value that is replaced is confirmed first, unless --yes. With no terminal and no value on stdin, the exit code is 4.
@@ -66,6 +68,11 @@ Value:
       --keep-trailing-newline
           With --from-file: keep the file's final line break
 
+      --generate[=<BYTES>]
+          Make a new random value: 32 bytes, as 64 hex characters.
+          
+          For secrets the project makes itself: `SECRET_KEY`, `JWT_SECRET`, `SESSION_SECRET` and the like, and passwords. A name someone else issues a value for (`STRIPE_KEY`) is refused, unless `.evnx.toml` has `generate = "hex"` under `[vars.NAME]`. BYTES is 16 to 128. The value is never printed. With --fill, every empty or placeholder name that may be generated gets one, with no questions.
+
 Confirmation:
   -y, --yes
           Do not ask for confirmation
@@ -87,8 +94,10 @@ Examples:
   evnx set LOG_LEVEL=info --if-missing      only when the name is not there yet
   evnx set PORT=8080 --dry-run              show the change, write nothing
   evnx set TLS_KEY --from-file key.pem      a certificate or key from a file; never printed
+  evnx set SESSION_SECRET --generate        a new random value; never printed
   evnx set --fill                           ask for every empty or placeholder value
   evnx set --fill --dry-run                 list the names it would ask for; no terminal needed
+  evnx set --fill --generate                generate the ones evnx may, ask nothing
 
 Exit codes:
     0  Ran, nothing to report

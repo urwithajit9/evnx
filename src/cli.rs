@@ -2665,6 +2665,10 @@ pub enum Commands {
     /// file: a certificate, a key, a service-account JSON. Several lines are
     /// fine; the value is never printed.
     ///
+    /// `--generate` makes a new random value for a secret the project makes
+    /// itself (`SESSION_SECRET`, a password) and never prints it. A name
+    /// someone else issues a value for is refused.
+    ///
     /// `--fill` goes through every name in the file whose value is empty or a
     /// placeholder (`YOUR_KEY_HERE`, `changeme`) and asks for each one: a
     /// secret-looking name with no echo, Enter to skip. Nothing is written
@@ -3538,6 +3542,25 @@ pub struct SetArgs {
 
     #[command(flatten)]
     pub file: args::FromFileArgs,
+
+    /// Make a new random value: 32 bytes, as 64 hex characters.
+    ///
+    /// For secrets the project makes itself: `SECRET_KEY`, `JWT_SECRET`,
+    /// `SESSION_SECRET` and the like, and passwords. A name someone else
+    /// issues a value for (`STRIPE_KEY`) is refused, unless `.evnx.toml` has
+    /// `generate = "hex"` under `[vars.NAME]`. BYTES is 16 to 128. The value
+    /// is never printed. With --fill, every empty or placeholder name that
+    /// may be generated gets one, with no questions.
+    #[arg(
+        long,
+        value_name = "BYTES",
+        num_args = 0..=1,
+        require_equals = true,
+        value_parser = clap::value_parser!(u16).range(16..=128),
+        conflicts_with_all = ["from_file", "base64", "keep_trailing_newline"],
+        help_heading = "Value"
+    )]
+    pub generate: Option<Option<u16>>,
 
     #[command(flatten)]
     pub dry: args::DryRunArgs,

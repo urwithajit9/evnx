@@ -369,6 +369,7 @@ pub fn validate(input: &Input, config: &ValidationConfig) -> Outcome {
 
         issues.extend(check_weak_secret(
             vars,
+            spec,
             env_path,
             &config.ignore_issues,
             weak_secret_policy,
@@ -422,13 +423,12 @@ pub fn validate(input: &Input, config: &ValidationConfig) -> Outcome {
         // a placeholder where it may do neither.
         for issue in &issues {
             if issue.issue_type == IssueType::MissingVariable && issue.auto_fixable {
-                let action = if crate::core::classify::may_generate(&issue.variable) {
-                    FixAction::AddSecret
-                } else {
-                    FixAction::AddMissing(policy::fill_for_missing(
+                let action = match crate::core::generate::plan(&issue.variable, spec) {
+                    Ok(how) => FixAction::AddSecret(how),
+                    Err(_) => FixAction::AddMissing(policy::fill_for_missing(
                         &issue.variable,
                         input.template.get(&issue.variable).map(Secret::expose),
-                    ))
+                    )),
                 };
                 fixes_to_apply.push((issue.variable.clone(), Secret::default(), action));
             }
@@ -443,6 +443,7 @@ pub fn validate(input: &Input, config: &ValidationConfig) -> Outcome {
                         val.expose(),
                         &IssueType::PlaceholderValue,
                         weak_secret_policy,
+                        spec,
                     );
                     if !matches!(action, FixAction::Skip) {
                         fixes_to_apply.push((issue.variable.clone(), val.clone(), action));
@@ -460,6 +461,7 @@ pub fn validate(input: &Input, config: &ValidationConfig) -> Outcome {
                         val.expose(),
                         &IssueType::BooleanTrap,
                         weak_secret_policy,
+                        spec,
                     );
                     if !matches!(action, FixAction::Skip) {
                         fixes_to_apply.push((issue.variable.clone(), val.clone(), action));
@@ -482,6 +484,7 @@ pub fn validate(input: &Input, config: &ValidationConfig) -> Outcome {
                         val.expose(),
                         &IssueType::WeakSecret,
                         weak_secret_policy,
+                        spec,
                     );
                     if !matches!(action, FixAction::Skip) {
                         fixes_to_apply.push((issue.variable.clone(), val.clone(), action));
@@ -524,7 +527,10 @@ pub fn validate(input: &Input, config: &ValidationConfig) -> Outcome {
                 // makes a different one, and a value printed here would be
                 // copied somewhere and match nothing.
                 if config.dry_run
-                    && matches!(action, FixAction::GenerateSecret | FixAction::AddSecret)
+                    && matches!(
+                        action,
+                        FixAction::GenerateSecret(_) | FixAction::AddSecret(_)
+                    )
                 {
                     fix.new_shown = "(a new random secret)".to_string();
                     fix.placeholder = policy::is_placeholder(&fix.variable, &fix.new_shown);

@@ -43,6 +43,8 @@
 use serde::{Deserialize, Deserializer};
 use std::collections::BTreeMap;
 
+use super::generate::Generate;
+
 /// What a value has to look like.
 ///
 /// Either a named type or a regular expression. The named types are the ones
@@ -205,6 +207,7 @@ impl<'de> Deserialize<'de> for Format {
 
 /// One variable's declared contract.
 #[derive(Debug, Clone, Default, Deserialize, PartialEq)]
+#[serde(try_from = "RawVarSpec")]
 pub struct VarSpec {
     /// Unstated means required — see [`VarSpec::is_required`].
     pub required: Option<bool>,
@@ -213,14 +216,52 @@ pub struct VarSpec {
     /// must not flag the second.
     pub secret: Option<bool>,
     pub format: Option<Format>,
+    /// The project makes this value itself, so `set --generate` and
+    /// `validate --fix` may, and how.
+    pub generate: Option<Generate>,
     pub description: Option<String>,
     /// When present, the variable applies only in these environments.
     pub environments: Option<Vec<String>>,
     /// ⚠️ `pub(crate)` rather than private so `commands::spec` can build a
     /// `VarSpec` with `..Default::default()`. Still not part of the public API:
     /// unknown keys are reported through [`VarSpec::unknown_keys`].
-    #[serde(flatten)]
     pub(crate) extra: BTreeMap<String, toml::Value>,
+}
+
+/// [`VarSpec`] as written, before the fields are checked against each other.
+#[derive(Deserialize)]
+struct RawVarSpec {
+    required: Option<bool>,
+    secret: Option<bool>,
+    format: Option<Format>,
+    generate: Option<Generate>,
+    description: Option<String>,
+    environments: Option<Vec<String>>,
+    #[serde(flatten)]
+    extra: BTreeMap<String, toml::Value>,
+}
+
+impl TryFrom<RawVarSpec> for VarSpec {
+    type Error = String;
+
+    fn try_from(raw: RawVarSpec) -> Result<Self, String> {
+        if raw.generate.is_some() && raw.secret == Some(false) {
+            return Err(
+                "`generate` with `secret = false`: a generated value is always a secret. \
+                 Remove one of the two"
+                    .to_string(),
+            );
+        }
+        Ok(VarSpec {
+            required: raw.required,
+            secret: raw.secret,
+            format: raw.format,
+            generate: raw.generate,
+            description: raw.description,
+            environments: raw.environments,
+            extra: raw.extra,
+        })
+    }
 }
 
 impl VarSpec {
@@ -254,10 +295,11 @@ impl VarSpec {
     }
 
     /// The keys a `[vars.X]` table understands.
-    pub const KEYS: [&'static str; 5] = [
+    pub const KEYS: [&'static str; 6] = [
         "required",
         "secret",
         "format",
+        "generate",
         "description",
         "environments",
     ];
@@ -601,6 +643,31 @@ mod tests {
         assert_eq!(prod, ["NEEDED", "PROD_ONLY"]);
         let all_present = |_: &str| true;
         assert!(missing_required(&s, all_present, None).is_empty());
+    }
+
+    #[test]
+    fn generate_is_read_and_checked_against_secret() {
+        let s = spec_of("[vars.A]\ngenerate = \"hex:48\"\n[vars.B]\n");
+        assert_eq!(s["A"].generate, Some(Generate { bytes: 48 }));
+        assert_eq!(s["B"].generate, None);
+        assert!(s["A"].unknown_keys().is_empty());
+
+        #[derive(Debug, Deserialize)]
+        struct W {
+            #[expect(dead_code, reason = "only deserialized, to reach the error")]
+            vars: Spec,
+        }
+        for (bad, says) in [
+            ("[vars.A]\ngenerate = \"hex:200\"\n", "from 16 to 128"),
+            ("[vars.A]\ngenerate = \"uuid\"\n", "not a way to generate"),
+            (
+                "[vars.A]\nsecret = false\ngenerate = \"hex\"\n",
+                "always a secret",
+            ),
+        ] {
+            let e = toml::from_str::<W>(bad).unwrap_err().to_string();
+            assert!(e.contains(says), "{e}");
+        }
     }
 
     #[test]

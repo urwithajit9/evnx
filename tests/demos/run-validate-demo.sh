@@ -41,7 +41,7 @@ X
 V0() { scene V0; run "$EVNX" --version; run "$EVNX" validate; expect 2 "no .env.example: could not run, exit 2 (not 1)"; }
 V1() { scene V1; printf 'A=1\nB=hello\n' > .env.example; printf 'A=1\nB=world\n' > .env; run "$EVNX" validate; expect 0 "clean project exits 0"; }
 # R-VALIDATE-EDIT (2026-10-18): V2 check added — I-035 (one finding per cause).
-V2() { scene V2; bad_fixture; run "$EVNX" validate; expect 1 "findings exit 1; extras and formats are silent by default"; check '[ "$(grep -c "SECRET_KEY" "$DEMO_ROOT/.out")" -eq 1 ]' "FIXED I-035: SECRET_KEY=changeme is one finding (the placeholder), not also 'too weak'"; }
+V2() { scene V2; bad_fixture; run "$EVNX" validate; expect 1 "findings exit 1; extras and formats are silent by default"; check '[ "$(grep -v "→" "$DEMO_ROOT/.out" | grep -c "SECRET_KEY")" -eq 1 ]' "FIXED I-035: SECRET_KEY=changeme is one finding (the placeholder), not also 'too weak'"; }
 V3() { scene V3; bad_fixture; run "$EVNX" validate --strict --validate-formats; expect 1 "strict adds extras; formats adds url/port/email"; }
 # R-VALIDATE-EDIT (2026-10-18): V4 flipped — I-038 (exit 2, the valid types listed); S2 --fail-on added.
 V4() { scene V4; bad_fixture; run "$EVNX" validate --ignore placeholder_value,weak_secret,missing_variable; expect 0 "ignored types disappear; warnings alone exit 0"; run "$EVNX" validate --ignore placeholder_value,weak_secret,missing_variable --fail-on warning; expect 1 "NEW S2: --fail-on warning makes the warnings fail the run"; run "$EVNX" validate --exit-zero; expect 0 "--exit-zero: report but exit 0"; run "$EVNX" validate --ignore bogus_type; expect 2 "FIXED I-038: an unknown type is refused and the valid types are listed"; }

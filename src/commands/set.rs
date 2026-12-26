@@ -13,9 +13,11 @@
 //!    (a certificate, a key); see [`crate::core::value_file`]. Its value is
 //!    never printed, whatever the name: the run says its size.
 //!    Standard input, when it is piped.
-//! 3. A prompt, when there is a terminal; a secret-looking name is typed with
+//! 3. `--generate`: a new random value, for a name evnx may invent one for
+//!    ([`crate::core::generate::plan`]). Never printed.
+//! 4. A prompt, when there is a terminal; a secret-looking name is typed with
 //!    no echo.
-//! 4. Otherwise nothing: exit 4, naming stdin.
+//! 5. Otherwise nothing: exit 4, naming stdin.
 //!
 //! ⛔ A value is never printed on the command's own initiative when the name
 //! looks secret or the value does ([`classify::holds_secret`]): not in the
@@ -28,6 +30,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
 
+use crate::core::generate::Generate;
 use crate::core::{classify, config, env_name, env_set, resolve, safe_write};
 use crate::utils::path::label;
 use crate::utils::prompt::Declined;
@@ -51,6 +54,8 @@ pub struct Options {
     pub json: bool,
     /// `--from-file`: the value is a file's text (or stdin's).
     pub from_file: Option<crate::core::value_file::FromFile>,
+    /// `--generate[=BYTES]`: a new random value.
+    pub generate: Option<Option<u16>>,
 }
 
 /// What the run did to the name.
@@ -76,7 +81,31 @@ struct Report<'a> {
     status: Status,
     /// The name or the value looks like a credential, so no output shows it.
     secret: bool,
+    /// `--generate` made the value. Left out otherwise.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    generated: bool,
+    /// How many characters a generated value has.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    length: Option<u16>,
     backup: Option<String>,
+}
+
+/// How `--generate` makes `name`'s value: the size typed, else the contract's,
+/// else the default. A name evnx may not invent a value for is refused (exit 2).
+pub fn plan_generate(
+    name: &str,
+    asked: Option<u16>,
+    spec: &crate::core::spec::Spec,
+) -> Result<Generate, crate::core::generate::Refusal> {
+    let mut how = crate::core::generate::plan(name, spec);
+    if let Some(bytes) = asked {
+        // A format that only another size satisfies: judge the size typed.
+        if !matches!(how, Err(crate::core::generate::Refusal::NotOurs)) {
+            let typed = Generate { bytes };
+            how = crate::core::generate::fits(name, spec, typed).map(|()| typed);
+        }
+    }
+    how
 }
 
 /// The env file a command in `project` works on: `--env FILE` (relative to the
@@ -221,6 +250,12 @@ pub fn run(opts: Options) -> Result<()> {
              evnx set NAME --from-file PATH",
         ));
     }
+    if opts.generate.is_some() && given.is_some() {
+        return Err(crate::core::verdict::usage(
+            "--generate and NAME=value both give the value. Use one: \
+             evnx set NAME --generate",
+        ));
+    }
     if opts.json {
         ui::set_quiet(true);
     }
@@ -232,6 +267,17 @@ pub fn run(opts: Options) -> Result<()> {
         "set",
     )?;
     let file = label(&path.to_string_lossy());
+    // Refused before anything is read or asked: the answer is about the name.
+    let generate = match opts.generate {
+        None => None,
+        Some(asked) => {
+            let contract = config::load(project)?.config.vars;
+            Some(
+                plan_generate(name, asked, &contract)
+                    .map_err(|r| crate::core::verdict::usage(r.explain(name)))?,
+            )
+        }
+    };
     let original = read_text(&path)?;
     let meta = std::fs::metadata(&path).with_context(|| format!("reading {file}"))?;
     if meta.permissions().readonly() && !opts.dry_run {
@@ -262,6 +308,11 @@ pub fn run(opts: Options) -> Result<()> {
     // ── The value.
     let mut size = None;
     let value = match given {
+        None if generate.is_some() => {
+            let how = generate.expect("checked");
+            size = Some(format!("generated, {}", how.describe()));
+            how.value().expose().to_string()
+        }
         None if opts.from_file.is_some() => {
             let file = opts.from_file.as_ref().expect("checked");
             let v = file.read()?;
@@ -311,6 +362,7 @@ pub fn run(opts: Options) -> Result<()> {
         ));
     }
     let hidden = match &size {
+        Some(s) if generate.is_some() => s.clone(),
         Some(s) => format!("value hidden; {s}"),
         None => "value hidden".to_string(),
     };
@@ -326,10 +378,12 @@ pub fn run(opts: Options) -> Result<()> {
         Status::Changed
     };
 
+    let length = generate.map(|g| g.bytes * 2);
+
     // ── Dry run.
     if opts.dry_run {
         if opts.json {
-            return print_json(&opts, &file, name, status, secret, None);
+            return print_json(&opts, &file, name, status, secret, length, None);
         }
         println!("Dry run: nothing was written.");
         println!("  {file}: {line}");
@@ -338,7 +392,12 @@ pub fn run(opts: Options) -> Result<()> {
 
     // ── Ask, when a value is about to be replaced (as `remove` and `add` ask
     //    before they write).
-    if !edit.added && !opts.yes {
+    //    A generated value over nothing, or over a placeholder, loses nothing.
+    let loses_nothing = generate.is_some()
+        && now
+            .as_ref()
+            .is_none_or(|c| super::fill::needs_value(name, &c.value.clone().into()));
+    if !edit.added && !opts.yes && !loses_nothing {
         if opts.json {
             return Err(crate::core::verdict::stopped_needs_yes(
                 "--json never asks, and this would replace a value: add --yes (or --dry-run).",
@@ -346,7 +405,17 @@ pub fn run(opts: Options) -> Result<()> {
         }
         println!("  {file}: {line}");
         let question = format!("Replace {name} in {file}?");
-        let example = format!("evnx set {name} --yes");
+        // With the file: without it, the command to copy changes the default one.
+        let example = format!(
+            "evnx set {}{}{} --yes",
+            crate::core::shell::word(name),
+            if generate.is_some() {
+                " --generate"
+            } else {
+                ""
+            },
+            env_flag(&opts)
+        );
         if !crate::utils::prompt::confirm(&question, false, &example)? {
             println!("  Cancelled; nothing was changed.");
             return Err(Declined.into());
@@ -367,7 +436,7 @@ pub fn run(opts: Options) -> Result<()> {
     let backup = kept.as_ref().map(|b| label(&b.path.to_string_lossy()));
 
     if opts.json {
-        return print_json(&opts, &file, name, status, secret, backup);
+        return print_json(&opts, &file, name, status, secret, length, backup);
     }
     ui::success(format!("{file}: {line}"));
     if let Some(b) = &kept {
@@ -384,7 +453,31 @@ pub fn run(opts: Options) -> Result<()> {
     {
         ui::say(format!("  {hint}"));
     }
+    if generate.is_some() {
+        ui::say(format!(
+            "  to read it: evnx get {}{} --reveal",
+            crate::core::shell::word(name),
+            env_flag(&opts)
+        ));
+    }
     Ok(())
+}
+
+/// ` --dir D --env F` / ` --env-name N` as typed, for a command that has to
+/// read the same file.
+fn env_flag(opts: &Options) -> String {
+    use crate::core::shell::word;
+    let mut out = String::new();
+    if !matches!(opts.dir.as_str(), "" | ".") {
+        out.push_str(&format!(" --dir {}", word(&opts.dir)));
+    }
+    if let Some(f) = &opts.env {
+        out.push_str(&format!(" --env {}", word(f)));
+    }
+    if let Some(n) = &opts.env_name {
+        out.push_str(&format!(" --env-name {}", word(n)));
+    }
+    out
 }
 
 /// Report a run that wrote nothing: `--if-missing` skipped, or no change.
@@ -398,7 +491,7 @@ fn finish(
     message: &str,
 ) -> Result<()> {
     if opts.json {
-        return print_json(opts, file, name, status, secret, backup);
+        return print_json(opts, file, name, status, secret, None, backup);
     }
     ui::say(message);
     Ok(())
@@ -410,6 +503,7 @@ fn print_json(
     name: &str,
     status: Status,
     secret: bool,
+    length: Option<u16>,
     backup: Option<String>,
 ) -> Result<()> {
     let report = Report {
@@ -418,6 +512,8 @@ fn print_json(
         name,
         status,
         secret,
+        generated: length.is_some(),
+        length,
         backup,
     };
     crate::core::json::emit(&report, 1, None)

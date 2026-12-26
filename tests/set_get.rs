@@ -661,3 +661,193 @@ fn fill_conflicts_with_a_name_and_only_needs_fill() {
     run(p.path(), &["set", "PORT=1", "--only", "A*"]).assert_code(2);
     run(p.path(), &["set", "--fill", "--from-file", "x"]).assert_code(2);
 }
+
+// ── --generate ───────────────────────────────────────────────────────────
+
+/// The value of `name` in the project's `.env`.
+fn value_of(p: &Project, name: &str) -> String {
+    p.read(".env")
+        .lines()
+        .find_map(|l| l.strip_prefix(&format!("{name}=")))
+        .unwrap_or_else(|| panic!("{name} is not in .env"))
+        .to_string()
+}
+
+fn is_hex(v: &str, chars: usize) -> bool {
+    v.len() == chars && v.chars().all(|c| c.is_ascii_hexdigit())
+}
+
+#[test]
+fn generate_fills_a_placeholder_with_no_question_and_never_shows_it() {
+    let p = Project::new().env("PORT=3000\nSESSION_SECRET=changeme\n");
+    let out = run(p.path(), &["set", "SESSION_SECRET", "--generate"]);
+    out.assert_code(0);
+    let v = value_of(&p, "SESSION_SECRET");
+    assert!(is_hex(&v, 64), "{v}");
+    let all = out.all();
+    assert!(!all.contains(&v), "the value was printed:\n{all}");
+    assert!(all.contains("64 hex characters (32 bytes)"), "{all}");
+    assert!(all.contains("evnx get SESSION_SECRET --reveal"), "{all}");
+    assert_eq!(value_of(&p, "PORT"), "3000");
+}
+
+#[test]
+fn generate_takes_a_size_and_refuses_one_out_of_range() {
+    let p = Project::new().env("A=1\n");
+    run(p.path(), &["set", "DB_PASSWORD", "--generate=24"]).assert_code(0);
+    assert!(is_hex(&value_of(&p, "DB_PASSWORD"), 48));
+    let before = p.read(".env");
+    for bad in ["--generate=8", "--generate=129", "--generate=x"] {
+        run(p.path(), &["set", "JWT_SECRET", bad]).assert_code(2);
+    }
+    assert_eq!(p.read(".env"), before);
+}
+
+#[test]
+fn generate_json_says_so_and_holds_no_value() {
+    let p = Project::new().env("A=1\n");
+    let out = run(p.path(), &["set", "JWT_SECRET", "--generate", "--json"]);
+    out.assert_code(0);
+    let doc: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
+    assert_eq!(doc["generated"], true);
+    assert_eq!(doc["length"], 64);
+    assert_eq!(doc["secret"], true);
+    assert!(!out.all().contains(&value_of(&p, "JWT_SECRET")));
+    // A value that was given is reported as before.
+    let out = run(p.path(), &["set", "A=2", "--yes", "--json"]);
+    assert!(!out.stdout.contains("generated"), "{}", out.stdout);
+}
+
+#[test]
+fn generate_refuses_a_name_someone_else_issues_until_the_contract_says_so() {
+    let p = Project::new().env("STRIPE_KEY=changeme\nPORT=\n");
+    let before = p.read(".env");
+    for name in ["STRIPE_KEY", "PORT"] {
+        let out = run(p.path(), &["set", name, "--generate"]);
+        out.assert_code(2);
+        assert!(
+            out.all().contains(&format!("[vars.{name}]")),
+            "{}",
+            out.all()
+        );
+        assert!(out.all().contains("generate = \"hex\""), "{}", out.all());
+    }
+    assert_eq!(p.read(".env"), before);
+    let p = p.file(".evnx.toml", "[vars.STRIPE_KEY]\ngenerate = \"hex:20\"\n");
+    run(p.path(), &["set", "STRIPE_KEY", "--generate"]).assert_code(0);
+    assert!(is_hex(&value_of(&p, "STRIPE_KEY"), 40));
+}
+
+#[test]
+fn generate_over_a_real_value_needs_a_yes() {
+    let p = Project::new().env("DB_PASSWORD=a-real-one-9c1f\n");
+    let out = run(p.path(), &["set", "DB_PASSWORD", "--generate"]);
+    out.assert_code(4);
+    assert!(
+        out.all().contains("evnx set DB_PASSWORD --generate --yes"),
+        "{}",
+        out.all()
+    );
+    assert!(!out.all().contains("a-real-one"), "{}", out.all());
+    assert_eq!(p.read(".env"), "DB_PASSWORD=a-real-one-9c1f\n");
+    run(p.path(), &["set", "DB_PASSWORD", "--generate", "--yes"]).assert_code(0);
+    assert!(is_hex(&value_of(&p, "DB_PASSWORD"), 64));
+    assert_eq!(p.read(".env.bak"), "DB_PASSWORD=a-real-one-9c1f\n");
+}
+
+#[test]
+fn generate_if_missing_and_dry_run_leave_the_file() {
+    let p = Project::new().env("JWT_SECRET=here\n");
+    let args = ["set", "JWT_SECRET", "--generate", "--if-missing"];
+    run(p.path(), &args).assert_code(0);
+    assert_eq!(p.read(".env"), "JWT_SECRET=here\n");
+    let out = run(p.path(), &["set", "APP_SECRET", "--generate", "--dry-run"]);
+    out.assert_code(0);
+    assert_eq!(p.read(".env"), "JWT_SECRET=here\n");
+}
+
+#[test]
+fn generate_refuses_a_second_source_and_a_format_hex_cannot_meet() {
+    let p = Project::new().env("A=1\n").file(
+        ".evnx.toml",
+        "[vars.DB_PASSWORD]\nformat = \"regex:^[A-Z]+$\"\n",
+    );
+    run(p.path(), &["set", "JWT_SECRET=x", "--generate"]).assert_code(2);
+    run(
+        p.path(),
+        &["set", "JWT_SECRET", "--generate", "--from-file", "f"],
+    )
+    .assert_code(2);
+    let out = run(p.path(), &["set", "DB_PASSWORD", "--generate"]);
+    out.assert_code(2);
+    assert!(
+        out.all().contains("its format in .evnx.toml"),
+        "{}",
+        out.all()
+    );
+    assert_eq!(p.read(".env"), "A=1\n");
+}
+
+#[test]
+fn fill_generate_does_the_ones_it_may_and_lists_the_rest() {
+    let p = Project::new()
+        .env("SESSION_SECRET=\nSTRIPE_KEY=changeme\nDB_PASSWORD=YOUR_KEY_HERE\nPORT=1\n");
+    let dry = run(p.path(), &["set", "--fill", "--generate", "--dry-run"]);
+    dry.assert_code(0);
+    assert!(
+        dry.all().contains("would generate 2 values"),
+        "{}",
+        dry.all()
+    );
+    let out = run(p.path(), &["set", "--fill", "--generate"]);
+    out.assert_code(0);
+    let all = out.all();
+    for n in ["SESSION_SECRET", "DB_PASSWORD"] {
+        assert!(is_hex(&value_of(&p, n), 64), "{n}");
+        assert!(!all.contains(&value_of(&p, n)), "{all}");
+    }
+    assert_eq!(value_of(&p, "STRIPE_KEY"), "changeme");
+    assert!(all.contains("yours to fill in: STRIPE_KEY"), "{all}");
+    // Again: nothing left that it may do, and nothing is replaced.
+    let before = p.read(".env");
+    run(p.path(), &["set", "--fill", "--generate"]).assert_code(0);
+    assert_eq!(p.read(".env"), before);
+}
+
+/// One rule for `set --generate` and `validate --fix`.
+#[test]
+fn validate_fix_follows_the_contract_and_its_hint_works() {
+    let p = Project::new()
+        .env("INTERNAL_API_TOKEN=changeme\n")
+        .file(".env.example", "INTERNAL_API_TOKEN=\n")
+        .file(
+            ".evnx.toml",
+            "[vars.INTERNAL_API_TOKEN]\ngenerate = \"hex:48\"\n",
+        );
+    let out = run(p.path(), &["validate"]);
+    out.assert_code(1);
+    let hint = "evnx set INTERNAL_API_TOKEN --generate";
+    assert!(out.all().contains(hint), "{}", out.all());
+    run(p.path(), &["validate", "--fix"]);
+    assert!(is_hex(&value_of(&p, "INTERNAL_API_TOKEN"), 96));
+}
+
+/// The command to copy names the file: without it, `--yes` changes `.env`.
+#[test]
+fn the_yes_hint_keeps_the_file_that_was_asked_for() {
+    let p = Project::new()
+        .env("DB_PASSWORD=a\n")
+        .file(".env.staging", "DB_PASSWORD=a-real-one-9c1f\n");
+    for args in [
+        &["set", "DB_PASSWORD", "--generate", "--env-name", "staging"][..],
+        &["set", "DB_PASSWORD=b", "--env-name", "staging"][..],
+    ] {
+        let out = run(p.path(), args);
+        out.assert_code(4);
+        assert!(
+            out.all().contains("--env-name staging --yes"),
+            "{}",
+            out.all()
+        );
+    }
+}

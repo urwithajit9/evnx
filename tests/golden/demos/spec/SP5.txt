@@ -17,6 +17,7 @@ $ evnx add service redis --yes
 $ evnx validate
   !  REDIS_PASSWORD looks like a placeholder
      ./.env
+     →  Run: evnx set REDIS_PASSWORD --generate
      ·  fixable with --fix
 
   !  REDIS_URL still has the sample password in its URL

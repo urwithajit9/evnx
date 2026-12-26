@@ -3,6 +3,8 @@
 //! depend on this, and not on each other (B2 P1).
 
 use super::types::IssueType;
+use crate::core::generate::{self, Generate};
+use crate::core::spec::Spec;
 
 /// `validate`'s placeholder question: [`crate::core::classify::is_placeholder`]
 /// at the **Strict** level, with the variable's name (C-05, DEC-G13).
@@ -36,10 +38,10 @@ pub enum WeakSecretPolicy {
 
 #[derive(Debug, Clone)]
 pub enum FixAction {
-    GenerateSecret,
+    GenerateSecret(Generate),
     /// A missing variable evnx may generate a value for (DEC-VA6): added with
     /// a new secret in one run, rather than a placeholder and a second run.
-    AddSecret,
+    AddSecret(Generate),
     ReplacePlaceholder(String),
     FixBoolean(String),
     AddMissing(String),
@@ -65,7 +67,10 @@ pub fn suggest_fix(
     value: &str,
     issue_type: &IssueType,
     weak_secrets: WeakSecretPolicy,
+    spec: &Spec,
 ) -> FixAction {
+    // One answer with `evnx set --generate`: by name, or by the contract.
+    let how = generate::plan(key, spec).ok();
     match issue_type {
         IssueType::PlaceholderValue => {
             // ⛔ I-260 (DEC-VA4): generated only for a secret nothing outside
@@ -73,8 +78,8 @@ pub fn suggest_fix(
             // chooses. This generated for **every** secret-shaped name, so
             // `STRIPE_KEY=changeme` became 64 random hex characters that then
             // passed validate: a fake provider key, reported as fixed.
-            if crate::core::classify::may_generate(key) {
-                FixAction::GenerateSecret
+            if let Some(how) = how {
+                FixAction::GenerateSecret(how)
             } else if crate::core::classify::is_secret_name(
                 key,
                 crate::core::classify::Strictness::Strict,
@@ -149,29 +154,26 @@ pub fn suggest_fix(
         // recomputed, performed by a command whose name says *validate*.
         //
         // The finding still fires; it simply stops claiming to be fixable, and
-        // keeps the advice it already carried ("Run: openssl rand -hex 32"),
+        // keeps the advice it already carried,
         // which the person can act on with the old value still in front of
         // them.
         //
         // ⛔ And only for a secret evnx may generate at all (I-260): the
         // `--rotate-weak-secrets` flag included (DEC-VA5). A provider always
         // holds its key, so a value invented here never matches it.
-        IssueType::WeakSecret => {
-            if crate::core::classify::may_generate(key)
-                && (is_placeholder(key, value) || weak_secrets == WeakSecretPolicy::Rotate)
-            {
-                FixAction::GenerateSecret
-            } else {
-                FixAction::Skip
+        IssueType::WeakSecret => match how {
+            Some(how) if is_placeholder(key, value) || weak_secrets == WeakSecretPolicy::Rotate => {
+                FixAction::GenerateSecret(how)
             }
-        }
+            _ => FixAction::Skip,
+        },
         // A missing variable has no value. One evnx may generate is added
         // with a new secret (DEC-VA6); for the rest, the caller that knows the
         // template uses [`fill_for_missing`] with it.
-        IssueType::MissingVariable if crate::core::classify::may_generate(key) => {
-            FixAction::AddSecret
-        }
-        IssueType::MissingVariable => FixAction::AddMissing(fill_for_missing(key, None)),
+        IssueType::MissingVariable => match how {
+            Some(how) => FixAction::AddSecret(how),
+            None => FixAction::AddMissing(fill_for_missing(key, None)),
+        },
         _ => FixAction::Skip,
     }
 }
