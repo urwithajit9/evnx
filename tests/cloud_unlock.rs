@@ -148,11 +148,12 @@ fn t_i316_vault_create_with_the_right_password_still_creates() {
     // F7: one "Next" line, true whether or not `cloud link` is run next.
     assert_eq!(out.stdout.matches("Next:").count(), 1, "{}", out.stdout);
     assert!(
-        out.stdout
-            .contains("evnx cloud link --vault app/development"),
+        out.stdout.contains("evnx cloud link app/development  "),
         "{}",
         out.stdout
     );
+    // CG-3: `link` takes the vault as a plain argument; `--vault` exits 2.
+    assert!(!out.stdout.contains("link --vault"), "{}", out.stdout);
     assert!(
         !out.stdout.contains("Push a .env into it"),
         "{}",

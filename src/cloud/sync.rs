@@ -391,7 +391,7 @@ pub fn push(
     // A push that drops most of the keys is usually the wrong file. Only when
     // the file could be read for names, and there is a version to compare to.
     if current > 0 && parse_note.is_none() {
-        let asked = confirm_shrink(&client, &vault_ref, current, &key_names, yes)?;
+        let asked = confirm_shrink(&client, &vault_ref, current, &key_names, &file, yes)?;
         match asked {
             Shrink::Proceed => {}
             Shrink::Declined => {
@@ -519,6 +519,7 @@ fn confirm_shrink(
     vault_ref: &VaultRef,
     current: i32,
     new_names: &[String],
+    file: &Path,
     yes: bool,
 ) -> Result<Shrink> {
     let previous = match list_versions(client, vault_ref) {
@@ -543,7 +544,12 @@ fn confirm_shrink(
         prev.key_names.len()
     ));
     let label = vault_ref.label();
-    let example = format!("evnx cloud push --vault {label} --yes");
+    // CG-2: with the file. Without it the printed command pushes whichever file
+    // is the default, and `--yes` skips the question that would have said so.
+    let example = format!(
+        "evnx cloud push --vault {label} --env {} --yes",
+        crate::core::shell::word(&file.display().to_string())
+    );
     let ok = crate::utils::prompt::confirm(&format!("Push it to {label} anyway?"), yes, &example)?;
     Ok(if ok {
         Shrink::Confirmed

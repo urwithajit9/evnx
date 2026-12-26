@@ -265,7 +265,7 @@ pub fn create(
     crate::say!(
         "  Next:  {}   (or bind this folder once with  {}  and a bare  {}  works)",
         format!("evnx cloud push --vault {label}").cyan(),
-        format!("evnx cloud link --vault {label}").cyan(),
+        format!("evnx cloud link {label}").cyan(),
         "evnx cloud push".cyan()
     );
     Ok(())
