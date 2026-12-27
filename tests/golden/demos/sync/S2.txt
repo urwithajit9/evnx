@@ -20,7 +20,7 @@ $ evnx sync -n
 Preview:
 Target: .env.example (action: Add)
 
-  · NEW_FEATURE = false
+  ! NEW_FEATURE = true
   · stripe_key = YOUR_KEY_HERE
 
 (dry-run: no files were modified)
@@ -53,7 +53,7 @@ $ evnx sync --check
 Preview:
 Target: .env.example (action: Add)
 
-  · NEW_FEATURE = false
+  ! NEW_FEATURE = true
   · stripe_key = YOUR_KEY_HERE
 
 (dry-run: no files were modified)
@@ -87,7 +87,7 @@ $ evnx sync -y
 └──────────────────────────────────────────────────────────────────────────────┘
 
 · sync only adds: remove it from .env.example with `evnx remove REDIS_URL --template` if it is stale, or add it to .env with `evnx sync --direction reverse`
-· Force mode: using placeholder values and skipping prompts
+· Force mode: using placeholder values, and real values for 1 key (numbers, true/false, or allowed by the project) and skipping prompts
 ✓ Added 2 variables to .env.example
 [stderr]
 
@@ -96,6 +96,7 @@ $ evnx sync -y
 ! .env is readable by other users (mode 644)
      →  chmod 600 .env   (or evnx doctor --fix, for every env file)
 ! Variable 'stripe_key' doesn't follow convention (UPPERCASE_WITH_UNDERSCORES)
+[AUDIT] actual values written to .env.example for: NEW_FEATURE
   Docs: https://docs.evnx.dev/cli/commands/sync
 [exit 0]
   ok: -y appends placeholders (exit 0)
@@ -106,7 +107,7 @@ API_PORT=8080
 REDIS_URL=redis://localhost:6379
 
 # Synced from .env
-NEW_FEATURE=false
+NEW_FEATURE=true
 stripe_key=YOUR_KEY_HERE
 
 $ evnx sync --check

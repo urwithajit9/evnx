@@ -12,7 +12,9 @@ use crate::cli::{NamingPolicy, SyncDirection};
 use crate::core::Parser;
 use crate::core::envfile::{self, only_in};
 use crate::core::output::{Mode, Out, Report};
-use crate::core::placeholder::{PlaceholderConfig, generate_placeholder, is_generated_value};
+use crate::core::placeholder::{
+    PlaceholderConfig, generate_placeholder, has_pattern, is_generated_value,
+};
 use crate::docs;
 use crate::utils::string::{count, pluralize};
 use crate::utils::ui;
@@ -784,6 +786,7 @@ fn sync_forward(ctx: &SyncCtx, config: &PlaceholderConfig) -> Result<Drift> {
         drift,
     } = load(ctx, config, true)?;
     let env_vars = env.unwrap_or_default();
+    let config = &keeping(config, &env_vars, &ctx.spec)?;
 
     let Some(example_vars) = example else {
         // ⚠️ A preview says what *would* happen (I-281).
@@ -1465,16 +1468,93 @@ fn actual_keys<'a>(
         .collect()
 }
 
-/// ", and real values for N keys in allow_actual", or nothing.
+/// ", and real values for N keys (…)", or nothing.
 fn and_actual(n: usize) -> String {
     if n == 0 {
         String::new()
     } else {
         format!(
-            ", and real values for {} in allow_actual",
+            ", and real values for {} (numbers, true/false, or allowed by the project)",
             pluralize(n, "key", "keys")
         )
     }
+}
+
+/// `config` with the names whose value forward sync copies as it is added to
+/// `allow_actual` (B3, owner 2026-12-11): a plain integer, `true` or `false`,
+/// and whatever the contract marks `secret = false`. A template that said
+/// `JWT_EXPIRY_MINUTES=0` or `ENVIRONMENT=YOUR_VALUE_HERE` had lost the default
+/// a teammate needs.
+///
+/// Never copied: a debug switch, a name the contract marks `secret = true`, one the project's
+/// own patterns answer for, a number under a password, secret or PIN name
+/// unless the contract says `secret = false`, and any value `evnx scan` would
+/// report.
+fn keeping(
+    config: &PlaceholderConfig,
+    values: &Vars,
+    spec: &crate::core::spec::Spec,
+) -> Result<PlaceholderConfig> {
+    use crate::core::classify::has_word;
+    let wanted: Vec<&String> = values
+        .iter()
+        .filter(|(key, value)| {
+            let v = value.expose();
+            if v.is_empty() || has_pattern(key, config) || config.allow_actual.contains(key) {
+                return false;
+            }
+            match spec.get(*key).and_then(|s| s.secret) {
+                Some(secret) => !secret,
+                // Twelve digits, as `placeholder::typed`: longer is an
+                // account or a card number, not a setting.
+                // A debug switch stays `false` in a template (GEN-20).
+                None if has_word(key, &["DEBUG"]) => false,
+                None => {
+                    matches!(v, "true" | "false")
+                        || (v.len() <= 12
+                            && v.bytes().all(|b| b.is_ascii_digit())
+                            && !has_word(
+                                key,
+                                &["PASSWORD", "PASSWD", "PASS", "PWD", "SECRET", "PIN"],
+                            ))
+                }
+            }
+        })
+        .map(|(key, _)| key)
+        .collect();
+    let refused = credential_keys(wanted.iter().copied(), values, "sync")?;
+    let mut config = config.clone();
+    config.allow_actual.extend(
+        wanted
+            .into_iter()
+            .filter(|k| !refused.iter().any(|(r, _)| r == *k))
+            .cloned(),
+    );
+    Ok(config)
+}
+
+/// `content` with each line put in: a name the template lists as `# NAME=` is
+/// filled where it stands (B2: it was appended too, so it appeared twice), and
+/// the rest follow in one block under `heading`.
+fn put_lines(mut content: String, lines: Vec<(&String, String)>, heading: &str) -> String {
+    let mut block = String::new();
+    for (key, line) in lines {
+        match crate::core::env_set::fill_placeholder_line(&content, key, &line) {
+            Some(filled) => content = filled,
+            None => {
+                block.push_str(&line);
+                block.push('\n');
+            }
+        }
+    }
+    if !block.is_empty() {
+        if !content.is_empty() && !content.ends_with('\n') {
+            content.push('\n');
+        }
+        content.push_str(heading);
+        content.push_str(&block);
+    }
+    content
 }
 
 fn add_with_placeholders(
@@ -1484,15 +1564,21 @@ fn add_with_placeholders(
     config: &PlaceholderConfig,
     comment: Option<&str>,
 ) -> Result<()> {
-    let mut content = fs::read_to_string(&paths.example)
+    let content = fs::read_to_string(&paths.example)
         .with_context(|| format!("Failed to read {}", paths.example_str()))?;
-    content.push_str(&block_heading(&paths.env_str(), "", comment));
-
-    for key in keys {
-        let placeholder = generate_placeholder(key, values.get(*key).map(Secret::expose), config);
-        content.push_str(&envfile::line(key, &placeholder));
-        content.push('\n');
-    }
+    let lines = keys
+        .iter()
+        .map(|key| {
+            let placeholder =
+                generate_placeholder(key, values.get(*key).map(Secret::expose), config);
+            (*key, envfile::line(key, &placeholder))
+        })
+        .collect();
+    let content = put_lines(
+        content,
+        lines,
+        &block_heading(&paths.env_str(), "", comment),
+    );
 
     write_template(&paths.example, &content)?;
     log_security_event(
@@ -1532,24 +1618,22 @@ fn add_with_actual_values(
     comment: Option<&str>,
 ) -> Result<()> {
     let refused = credential_keys(keys.iter().copied(), values, "sync")?;
-    let mut content = fs::read_to_string(&paths.example)?;
-    content.push_str(&block_heading(
-        &paths.env_str(),
-        " [! ACTUAL VALUES]",
-        comment,
-    ));
-
+    let content = fs::read_to_string(&paths.example)?;
+    let mut lines = Vec::new();
     for key in keys {
         if refused.iter().any(|(r, _)| r == *key) {
             let placeholder =
                 generate_placeholder(key, values.get(*key).map(Secret::expose), config);
-            content.push_str(&envfile::line(key, &placeholder));
-            content.push('\n');
+            lines.push((*key, envfile::line(key, &placeholder)));
         } else if let Some(value) = values.get(*key) {
-            content.push_str(&envfile::line(key, value.expose()));
-            content.push('\n');
+            lines.push((*key, envfile::line(key, value.expose())));
         }
     }
+    let content = put_lines(
+        content,
+        lines,
+        &block_heading(&paths.env_str(), " [! ACTUAL VALUES]", comment),
+    );
 
     write_template(&paths.example, &content)?;
     Ok(())

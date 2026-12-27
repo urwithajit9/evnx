@@ -752,7 +752,7 @@ pub struct Drift {
     pub missing: Vec<SourceVar>,
     /// In the template, named nowhere in the code.
     pub unused: Vec<String>,
-    /// In both.
+    /// In both, a `# NAME=` line of the template included.
     pub matched: usize,
 }
 
@@ -767,6 +767,13 @@ pub fn compare(scan: &Scan, template: &Path) -> Result<Drift> {
             declared.push(e.key);
         }
     }
+    // A name the template lists as `# NAME=` is an optional setting it already
+    // tells the reader about, so it is not proposed again (B6a). It is not
+    // called unused either: nothing sets it.
+    let optional: Vec<String> = crate::core::env_set::commented_names(&text)
+        .into_iter()
+        .filter(|n| !declared.contains(n))
+        .collect();
 
     let names: Vec<&str> = scan.found.iter().map(|v| v.name.as_str()).collect();
 
@@ -774,7 +781,7 @@ pub fn compare(scan: &Scan, template: &Path) -> Result<Drift> {
         missing: scan
             .found
             .iter()
-            .filter(|v| !declared.contains(&v.name))
+            .filter(|v| !declared.contains(&v.name) && !optional.contains(&v.name))
             .cloned()
             .collect(),
         // ⚠️ Judged against `mentioned`, not `found`. To call a variable unused
@@ -788,6 +795,7 @@ pub fn compare(scan: &Scan, template: &Path) -> Result<Drift> {
             .collect(),
         matched: declared
             .iter()
+            .chain(&optional)
             .filter(|d| names.contains(&d.as_str()))
             .count(),
     })

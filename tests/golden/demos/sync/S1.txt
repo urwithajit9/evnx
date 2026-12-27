@@ -16,6 +16,7 @@ Next steps:
 ! .env is readable by other users (mode 644)
      →  chmod 600 .env   (or evnx doctor --fix, for every env file)
 ! Variable 'stripe_key' doesn't follow convention (UPPERCASE_WITH_UNDERSCORES)
+[AUDIT] actual values written to .env.example for: API_PORT, NEW_FEATURE
   Docs: https://docs.evnx.dev/cli/commands/sync
 [exit 0]
   ok: no template: created with placeholders (no terminal / -y) (exit 0)
@@ -25,8 +26,8 @@ Next steps:
 
 DATABASE_URL=postgres://user:password@localhost:5432/dbname
 API_SECRET=YOUR_KEY_HERE
-API_PORT=8000
-NEW_FEATURE=false
+API_PORT=9090
+NEW_FEATURE=true
 stripe_key=YOUR_KEY_HERE
 
 $ evnx sync --check

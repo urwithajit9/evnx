@@ -308,6 +308,11 @@ pub fn generate_placeholder(key: &str, value: Option<&str>, config: &Placeholder
     }
 }
 
+/// Whether the project's own patterns say what to write for `key`.
+pub fn has_pattern(key: &str, config: &PlaceholderConfig) -> bool {
+    best_pattern(key, config).is_some()
+}
+
 /// The placeholder of the most specific pattern matching `key`.
 ///
 /// # Why this is not "the first one that matches"
