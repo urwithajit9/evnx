@@ -22,7 +22,7 @@ heroku config:set --app demo-app \
   PRICE='$5'
 
 Summary:
-  ✓  8 command(s) generated
+  ✓  8 commands generated
      nothing has been uploaded — run the commands above
 
 Next steps:
@@ -58,7 +58,7 @@ doppler secrets set --project p --config dev EMPTY=''
 doppler secrets set --project p --config dev PRICE='$5'
 
 Summary:
-  ✓  8 command(s) generated
+  ✓  8 commands generated
      nothing has been uploaded — run the commands above
 
 Next steps:
@@ -95,7 +95,7 @@ railway variable set --project p --environment production \
   PRICE='$5'
 
 Summary:
-  ✓  8 command(s) generated
+  ✓  8 commands generated
      nothing has been uploaded — run the commands above
 
 Next steps:

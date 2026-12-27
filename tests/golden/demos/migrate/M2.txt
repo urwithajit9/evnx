@@ -24,7 +24,7 @@ Dry-run — would print commands for AWS Secrets Manager:
 }
 
 Summary:
-  ·  8 secret(s) previewed
+  ·  8 secrets previewed
      dry run — nothing was uploaded and nothing was written
 
 · A real run needs --secret-name.
@@ -52,7 +52,7 @@ Dry-run — would print commands for GCP Secret Manager:
   Secrets : 8
 
 Summary:
-  ·  8 secret(s) previewed
+  ·  8 secrets previewed
      dry run — nothing was uploaded and nothing was written
 
 · A real run needs --project.
@@ -80,7 +80,7 @@ Dry-run — would print commands for Azure Key Vault:
   Secrets : 8
 
 Summary:
-  ·  8 secret(s) previewed
+  ·  8 secrets previewed
      dry run — nothing was uploaded and nothing was written
 
 · A real run needs --vault-name.
@@ -108,7 +108,7 @@ Dry-run — would print commands for Heroku:
   Secrets : 8
 
 Summary:
-  ·  8 secret(s) previewed
+  ·  8 secrets previewed
      dry run — nothing was uploaded and nothing was written
 
 · A real run needs --heroku-app.
@@ -135,7 +135,7 @@ Migration plan:
 · Dry-run — no changes made.
 
 Summary:
-  ·  8 secret(s) previewed
+  ·  8 secrets previewed
      dry run — nothing was uploaded and nothing was written
 
 · A real run needs --repo.

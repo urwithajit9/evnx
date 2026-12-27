@@ -1131,10 +1131,7 @@ fn rm05_allow_actual_writes_are_audited_and_said() -> Result<()> {
     );
     assert!(all.contains("[AUDIT] actual values written to"), "{all}");
     assert!(all.contains("LOG_LEVEL"), "{all}");
-    assert!(
-        all.contains("real values for 1 key (numbers, true/false, or allowed by the project)"),
-        "{all}"
-    );
+    assert!(all.contains("1 key keeps its real value"), "{all}");
     Ok(())
 }
 

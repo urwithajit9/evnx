@@ -182,7 +182,20 @@ impl Backup {
     pub fn file_shown(&self) -> String {
         match self.original.strip_prefix(".") {
             Ok(rest) if !rest.as_os_str().is_empty() => rest.to_string_lossy().into_owned(),
-            _ => self.original.to_string_lossy().into_owned(),
+            // `.evnx.toml` is found by a walk, so its path is absolute (T17-4).
+            _ => {
+                let full = self.original.to_string_lossy().into_owned();
+                if !self.original.is_absolute() {
+                    return full;
+                }
+                // Unless it is far away: `../../../../tmp/x` helps nobody.
+                let short = crate::utils::ui::short_path(&self.original);
+                if short.len() < full.len() {
+                    short
+                } else {
+                    full
+                }
+            }
         }
     }
 }

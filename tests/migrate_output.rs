@@ -230,11 +230,7 @@ fn t_i105_quiet_leaves_the_commands_and_the_summary() {
         assert!(!out.stdout.contains(gone), "{gone:?}:\n{}", out.stdout);
     }
     assert!(out.stdout.contains("heroku config:set"), "{}", out.stdout);
-    assert!(
-        out.stdout.contains("command(s) generated"),
-        "{}",
-        out.stdout
-    );
+    assert!(out.stdout.contains("1 command generated"), "{}", out.stdout);
 }
 
 #[test]
@@ -243,8 +239,11 @@ fn t_i105_from_help_says_what_happens_without_a_terminal() {
     let out = run(p.path(), &["migrate", "--help"]);
     out.assert_code(0);
     let help = out.stdout.replace('\n', " ");
-    assert!(help.contains("asks in a terminal"), "{}", out.stdout);
-    assert!(help.contains("`env-file` without one"), "{}", out.stdout);
+    assert!(
+        help.contains("Without --from it is `env-file`"),
+        "{}",
+        out.stdout
+    );
 }
 
 // ── --github-token (I-108) ──────────────────────────────────────────────────

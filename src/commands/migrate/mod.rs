@@ -215,6 +215,9 @@ pub fn run(mut args: MigrateArgs) -> Result<Verdict> {
     // ── Resolve source and destination ────────────────────────────────────
     let source = match args.from.clone() {
         Some(s) => s,
+        // With `--to`, the source is the env file, at a terminal as without
+        // one (T17-7). The question is for a bare `evnx migrate`.
+        None if args.to.is_some() => "env-file".to_string(),
         None => select_source()?,
     };
     let destination = match args.to.clone() {

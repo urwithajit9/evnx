@@ -366,8 +366,10 @@ pub fn run(opts: Options) -> Result<()> {
         Some(s) => format!("value hidden; {s}"),
         None => "value hidden".to_string(),
     };
-    let line = match (&edit.old, secret) {
-        (Some(_), true) => format!("{name}  changed ({hidden})"),
+    // Before anything is written, a change is only proposed (T17-3).
+    let line = |done: bool| match (&edit.old, secret) {
+        (Some(_), true) if done => format!("{name}  changed ({hidden})"),
+        (Some(_), true) => format!("{name}  would change ({hidden})"),
         (Some(old), false) => format!("{name}  {} → {}", shown(old), shown(&value)),
         (None, true) => format!("{name}  added ({hidden})"),
         (None, false) => format!("{name}  added: {}", shown(&value)),
@@ -386,7 +388,7 @@ pub fn run(opts: Options) -> Result<()> {
             return print_json(&opts, &file, name, status, secret, length, None);
         }
         println!("Dry run: nothing was written.");
-        println!("  {file}: {line}");
+        println!("  {file}: {}", line(false));
         return Ok(());
     }
 
@@ -403,17 +405,14 @@ pub fn run(opts: Options) -> Result<()> {
                 "--json never asks, and this would replace a value: add --yes (or --dry-run).",
             ));
         }
-        println!("  {file}: {line}");
+        println!("  {file}: {}", line(false));
         let question = format!("Replace {name} in {file}?");
         // With the file: without it, the command to copy changes the default one.
         let example = format!(
             "evnx set {}{}{} --yes",
             crate::core::shell::word(name),
-            if generate.is_some() {
-                " --generate"
-            } else {
-                ""
-            },
+            // With the size: without it the copied command makes another one.
+            generate.map_or(String::new(), |g| format!(" --generate={}", g.bytes)),
             env_flag(&opts)
         );
         if !crate::utils::prompt::confirm(&question, false, &example)? {
@@ -438,7 +437,7 @@ pub fn run(opts: Options) -> Result<()> {
     if opts.json {
         return print_json(&opts, &file, name, status, secret, length, backup);
     }
-    ui::success(format!("{file}: {line}"));
+    ui::success(format!("{file}: {}", line(true)));
     if let Some(b) = &kept {
         ui::say(format!(
             "  backup {}   undo: {}",

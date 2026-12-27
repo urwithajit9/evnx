@@ -15,7 +15,7 @@ heroku config:set --app demo-app \
   PROD_ONLY='p'
 
 Summary:
-  ✓  1 command(s) generated
+  ✓  1 command generated
      nothing has been uploaded — run the commands above
 
 Next steps:
@@ -53,7 +53,7 @@ heroku config:set --app demo-app \
   PRICE='$5'
 
 Summary:
-  ✓  8 command(s) generated
+  ✓  8 commands generated
      nothing has been uploaded — run the commands above
 [stderr]
 ! These commands pass the values as command-line arguments, which can show in `ps` and in your shell history: run them on a trusted machine.

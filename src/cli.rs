@@ -482,7 +482,8 @@ pub struct MigrateOptions {
     // ── Source ────────────────────────────────────────────────────────────────
     /// Source system: `env-file` or `environment`
     ///
-    /// Without --from, evnx asks in a terminal and uses `env-file` without one.
+    /// Without --from it is `env-file`. Only a bare `evnx migrate` in a terminal,
+    /// with no `--to` either, asks.
     /// `environment` requires `--include`: a shell's or CI job's environment holds
     /// tokens you did not mean to send. evnx lists the names it will send.
     #[arg(long, value_enum)]

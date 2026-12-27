@@ -36,7 +36,7 @@ $ env CI=1 evnx sync
 └──────────────────────────────────────────────────────────────────────────────┘
 
 · sync only adds: remove it from .env.example with `evnx remove REDIS_URL --template` if it is stale, or add it to .env with `evnx sync --direction reverse`
-· CI is set: adding with placeholder values, and real values for 1 key (numbers, true/false, or allowed by the project)
+· CI is set: adding with placeholder values; 1 key keeps its real value (a number, true/false, or allowed by the project)
 ✓ Added 2 variables to .env.example
 [stderr]
 

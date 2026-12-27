@@ -21,7 +21,7 @@ Run these commands (each value goes to vercel on stdin):
 
 
 Summary:
-  ✓  2 command(s) generated
+  ✓  2 commands generated
      nothing has been uploaded — run the commands written to stdout
 
 Next steps:
@@ -53,7 +53,7 @@ Upload secrets with:
 ! These commands pass the values as command-line arguments, which can show in `ps` and in your shell history: run them on a trusted machine.
 
 Summary:
-  ✓  2 command(s) generated
+  ✓  2 commands generated
      nothing has been uploaded — run the commands written to stdout
 
 Next steps:
@@ -93,7 +93,7 @@ Run these commands (each value goes to gcloud on stdin):
 
 
 Summary:
-  ✓  2 command(s) generated
+  ✓  2 commands generated
      nothing has been uploaded — run the commands written to stdout
 
 Next steps:

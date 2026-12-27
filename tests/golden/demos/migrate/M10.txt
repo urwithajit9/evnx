@@ -29,7 +29,7 @@ Dry-run — would print commands for Heroku:
   Secrets : 1
 
 Summary:
-  ·  1 secret(s) previewed
+  ·  1 secret previewed
      dry run — nothing was uploaded and nothing was written
 
 Next step:

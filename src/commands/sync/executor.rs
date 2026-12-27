@@ -869,9 +869,7 @@ To fill {} from the template instead, run `{}`.",
         if !ctx.dry_run {
             let actual = and_actual(actual_keys(missing.iter().copied(), &env_vars, config).len());
             match (ctx.force, no_prompt) {
-                (true, _) => ui::info(format!(
-                    "Force mode: using placeholder values{actual} and skipping prompts"
-                )),
+                (true, _) => ui::info(format!("--yes: adding with placeholder values{actual}")),
                 (false, Some(why)) => {
                     ui::info(format!("{why}: adding with placeholder values{actual}"))
                 }
@@ -1243,9 +1241,9 @@ fn sync_reverse(ctx: &SyncCtx, config: &PlaceholderConfig) -> Result<Drift> {
     if ctx.force || ctx.dry_run || no_prompt.is_some() {
         if !ctx.dry_run {
             match (ctx.force, no_prompt) {
-                (true, _) => ui::info(
-                    "Force mode: adding the template's values (placeholders where it has none), skipping prompts",
-                ),
+                (true, _) => {
+                    ui::info("--yes: adding the template's values (placeholders where it has none)")
+                }
                 (false, Some(why)) => ui::info(format!(
                     "{why}: adding the template's values (placeholders where it has none)"
                 )),
@@ -1468,14 +1466,15 @@ fn actual_keys<'a>(
         .collect()
 }
 
-/// ", and real values for N keys (…)", or nothing.
+/// "; N keys keep their real value (…)", or nothing.
 fn and_actual(n: usize) -> String {
     if n == 0 {
         String::new()
     } else {
         format!(
-            ", and real values for {} (numbers, true/false, or allowed by the project)",
-            pluralize(n, "key", "keys")
+            "; {} {} real value (a number, true/false, or allowed by the project)",
+            pluralize(n, "key", "keys"),
+            if n == 1 { "keeps its" } else { "keep their" }
         )
     }
 }
