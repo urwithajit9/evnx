@@ -375,6 +375,9 @@ fn forbidden_hint(reason: Option<&str>, required_role: Option<&str>) -> String {
 pub struct Reworded {
     message: String,
     exit: Option<i32>,
+    /// It was an [`ApiError::Locked`], which shares its exit code with a
+    /// conflict: the closing line has to know which of the two it was.
+    locked: bool,
 }
 
 impl std::fmt::Display for Reworded {
@@ -393,7 +396,26 @@ pub fn reword(exit: Option<i32>, message: impl Into<String>) -> anyhow::Error {
     anyhow::Error::new(Reworded {
         message: message.into(),
         exit,
+        locked: false,
     })
+}
+
+/// Rewrite an [`ApiError::Locked`]'s message, keeping its exit code and that it
+/// was a lock.
+pub fn reword_locked(message: impl Into<String>) -> anyhow::Error {
+    anyhow::Error::new(Reworded {
+        message: message.into(),
+        exit: Some(14),
+        locked: true,
+    })
+}
+
+/// Whether one error in a chain is a locked account.
+pub fn is_locked(err: &(dyn std::error::Error + 'static)) -> bool {
+    matches!(
+        err.downcast_ref::<ApiError>(),
+        Some(ApiError::Locked { .. })
+    ) || err.downcast_ref::<Reworded>().is_some_and(|r| r.locked)
 }
 
 /// The exit code a cloud failure asks for (X3), found anywhere in the chain.

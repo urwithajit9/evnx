@@ -122,6 +122,8 @@ pub fn write(dir: &Path, vault: &str) -> Result<PathBuf> {
 
 /// [`write`], plus `[cloud] file` when `file` is given: a path relative to
 /// the folder the `.evnx.toml` is in, with `/` separators (RM-86).
+///
+/// Without `file`, a recorded one is kept only when `vault` is unchanged.
 pub fn write_with_file(dir: &Path, vault: &str, file: Option<&str>) -> Result<PathBuf> {
     let path = crate::core::config::project_file(dir);
 
@@ -142,9 +144,18 @@ pub fn write_with_file(dir: &Path, vault: &str, file: Option<&str>) -> Result<Pa
         );
         doc["cloud"] = toml_edit::Item::Table(table);
     }
+    // `file` belongs to the vault it was bound with. Kept for another vault, a
+    // bare `push` sent the old vault's file to the new one (CG-1).
+    let same_vault = doc["cloud"].get("vault").and_then(|v| v.as_str()) == Some(vault);
     doc["cloud"]["vault"] = toml_edit::value(vault);
-    if let Some(file) = file {
-        doc["cloud"]["file"] = toml_edit::value(file);
+    match file {
+        Some(file) => doc["cloud"]["file"] = toml_edit::value(file),
+        None if !same_vault => {
+            if let Some(table) = doc["cloud"].as_table_like_mut() {
+                table.remove("file");
+            }
+        }
+        None => {}
     }
 
     crate::core::config::save(&path, &doc.to_string())?;
@@ -153,8 +164,8 @@ pub fn write_with_file(dir: &Path, vault: &str, file: Option<&str>) -> Result<Pa
 
 /// Remove a binding. Returns the file it was removed from, if there was one.
 ///
-/// Only the `vault` key is removed, and the `[cloud]` table only if it is then
-/// empty — the file may hold settings that have nothing to do with this.
+/// The binding is the `vault` key and the `file` bound with it; the `[cloud]`
+/// table goes only if it is then empty — the file may hold settings that have nothing to do with this.
 pub fn clear(dir: &Path) -> Result<Option<PathBuf>> {
     let Some(path) = find_config(dir) else {
         return Ok(None);
@@ -168,7 +179,13 @@ pub fn clear(dir: &Path) -> Result<Option<PathBuf>> {
     let had = doc
         .get_mut("cloud")
         .and_then(|c| c.as_table_mut())
-        .map(|t| t.remove("vault").is_some())
+        .map(|t| {
+            let had = t.remove("vault").is_some();
+            if had {
+                t.remove("file");
+            }
+            had
+        })
         .unwrap_or(false);
 
     if !had {
@@ -285,6 +302,25 @@ mod tests {
         let after = std::fs::read_to_string(&path).unwrap();
         assert!(after.contains("something_else"), "{after}");
         assert!(!after.contains("vault"), "{after}");
+    }
+
+    #[test]
+    fn cg1_clearing_removes_the_bound_file_too() {
+        let d = tmp();
+        write_with_file(d.path(), "app/production", Some("deploy/.env")).unwrap();
+        clear(d.path()).unwrap();
+        write(d.path(), "other/production").unwrap();
+        assert_eq!(read(d.path()).unwrap().unwrap().file, None);
+    }
+
+    #[test]
+    fn cg1_a_file_is_kept_for_the_same_vault_and_dropped_for_another() {
+        let d = tmp();
+        write_with_file(d.path(), "app/production", Some("deploy/.env")).unwrap();
+        write(d.path(), "app/production").unwrap();
+        assert!(read(d.path()).unwrap().unwrap().file.is_some());
+        write(d.path(), "other/production").unwrap();
+        assert_eq!(read(d.path()).unwrap().unwrap().file, None);
     }
 
     #[test]

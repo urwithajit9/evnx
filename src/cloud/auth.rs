@@ -22,7 +22,7 @@ use colored::Colorize;
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
-use super::client::{Client, jwt_exp, reword};
+use super::client::{Client, jwt_exp, reword, reword_locked};
 use super::config::CloudConfig;
 use super::creds::{SecretString, Session, Store};
 use crate::utils::secret_source::{MasterInputs, MasterSource, resolve_master};
@@ -532,6 +532,30 @@ pub fn logout(server_override: Option<&str>, verbose: bool) -> Result<()> {
     Ok(())
 }
 
+/// `auth status` for an API token the server knows but tells nothing about the
+/// account: what the token itself can say.
+fn print_token_status(server: &str, quiet: bool) {
+    if !quiet {
+        println!("{}", "evnx account".bold());
+    }
+    println!("  server    {server}");
+    println!("  client    evnx {}", env!("CARGO_PKG_VERSION"));
+    println!("  using     API token (from {})", super::client::ENV_TOKEN);
+    println!(
+        "  key bundle  {}",
+        if std::env::var(super::keybundle::ENV_KEY_BUNDLE).is_ok_and(|v| !v.trim().is_empty()) {
+            format!("set ({})", super::keybundle::ENV_KEY_BUNDLE)
+        } else if std::env::var(super::keybundle::ENV_KEY_BUNDLE_FILE)
+            .is_ok_and(|v| !v.trim().is_empty())
+        {
+            format!("from file ({})", super::keybundle::ENV_KEY_BUNDLE_FILE)
+        } else {
+            "not set".to_string()
+        }
+    );
+    println!("  account   details need a signed-in session (`evnx auth login`)");
+}
+
 /// Show the account as the **server** sees it.
 ///
 /// Distinct from `evnx cloud status`, which reports what is on this disk without
@@ -571,8 +595,20 @@ pub fn status(
     //
     // Anything else — no network, a 500, a malformed body — is still an error,
     // because then the answer is genuinely unknown rather than "no".
-    let me: MeResponse = match client.get("/api/v1/auth/me") {
-        Ok(me) => me,
+    let me = match client.get::<MeAnswer>("/api/v1/auth/me") {
+        Ok(MeAnswer::Account(me)) => me,
+        // CG-4: a server that still serves key material to tokens
+        // (`AUTH_ME_SESSION_ONLY=false`) answers one with that and nothing
+        // else. The token works; this used to stop on `missing field user_id`.
+        Ok(MeAnswer::Other(_)) if client.is_api_token() => {
+            print_token_status(&server, quiet);
+            return Ok(());
+        }
+        Ok(MeAnswer::Other(_)) => {
+            return Err(anyhow!(
+                "{server} answered without the account's details, so this evnx cannot show them"
+            ));
+        }
         Err(crate::cloud::client::ApiError::Unauthorized) => {
             if !quiet {
                 println!("{}", "evnx account".bold());
@@ -604,27 +640,7 @@ pub fn status(
         // A token is not told about the account: a 403 here means "not for
         // tokens", not "this token is bad". Show what the token itself says.
         Err(crate::cloud::client::ApiError::Forbidden { .. }) if client.is_api_token() => {
-            if !quiet {
-                println!("{}", "evnx account".bold());
-            }
-            println!("  server    {server}");
-            println!("  client    evnx {}", env!("CARGO_PKG_VERSION"));
-            println!("  using     API token (from {})", super::client::ENV_TOKEN);
-            println!(
-                "  key bundle  {}",
-                if std::env::var(super::keybundle::ENV_KEY_BUNDLE)
-                    .is_ok_and(|v| !v.trim().is_empty())
-                {
-                    format!("set ({})", super::keybundle::ENV_KEY_BUNDLE)
-                } else if std::env::var(super::keybundle::ENV_KEY_BUNDLE_FILE)
-                    .is_ok_and(|v| !v.trim().is_empty())
-                {
-                    format!("from file ({})", super::keybundle::ENV_KEY_BUNDLE_FILE)
-                } else {
-                    "not set".to_string()
-                }
-            );
-            println!("  account   details need a signed-in session (`evnx auth login`)");
+            print_token_status(&server, quiet);
             return Ok(());
         }
         Err(e) => return Err(anyhow::Error::from(e)),
@@ -1396,15 +1412,12 @@ fn sign_in_error(e: super::client::ApiError) -> anyhow::Error {
              \x20 There is no password reset: the master password is what your \
              vaults are encrypted under, and evnx never receives it.",
         ),
-        ApiError::Locked { message } => reword(
-            code,
-            format!(
-                "{message}\n\
+        ApiError::Locked { message } => reword_locked(format!(
+            "{message}\n\
              \x20 Too many failed sign-in attempts for this account. The lock \
              clears by itself — wait, then try again.\n\
              \x20 Nothing was changed, and your vaults are untouched."
-            ),
-        ),
+        )),
         other => anyhow::Error::from(other),
     }
 }
@@ -1421,14 +1434,11 @@ fn second_factor_error(e: super::client::ApiError) -> anyhow::Error {
              \x20 Recovery codes work once each: if you have used this one before, it \
              is spent.",
         ),
-        ApiError::Locked { message } => reword(
-            code,
-            format!(
-                "{message}\n\
+        ApiError::Locked { message } => reword_locked(format!(
+            "{message}\n\
              \x20 Too many failed attempts. A recovery code still works during the \
              lockout if you have one left.",
-            ),
-        ),
+        )),
         other => anyhow::Error::from(other),
     }
 }
@@ -1493,6 +1503,16 @@ struct MeResponse {
     email: String,
     email_verified: bool,
     totp_enabled: bool,
+}
+
+/// `/auth/me` for `auth status`, where an API token may get a shorter answer.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum MeAnswer {
+    Account(MeResponse),
+    /// Valid JSON without the account's fields. Not kept: it can hold the
+    /// sealed private key.
+    Other(serde::de::IgnoredAny),
 }
 
 /// Delete the account, and everything only this account can reach.
@@ -2131,8 +2151,11 @@ mod tests {
         use crate::cloud::client::ApiError;
         let err = sign_in_error(ApiError::Locked {
             message: "Account temporarily locked".into(),
-        })
-        .to_string();
+        });
+        // CG-5: rewording must not turn a lock into a version conflict.
+        assert!(err.chain().any(crate::cloud::client::is_locked));
+        assert_eq!(crate::cloud::client::exit_code_of(&err), Some(14));
+        let err = err.to_string();
         assert!(err.contains("Account temporarily locked"), "{err}");
         // The server's own message is those three words and nothing else — no
         // duration, no cause — so on its own it does not say the lock will lift.

@@ -113,6 +113,21 @@ fn a_proxy_page_exits_13() {
     assert!(out.stderr.contains("not from evnx"), "{}", out.stderr);
 }
 
+/// CG-5: 14 is also a lock, and the closing line said "the server holds a
+/// newer version" to someone locked out by wrong passwords.
+#[test]
+fn cg5_a_locked_account_exits_14_and_says_locked() {
+    let out = list_with(
+        423,
+        &[],
+        r#"{"error":"Account temporarily locked","code":"LOCKED"}"#,
+    );
+    out.assert_code(14);
+    let all = out.all();
+    assert!(all.contains("No verdict: the account is locked."), "{all}");
+    assert!(!all.contains("newer version"), "{all}");
+}
+
 #[test]
 fn a_409_exits_14() {
     let out = list_with(409, &[], r#"{"error":"Conflict","code":"CONFLICT"}"#);
