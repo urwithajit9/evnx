@@ -1,17 +1,22 @@
 name: CI
 
+# One run per change. A push to a branch with an open pull request used to start
+# two (`push` and `pull_request`), so twice the macOS jobs, and
+# GitHub then had no macOS machine for some of them: runs went red with "not
+# acquired by Runner" and no test had failed (2026-12-27). A branch with no pull
+# request yet: Actions → CI → Run workflow.
 on:
   push:
-    # `feat/**` so the long-lived cloud branch is actually checked. Without it CI
-    # runs only on main, and the whole cloud feature would land unverified.
-    #
-    # `fix/**` added 2026-09-21: every branch in the v0.5.0 command-review release
-    # was named `fix/…`, so none of them got CI on push — only once a PR opened.
-    # Not a hole, but the signal arrived later than intended, and a branch pushed
-    # without a PR got nothing at all.
-    branches: [ main, 'feat/**', 'fix/**' ]
+    branches: [ main ]
   pull_request:
     branches: [ main, 'feat/**', 'fix/**' ]
+  workflow_dispatch:
+
+# A newer push to a pull request replaces the run of the older one. Runs on main
+# are never cancelled.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # ⚠️ Declared, because the repository default applies when this is absent — and
 # that default can be read-write on every scope. This workflow builds and tests
@@ -144,6 +149,9 @@ jobs:
           toolchain: stable
           components: rustfmt
       - run: cargo fmt --all -- --check
+      # Cargo.toml's version is the top released heading of CHANGELOG.md, so a
+      # release pull request cannot forget one of them (RELEASE-GUARD).
+      - run: scripts/check-release-version.sh
 
   # ⚠️ `rust-version` in Cargo.toml (1.87 since 0.10.17) is a promise to anyone
   # on an older toolchain, and nothing checked it. A dependency bump can raise

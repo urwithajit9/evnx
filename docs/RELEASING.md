@@ -217,6 +217,7 @@ sync and DOC-2b were not done before this release; do them with it.
 
 ```bash
 git checkout main && git pull origin main
+scripts/check-release-version.sh vX.Y.Z   # the workflows run it too, before anything is published
 git tag -a vX.Y.Z -m "evnx vX.Y.Z"
 git push origin vX.Y.Z
 ```

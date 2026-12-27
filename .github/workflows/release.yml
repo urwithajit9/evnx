@@ -30,6 +30,12 @@ jobs:
         with:
           toolchain: stable
 
+      # Every other job waits for this one, so a wrong tag publishes nothing
+      # (RELEASE-GUARD). The first v0.16.1 tag was pushed with Cargo.toml still
+      # at 0.16.0, and only `publish-crate` noticed, after five channels.
+      - name: The tag, Cargo.toml and CHANGELOG.md name one version
+        run: scripts/check-release-version.sh "$GITHUB_REF_NAME"
+
       - name: Generate the scripts
         run: |
           set -euo pipefail
