@@ -13,6 +13,7 @@ pub mod envjson;
 pub mod envsource;
 pub mod error;
 pub mod exit_table;
+pub mod generate;
 pub mod gitignore;
 pub mod glob;
 #[cfg(feature = "net")]

@@ -53,10 +53,10 @@ use super::types::FixApplied;
 /// this replaced, and a secret nobody can generate is better than one everybody
 /// can guess.
 pub fn generate_secure_secret() -> String {
-    let mut bytes = [0u8; 32];
-    getrandom::fill(&mut bytes)
-        .expect("the operating system could not supply randomness for a new secret");
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
+    crate::core::generate::Generate::default()
+        .value()
+        .expose()
+        .to_string()
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -110,8 +110,8 @@ pub fn apply_fix(
     env_vars: &mut Vars,
 ) -> Option<FixApplied> {
     match action {
-        FixAction::GenerateSecret => {
-            let new_val = Secret::new(generate_secure_secret());
+        FixAction::GenerateSecret(how) => {
+            let new_val = how.value();
             env_vars.insert(key.to_string(), new_val.clone());
             let show = old_value_is_safe_to_show(key, value);
             Some(FixApplied {
@@ -155,8 +155,8 @@ pub fn apply_fix(
                 generated: false,
             })
         }
-        FixAction::AddSecret => {
-            let new_val = Secret::new(generate_secure_secret());
+        FixAction::AddSecret(how) => {
+            let new_val = how.value();
             env_vars.insert(key.to_string(), new_val.clone());
             Some(FixApplied {
                 variable: key.to_string(),
@@ -552,6 +552,7 @@ mod tests {
                         value,
                         &IssueType::WeakSecret,
                         WeakSecretPolicy::PlaceholdersOnly,
+                        &Default::default()
                     ),
                     FixAction::Skip
                 ),
@@ -572,8 +573,9 @@ mod tests {
                         value,
                         &IssueType::WeakSecret,
                         WeakSecretPolicy::PlaceholdersOnly,
+                        &Default::default()
                     ),
-                    FixAction::GenerateSecret
+                    FixAction::GenerateSecret(_)
                 ),
                 "--fix declined a placeholder: {value:?}"
             );
@@ -588,7 +590,7 @@ mod tests {
         let fix = apply_fix(
             "DATABASE_PASSWORD",
             "p@ss word#1",
-            &FixAction::GenerateSecret,
+            &FixAction::GenerateSecret(Default::default()),
             &mut env,
         )
         .unwrap();
@@ -619,8 +621,13 @@ mod tests {
 
         // A placeholder names no credential, so it is shown even on a
         // secret-shaped key.
-        let placeholder =
-            apply_fix("API_KEY", "changeme", &FixAction::GenerateSecret, &mut env).unwrap();
+        let placeholder = apply_fix(
+            "API_KEY",
+            "changeme",
+            &FixAction::GenerateSecret(Default::default()),
+            &mut env,
+        )
+        .unwrap();
         assert_eq!(placeholder.old_value.as_deref(), Some("changeme"));
         assert!(!placeholder.old_value_withheld);
     }
@@ -661,8 +668,9 @@ mod tests {
             "changeme",
             &IssueType::PlaceholderValue,
             WeakSecretPolicy::PlaceholdersOnly,
+            &Default::default(),
         );
-        assert!(matches!(action, FixAction::GenerateSecret));
+        assert!(matches!(action, FixAction::GenerateSecret(_)));
     }
 
     /// I-260: this test asserted `API_KEY=changeme` → a generated value, which
@@ -678,7 +686,7 @@ mod tests {
             (IssueType::WeakSecret, WeakSecretPolicy::PlaceholdersOnly),
             (IssueType::WeakSecret, WeakSecretPolicy::Rotate),
         ] {
-            let action = suggest_fix("API_KEY", "changeme", &ty, policy);
+            let action = suggest_fix("API_KEY", "changeme", &ty, policy, &Default::default());
             assert!(matches!(action, FixAction::Skip), "{ty:?} {policy:?}");
         }
         assert!(matches!(
@@ -686,7 +694,8 @@ mod tests {
                 "STRIPE_KEY",
                 "",
                 &IssueType::MissingVariable,
-                WeakSecretPolicy::PlaceholdersOnly
+                WeakSecretPolicy::PlaceholdersOnly,
+                &Default::default()
             ),
             FixAction::AddMissing(_)
         ));
@@ -695,9 +704,10 @@ mod tests {
                 "SECRET_KEY",
                 "",
                 &IssueType::MissingVariable,
-                WeakSecretPolicy::PlaceholdersOnly
+                WeakSecretPolicy::PlaceholdersOnly,
+                &Default::default()
             ),
-            FixAction::AddSecret
+            FixAction::AddSecret(_)
         ));
     }
 
@@ -708,6 +718,7 @@ mod tests {
             "True",
             &IssueType::BooleanTrap,
             WeakSecretPolicy::PlaceholdersOnly,
+            &Default::default(),
         );
         assert!(matches!(action, FixAction::FixBoolean(s) if s == "true"));
     }
@@ -715,7 +726,7 @@ mod tests {
     #[test]
     fn test_apply_fix_generates_secret() {
         let mut env = Vars::new();
-        let action = FixAction::GenerateSecret;
+        let action = FixAction::GenerateSecret(Default::default());
         let result = apply_fix("SECRET_KEY", "weak", &action, &mut env);
 
         assert!(result.is_some());

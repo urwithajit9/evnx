@@ -737,6 +737,22 @@ pub fn check_environments(
         .collect()
 }
 
+/// The command that puts a new secret in `name`, for the file being checked.
+fn generate_hint(name: &str, env_path: &str) -> String {
+    use crate::core::shell::word;
+    if env_path.starts_with('<') {
+        // Standard input: there is no file for `set` to write.
+        return "Run: openssl rand -hex 32".to_string();
+    }
+    let file = env_path.strip_prefix("./").unwrap_or(env_path);
+    let env = if file == ".env" {
+        String::new()
+    } else {
+        format!(" --env {}", word(file))
+    };
+    format!("Run: evnx set {} --generate{env}", word(name))
+}
+
 /// Check 3: Placeholder values
 ///
 /// An empty value of a variable the contract does not require here
@@ -790,7 +806,9 @@ pub fn check_placeholders(
                 Severity::Error
             };
             let suggestion = match key.as_str() {
-                "SECRET_KEY" => Some("Run: openssl rand -hex 32".to_string()),
+                k if crate::core::generate::plan(k, spec).is_ok() => {
+                    Some(generate_hint(k, env_path))
+                }
                 k if k.contains("AWS") => Some("Get from AWS Console".to_string()),
                 k if k.contains("STRIPE") => Some("Get from Stripe Dashboard".to_string()),
                 _ => None,
@@ -820,6 +838,7 @@ pub fn check_placeholders(
                     // A placeholder is not a credential, so the weak-secret
                     // policy has nothing to say about it either way.
                     super::policy::WeakSecretPolicy::PlaceholdersOnly,
+                    spec,
                 )
                 .is_actionable(),
             }
@@ -1017,6 +1036,7 @@ fn secret_like_public_name(name: &str, prefix: &str) -> bool {
 /// Check 5: Weak SECRET_KEY
 pub fn check_weak_secret(
     env_vars: &Vars,
+    spec: &crate::core::spec::Spec,
     env_path: &str,
     ignore: &HashSet<String>,
     weak_secrets: super::policy::WeakSecretPolicy,
@@ -1057,14 +1077,14 @@ pub fn check_weak_secret(
             // flag (DEC-VA5), so naming either sends the person to a dead end.
             suggestion: Some(
                 match (
-                    crate::core::classify::may_generate(name),
+                    crate::core::generate::plan(name, spec).is_ok(),
                     is_placeholder(name, value),
                 ) {
                     (true, placeholder)
                         if placeholder
                             || weak_secrets == super::policy::WeakSecretPolicy::Rotate =>
                     {
-                        "Run: openssl rand -hex 32".to_string()
+                        generate_hint(name, env_path)
                     }
                     (true, _) => format!(
                         "Rotate {name} where it is issued, then replace it here. \
@@ -1090,6 +1110,7 @@ pub fn check_weak_secret(
                 value,
                 &IssueType::WeakSecret,
                 weak_secrets,
+                spec,
             )
             .is_actionable(),
         })

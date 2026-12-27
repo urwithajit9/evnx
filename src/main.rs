@@ -491,11 +491,13 @@ fn run() -> Result<Verdict, EvnxError> {
                 fill,
                 only,
                 file,
+                generate,
                 dry,
                 confirm,
                 output,
             } = *args;
             commands::set::run(commands::set::Options {
+                generate,
                 from_file: file.request(),
                 fill,
                 only,

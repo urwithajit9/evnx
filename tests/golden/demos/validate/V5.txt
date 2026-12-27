@@ -48,7 +48,7 @@ $ evnx validate --format json
       "variable": "SECRET_KEY",
       "message": "SECRET_KEY looks like a placeholder",
       "location": "./.env",
-      "suggestion": "Run: openssl rand -hex 32",
+      "suggestion": "Run: evnx set SECRET_KEY --generate",
       "auto_fixable": true
     },
     {
@@ -107,7 +107,7 @@ $ evnx validate --format github
 ::error file=.env,line=1::Missing required variable: STRIPE_KEY%0ASuggestion: Add STRIPE_KEY=<value> to ./.env
 ::error file=.env,line=1::Missing required variable: OPTIONAL_X%0ASuggestion: Add OPTIONAL_X=<value> to ./.env. If it is optional: run `evnx spec init`, then set `required = false` under [vars.OPTIONAL_X] in .evnx.toml
 ::warning file=.env,line=7::A is assigned 2 times (lines 7, 8) — only line 8 takes effect%0ASuggestion: Remove the earlier assignments of A, or rename them if they were meant to differ
-::error file=.env,line=2::SECRET_KEY looks like a placeholder%0ASuggestion: Run: openssl rand -hex 32
+::error file=.env,line=2::SECRET_KEY looks like a placeholder%0ASuggestion: Run: evnx set SECRET_KEY --generate
 ::warning file=.env,line=5::DEBUG is set to "False" (string, not boolean)%0ASuggestion: Use false or 0 for proper boolean handling
 ::warning file=.env,line=1::DATABASE_URL does not appear to be a valid URL%0ASuggestion: Expected format: https://example.com/path
 ::warning file=.env,line=3::API_PORT is not a valid port number (1-65535)%0ASuggestion: Expected format: 8080

@@ -14,6 +14,15 @@ listed under **Changed**.
 
 ### Added
 
+- **`evnx set NAME --generate[=BYTES]`** makes a new random value (32 bytes, 64
+  hex characters; 16 to 128) for a secret the project makes itself, and never
+  prints it. An empty or placeholder value is replaced with no question; a
+  real one asks. A name someone else issues a value for (`STRIPE_KEY`) is
+  refused. `set --fill --generate` does every name it may, with no questions,
+  and `g` does one while filling.
+- **`generate = "hex"`** (or `"hex:48"`) under `[vars.NAME]`: the project makes
+  this value itself, so `set --generate` and `validate --fix` may too.
+  `validate` now suggests `evnx set NAME --generate` instead of `openssl`.
 - **`evnx init --list-blueprints`** (and `--json`): every blueprint id, its
   name and the `--with` list it stands for. `--blueprint` takes an id in any
   case or a display name (`T3 Turbo`); brand names are aliases (`resend`,
@@ -108,6 +117,8 @@ listed under **Changed**.
 
 ### Fixed
 
+- **`evnx set`** with no terminal: the command to copy keeps `--env`,
+  `--env-name` and `--dir`. It left them out, so it changed the default file.
 - **`cloud unlink` and `cloud link OTHER` drop `[cloud] file`.** It belongs to
   the vault it was bound with; kept, a bare `push` sent the old vault's file
   to the new one. Linking the same vault again keeps it.
