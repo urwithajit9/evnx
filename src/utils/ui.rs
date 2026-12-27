@@ -528,6 +528,10 @@ pub fn progress_bar(len: u64, message: &str) -> indicatif::ProgressBar {
 /// spinner.finish_with_message("Schema loaded!");
 /// ```
 pub fn spinner(message: &str) -> indicatif::ProgressBar {
+    // DOGF-9: `-q` prints nothing on success, progress included.
+    if is_quiet() {
+        return ProgressBar::hidden();
+    }
     let pb = ProgressBar::new_spinner();
     pb.set_style(
         ProgressStyle::default_spinner()

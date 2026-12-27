@@ -210,6 +210,34 @@ fn b6_b7_unknown_and_invalid_env_names() {
         .assert_contains("--env ../x");
 }
 
+/// DOGF-8: `--env FILE` names the file itself, and only that file changes.
+#[test]
+fn b11_env_takes_a_file_as_env_name_takes_a_name() {
+    let p = clean_project().file(".env.local", "X=1\nKEEP=1\n");
+    evnx(&p, &["remove", "X", "--env", ".env.local", "--yes"])
+        .assert_code(0)
+        .assert_contains("(--env)");
+    assert_eq!(p.read(".env.local"), "KEEP=1\n");
+    assert!(p.read(".env").contains("DROP="));
+
+    evnx(&p, &["remove", "KEEP", "--env", ".env.nope", "--yes"]).assert_code(2);
+    for other in [&["--env-name", "local"][..], &["--all"], &["--check"]] {
+        let mut args = vec!["remove", "KEEP", "--env", ".env.local"];
+        args.extend(other);
+        evnx(&p, &args).assert_code(2);
+    }
+    assert_eq!(p.read(".env.local"), "KEEP=1\n");
+}
+
+/// The template named by `--env` is one file, not the env file and the template.
+#[test]
+fn b12_env_may_name_the_template() {
+    let p = Project::new().env("X=1\n").example("X=\nY=\n");
+    evnx(&p, &["remove", "X", "--env", ".env.example", "--yes"]).assert_code(0);
+    assert_eq!(p.read(".env.example"), "Y=\n");
+    assert_eq!(p.read(".env"), "X=1\n");
+}
+
 #[test]
 fn b8_b9_b10_the_template_is_the_projects_one() {
     let p = Project::new().env("X=1\n").file(".env.sample", "X=\nY=\n");

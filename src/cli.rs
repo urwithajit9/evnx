@@ -2622,10 +2622,11 @@ pub enum Commands {
 
     /// Remove variables from the env file, and the template and contract too.
     ///
-    /// By default only the env file changes: `--env-name`, else `[defaults]
-    /// env_name`, else `.env`. The run then lists where each name still is,
-    /// with the flag that clears it. Every byte that is not part of a removed
-    /// entry stays as it was; the env file is kept as a `.bak` copy first.
+    /// By default only the env file changes: `--env` or `--env-name`, else
+    /// `[defaults] env_name`, else `.env`. The run then lists where each name
+    /// still is, with the flag that clears it. Every byte that is not part of a
+    /// removed entry stays as it was; the env file is kept as a `.bak` copy
+    /// first.
     ///
     /// With --check, the exit code is 1 when a name is still somewhere.
     #[command(
@@ -2644,7 +2645,7 @@ pub enum Commands {
     /// one env file changes; `--all` takes every env file, the template and
     /// `[vars.OLD]` in `.evnx.toml`. Each file is kept as a `.bak` copy first.
     #[command(after_help = docs::RENAME.after_help, arg_required_else_help = true)]
-    Rename(RenameArgs),
+    Rename(Box<RenameArgs>),
 
     /// Set one variable in the env file, in place.
     ///
@@ -3567,6 +3568,10 @@ pub struct RemoveArgs {
     #[command(flatten)]
     pub output: args::OutputArgs,
 
+    /// Remove from this env file instead of `.env`.
+    #[arg(long, value_name = "FILE", conflicts_with_all = ["env_name", "all"])]
+    pub env: Option<String>,
+
     /// Remove from `.env.<NAME>` instead of `.env`. Defaults to
     /// `[defaults] env_name`.
     #[arg(long, value_name = "NAME", conflicts_with = "all")]
@@ -3614,14 +3619,14 @@ pub struct RemoveArgs {
     #[arg(
         long,
         conflicts_with_all = [
-            "template", "contract", "all", "env_name", "dry_run", "yes",
+            "template", "contract", "all", "env", "env_name", "dry_run", "yes",
             "ignore_missing", "no_backup", "allow_dangling", "all_names",
         ]
     )]
     pub check: bool,
 }
 
-/// The options of `evnx rename`.
+/// The options of `evnx rename`, boxed in [`Commands::Rename`] so the enum stays small (RUST-16).
 #[derive(Args, Debug)]
 pub struct RenameArgs {
     /// The name now. Case-sensitive.

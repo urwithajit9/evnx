@@ -1,6 +1,6 @@
 Remove variables from the env file, and the template and contract too.
 
-By default only the env file changes: `--env-name`, else `[defaults] env_name`, else `.env`. The run then lists where each name still is, with the flag that clears it. Every byte that is not part of a removed entry stays as it was; the env file is kept as a `.bak` copy first.
+By default only the env file changes: `--env` or `--env-name`, else `[defaults] env_name`, else `.env`. The run then lists where each name still is, with the flag that clears it. Every byte that is not part of a removed entry stays as it was; the env file is kept as a `.bak` copy first.
 
 With --check, the exit code is 1 when a name is still somewhere.
 
@@ -13,6 +13,9 @@ Arguments:
 Options:
   -n, --dry-run
           Show what would be removed; write nothing. Needs no terminal.
+
+      --env <FILE>
+          Remove from this env file instead of `.env`
 
       --env-name <NAME>
           Remove from `.env.<NAME>` instead of `.env`. Defaults to `[defaults] env_name`
