@@ -1,7 +1,7 @@
 # `evnx init`: manual test pass
 
 The checklist the owner ran over `evnx init` 0.16.1 (39 tests, 2026-12-11 to
-13), rewritten for 0.16.2 so it can be run again before a release. Most steps
+13), rewritten for 0.17.0 so it can be run again before a release. Most steps
 are also replayed automatically on every CI run:
 
 | What | Where |
@@ -29,10 +29,10 @@ at the end. After each command, `echo "exit=$?"` shows the exit code, and
 
 ## The tests
 
-Expected results are for 0.16.2. The finding ids (F02-a …) refer to
+Expected results are for 0.17.0. The finding ids (F02-a …) refer to
 `init-0.16.1-manual-test-handoff.md` in the evnx project.
 
-| ID | Area | Commands | Expect (0.16.2) |
+| ID | Area | Commands | Expect (0.17.0) |
 |---|---|---|---|
 | T01 | Setup | `evnx --version` | the version under test |
 | T02 | Help | `evnx init --help` | five ways to choose (menu, `--blueprint`, `--with`, `--detect`, `--from-source`); `--dir` "must exist"; exit codes 0, 2, 4, 130, 141. **By hand:** reads well at 80 columns |

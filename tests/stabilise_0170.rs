@@ -1,4 +1,4 @@
-//! Fixes before 0.17.0: B2, B3 and B6a of the 0.16.2 plan, and Fa05-a and
+//! Fixes before 0.17.0: B2, B3 and B6a of the 0.17.0 plan, and Fa05-a and
 //! Fa10-a of the `evnx add` manual pass, and the 0.17.0 test pass (T17).
 
 mod support;

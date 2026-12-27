@@ -3457,7 +3457,7 @@ pub struct InitArgs {
 
     /// Make this folder a project of its own: write `.evnx.toml` here,
     /// even when the repository's root already has one, and take no
-    /// `[defaults]` from it. Since 0.16.2 this is what init does anyway for
+    /// `[defaults]` from it. This is what init does anyway for
     /// a folder without its own `.evnx.toml`; the flag is kept for scripts.
     #[arg(long)]
     pub here: bool,

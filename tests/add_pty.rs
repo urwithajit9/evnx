@@ -327,7 +327,7 @@ fn preview_groups_come_in_a_fixed_order() {
     for _ in 0..3 {
         let p = Project::new();
         // mern_v2: it has all three groups. t3_modern lost its infra names in
-        // 0.16.2 (E2a: Vercel's are CI secrets, GitHub's are the runner's).
+        // 0.17.0 (E2a: Vercel's are CI secrets, GitHub's are the runner's).
         let mut s = Pty::spawn(p.path(), &["add", "blueprint", "mern_v2"]);
         let shown = s.wait_for("to .env.example?");
         let order: Vec<&str> = shown
@@ -404,7 +404,7 @@ fn a_missing_id_opens_a_picker() {
     let mut s = Pty::spawn(p.path(), &["add", "blueprint"]);
     s.wait_for("Which blueprint?");
     s.wait_for("T3 Turbo");
-    s.press(&[DOWN, ENTER]); // the second: MERN API (renamed in 0.16.2, E2f)
+    s.press(&[DOWN, ENTER]); // the second: MERN API (renamed in 0.17.0, E2f)
     s.wait_for("Add these 17 variables to .env.example and .env?");
     s.press(&["y", ENTER]);
     let (rest, code) = s.finish();

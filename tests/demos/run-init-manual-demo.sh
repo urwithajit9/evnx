@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The owner's manual pass over `evnx init` 0.16.1 (2026-12-11 → 13, 39 tests,
 # project doc `init-0.16.1-manual-test-handoff.md`), replayed against the build
-# under test. One scene per test (T01…T38): the same commands, with the 0.16.2
+# under test. One scene per test (T01…T38): the same commands, with the 0.17.0
 # behaviour checked. Run through `cargo test --all-features --test init_manual_runner`.
 #
 # Interactive steps (a menu, Esc, Ctrl+C, a yes/no question) need a terminal and

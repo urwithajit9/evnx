@@ -548,7 +548,7 @@ fn assignments(text: &str) -> usize {
 fn add_service_happy_path_for_each_group() {
     for (id, said) in [
         ("postgresql", "Added 6 variables for PostgreSQL"),
-        // 0.16.2 (E2a): Vercel's three are CI secrets, listed as comments, so
+        // 0.17.0 (E2a): Vercel's three are CI secrets, listed as comments, so
         // the template gets no assignment; `NEXT_PUBLIC_VERCEL_ENV` is Vercel's
         // own and no longer written.
         ("vercel", "Listed 3 CI secrets in .env.example as comments"),

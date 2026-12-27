@@ -761,7 +761,7 @@ fn generate_hint(name: &str, env_path: &str) -> String {
 /// The password of a URL that still carries a template's sample one
 /// (`postgresql://user:password@localhost/db`).
 ///
-/// 0.16.2 (E2c, E2e): the catalogue's connection strings show `user:password@`
+/// 0.17.0 (E2c, E2e): the catalogue's connection strings show `user:password@`
 /// so they are marked secret, and `DATABASE_URL` is the one PostgreSQL name
 /// required. A `.env` copied from the template then held a required URL with
 /// a sample password that no check named (N1).
@@ -818,7 +818,7 @@ pub fn check_placeholders(
                 severity,
                 issue_type: IssueType::PlaceholderValue,
                 variable: key.clone(),
-                // E6 (F10-e, 0.16.2): an empty value is empty; "placeholder"
+                // E6 (F10-e, 0.17.0): an empty value is empty; "placeholder"
                 // suggested the user had typed something wrong.
                 message: if _value.trim().is_empty() {
                     format!("{key} is empty")
@@ -1236,7 +1236,7 @@ pub fn check_formats(
 /// "Add KEY=<value> to ./.env". Input that is no file (`<stdin>`) has nowhere
 /// to add it to, so the target is left out rather than named as `<stdin>`.
 /// The old name of `key` when the file still has it: evnx's catalogue wrote
-/// `HF_API_TOKEN` until 0.16.2, and no Hugging Face tool reads that.
+/// `HF_API_TOKEN` until 0.17.0, and no Hugging Face tool reads that.
 fn under_its_old_name(key: &str, env_vars: &Vars) -> Option<String> {
     (key == "HF_TOKEN" && env_vars.contains_key("HF_API_TOKEN")).then(|| {
         "HF_API_TOKEN is here, and Hugging Face tools read HF_TOKEN: \

@@ -21,6 +21,6 @@ $ evnx init --from-source --yes
 [exit 0]
   ok: from-source beside a template (exit 0)
   ok: .env is a copy of the template
-  ok: .gitignore written (.env, .env.*: 0.16.2 F06-b)
+  ok: .gitignore written (.env, .env.*: F06-b)
 
 ================ summary: 3 ok, 0 mismatch   ================

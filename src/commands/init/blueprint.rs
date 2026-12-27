@@ -174,7 +174,7 @@ pub(crate) fn with_list(bp: &crate::schema::models::StackBlueprint) -> Vec<Strin
 }
 
 /// `evnx init --list-blueprints` (E5, F03-a, F12-e): every blueprint id, its
-/// name and the components it stands for. Until 0.16.2 the only way to see
+/// name and the components it stands for. Until 0.17.0 the only way to see
 /// the ids was to pass a wrong one.
 pub fn list(json: bool) -> Result<()> {
     let mut ids: Vec<&str> = loader::list_blueprints()

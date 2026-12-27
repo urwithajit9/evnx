@@ -553,7 +553,7 @@ pub fn finish_line(
     pb: &indicatif::ProgressBar,
     message: impl Into<std::borrow::Cow<'static, str>>,
 ) {
-    // E6 (F09-c, 0.16.2): cleared and printed as a plain line. indicatif
+    // E6 (F09-c, 0.17.0): cleared and printed as a plain line. indicatif
     // drew the finished line padded with spaces to the terminal's width,
     // which came along when the output was copied.
     if pb.is_hidden() {

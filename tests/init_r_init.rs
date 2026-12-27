@@ -136,7 +136,7 @@ fn t_i002b_next_public_names_appear_only_on_nextjs() {
             .collect();
         if fw == "nextjs" {
             assert!(
-                // 0.16.2 (E2a): NEXT_PUBLIC_VERCEL_ENV is Vercel's own and
+                // 0.17.0 (E2a): NEXT_PUBLIC_VERCEL_ENV is Vercel's own and
                 // no longer written; Clerk's browser copy stays.
                 example.contains("NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=")
                     && !example.contains("NEXT_PUBLIC_VERCEL_ENV="),
@@ -235,7 +235,7 @@ fn t_i236_a_destructuring_from_another_object_is_not_a_read() {
 
 /// The blueprint ids, from the unknown-blueprint list.
 fn blueprints() -> Vec<String> {
-    // `--list-blueprints` since 0.16.2 (E5); the unknown-id list now ends with
+    // `--list-blueprints` since 0.17.0 (E5); the unknown-id list now ends with
     // the shared stop line.
     let out = run(
         std::path::Path::new("."),
@@ -465,7 +465,7 @@ fn t_dq26_a_package_below_the_root_gets_its_own_contract() {
     assert!(!p.exists(".evnx.toml"));
 }
 
-/// DQ-26, changed in 0.16.2 (E3, owner 2026-12-13): a config above the package
+/// DQ-26, changed in 0.17.0 (E3, owner 2026-12-13): a config above the package
 /// is another project's. The package gets its own; the root's is unchanged.
 ///
 /// ⚠️ It used to record into the root's, and the root's `validate` then
@@ -549,7 +549,7 @@ fn t_i296_env_local_is_said_to_be_read_first() {
 // ── DQ-33 (T-INIT-45): .envrc ─────────────────────────────────────────
 
 #[test]
-/// 0.16.2 (F06-b, owner 2026-12-14): init writes `.env` and `.env.*`, so
+/// 0.17.0 (F06-b, owner 2026-12-14): init writes `.env` and `.env.*`, so
 /// `.envrc` is no longer ignored and there is nothing to say about it. Until
 /// then `.env*` hid it and init said how to re-include it (DQ-33).
 fn t_dq33_an_untracked_envrc_is_left_visible() {
@@ -763,7 +763,7 @@ fn t_init_37_the_five_new_components_are_listed() {
         .filter(|l| l.starts_with("    ") && !l.trim().is_empty())
         .filter_map(|l| l.split_whitespace().next())
         .collect();
-    // 59 since 0.16.2: `nextauth`, `jwt` (E2b) and `modal`.
+    // 59 since 0.17.0: `nextauth`, `jwt` (E2b) and `modal`.
     assert_eq!(ids.len(), 59, "{ids:?}");
     for id in ["astro", "hono", "neon", "turnstile", "fly"] {
         assert!(ids.contains(&id), "{id}");
@@ -851,7 +851,7 @@ fn t_init_37_detect_proposes_the_new_components() {
 
 /// A stack named over an existing template is refused; the refusal gives the
 /// exact command that adds what was asked for (PLAN-INIT-0.10.16 §2, S04;
-/// 0.16.2 F14-b: not a generic `<id>`).
+/// 0.17.0 F14-b: not a generic `<id>`).
 #[test]
 fn t_i302_the_refusal_over_a_template_names_evnx_add() {
     let p = Project::new().example("MINE=1\n");

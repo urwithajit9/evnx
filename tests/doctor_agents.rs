@@ -144,7 +144,7 @@ fn rm25_each_ignore_file_agent_is_warned_and_fixed() {
 
         let out = run(p.path(), &["doctor", "--fix"]);
         assert!(
-            // 0.16.2 (F06-b): `.env`, `.env~` and `.env.*`, not `.env*`.
+            // 0.17.0 (F06-b): `.env`, `.env~` and `.env.*`, not `.env*`.
             out.stderr
                 .contains(&format!("Fixed: {file}: added .env, .env~, .env.*")),
             "{name}: {}",

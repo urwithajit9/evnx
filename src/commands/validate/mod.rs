@@ -989,7 +989,7 @@ fn output_pretty(result: &ValidationResult, env_path: &str) -> Result<()> {
     // showed a section title with nothing beneath it — and once its emoji was
     // removed it rendered as a lone indented space.
     if result.fixed.is_empty() && result.needs_input.is_empty() && result.issues.is_empty() {
-        // E6 (F09-b, 0.16.2): "All required variables present" was true of a
+        // E6 (F09-b, 0.17.0): "All required variables present" was true of a
         // project that declares none, and told a new user nothing.
         if result.required_total == 0 {
             ui::success("No required variables declared yet: nothing to check");

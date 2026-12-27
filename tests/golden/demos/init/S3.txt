@@ -89,7 +89,7 @@ $ evnx init --list-components
 
 [exit 0]
   ok: list components (exit 0)
-  ok: 59 components (R-init, IN-14: astro, hono, neon, turnstile, fly; 0.16.2 E2b: nextauth, jwt, modal)
+  ok: 59 components (R-init, IN-14: astro, hono, neon, turnstile, fly; E2b: nextauth, jwt, modal)
   ok: aliases are listed
 
 ================ summary: 3 ok, 0 mismatch   ================

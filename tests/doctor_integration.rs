@@ -137,7 +137,7 @@ fn auto_fix_covers_every_env_file_and_keeps_the_example_committable() {
         .assert();
 
     let gitignore = fs::read_to_string(dir.path().join(".gitignore")).unwrap();
-    // 0.16.2 (F06-b): `.env.*` covers `.env.production`; `.env*` no more.
+    // 0.17.0 (F06-b): `.env.*` covers `.env.production`; `.env*` no more.
     assert!(
         gitignore.lines().any(|l| l.trim() == ".env.*"),
         "{gitignore}"

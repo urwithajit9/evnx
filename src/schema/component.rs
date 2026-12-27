@@ -159,7 +159,7 @@ pub const ALIASES: &[(&str, &str)] = &[
     ("echo", "gin_echo"),
     ("next", "nextjs"),
     ("k8s", "kubernetes"),
-    // F38-c (0.16.2): the brand name where the id adds a word to it, as
+    // F38-c (0.17.0): the brand name where the id adds a word to it, as
     // `postgres` and `pg` already work.
     ("resend", "resend_email"),
     ("openai", "openai_api"),

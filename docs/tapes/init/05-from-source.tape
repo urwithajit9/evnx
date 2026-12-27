@@ -1,5 +1,5 @@
 # Render: vhs docs/tapes/init/05-from-source.tape   (https://github.com/charmbracelet/vhs)
-# Needs evnx 0.16.2 or later on PATH. Writes 05-from-source.gif beside this file.
+# Needs evnx 0.17.0 or later on PATH. Writes 05-from-source.gif beside this file.
 Output docs/tapes/init/05-from-source.gif
 Set Shell "bash"
 Set FontSize 18

@@ -964,7 +964,7 @@ fn json_doc(plan: &Plan, dry_run: bool, applied: &Applied, extra: &JsonExtra) ->
         },
         "contract": extra.contract,
         "notices": Vec::<String>::new(),
-        // 0.16.2 (F27-b), as `init --json`: what happened to each file.
+        // 0.17.0 (F27-b), as `init --json`: what happened to each file.
         "template_action": if !plan.to_example.vars.is_empty() || plan.writes_ci_block() {
             if extra.template_existed { "appended" } else { "created" }
         } else {

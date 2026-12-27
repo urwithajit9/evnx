@@ -1,7 +1,7 @@
 //! The owner's manual pass over `evnx init` 0.16.1 (39 tests, 2026-12-11 →
-//! 13), replayed on every run (0.16.2). Each test is a scene of
+//! 13), replayed on every run (0.17.0). Each test is a scene of
 //! `tests/demos/run-init-manual-demo.sh` and must print exactly
-//! `tests/golden/demos/init-manual/<scene>.txt`; its checks are the 0.16.2
+//! `tests/golden/demos/init-manual/<scene>.txt`; its checks are the 0.17.0
 //! behaviour the pass asked for (plan-0.16.2 E1-E6). The interactive steps
 //! are in `tests/init_pty.rs`, named in each scene.
 //!

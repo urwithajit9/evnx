@@ -377,7 +377,7 @@ pub fn append_entries(gitignore_path: &Path, entries: &[&str]) -> Result<Vec<Str
 // Private helpers
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// `.env`, `.env~` and `.env.*` are written since 0.16.2 (F06-b); every older
+/// `.env`, `.env~` and `.env.*` are written since 0.17.0 (F06-b); every older
 /// `.gitignore` evnx wrote holds `.env*`, which ignores both. It counts as
 /// present, so an existing block is not extended for nothing. It also hides
 /// `.envrc`; that is left to the user to change.
@@ -484,7 +484,7 @@ fn append_new_section(content: &str, entry: &str) -> String {
 /// server, `.env.prod.example` stopped being tracked. The wildcard form keeps
 /// `.env.example` too.
 ///
-/// ⚠️ `.env` and `.env.*`, not `.env*` (0.16.2, F06-b, owner 2026-12-14):
+/// ⚠️ `.env` and `.env.*`, not `.env*` (0.17.0, F06-b, owner 2026-12-14):
 /// `.env*` also ignored `.envrc`, direnv's file, which teams commit, and it
 /// vanished from `git status` without a word. The two lines protect the same
 /// env files (`.env`, `.env.local`, `.env.production`).

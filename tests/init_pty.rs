@@ -180,7 +180,7 @@ fn an_abort_prints_no_next_steps() {
     assert!(!rest.contains("Next steps"), "{rest}");
 }
 
-/// E1b (0.16.2, owner decision): No to replacing the template stops there.
+/// E1b (0.17.0, owner decision): No to replacing the template stops there.
 /// Nothing is written, not `.gitignore`, not `.env`, not `.evnx.toml`, the
 /// exit is 0, and the line names the `evnx add` command for what was asked.
 ///
@@ -306,7 +306,7 @@ fn escape_cancels_at_every_prompt() {
         } else {
             run.press(&[ESC]);
         }
-        // E5 (F37-a, 0.16.2): in the Blueprint list and Architect, Esc goes
+        // E5 (F37-a, 0.17.0): in the Blueprint list and Architect, Esc goes
         // back to the mode menu; a second Esc there leaves.
         if keys.first() == Some(&DOWN) && !*yes_no {
             std::thread::sleep(std::time::Duration::from_millis(150));
@@ -425,7 +425,7 @@ fn architect_lists_show_names_not_ids() {
 /// N-07 (fixed in 0.10.1, group G3): Ctrl-C at a menu gives the cursor back.
 /// dialoguer hides it (`ESC[?25l`) while a menu is open.
 ///
-/// 0.16.2 (F05-a, owner 2026-12-14): it then says what Esc and `q` say and
+/// 0.17.0 (F05-a, owner 2026-12-14): it then says what Esc and `q` say and
 /// exits 130, the shell's code for an interrupt. It used to die of SIGINT
 /// with no word that nothing was written.
 #[test]
@@ -595,7 +595,7 @@ fn t_i303_without_ci_a_missing_terminal_is_the_reason() {
     );
 }
 
-/// E5 (F37-a, 0.16.2): Esc in Architect or the Blueprint list goes back to
+/// E5 (F37-a, 0.17.0): Esc in Architect or the Blueprint list goes back to
 /// the mode menu instead of quitting; Esc there then leaves, writing nothing.
 #[test]
 fn esc_in_a_mode_goes_back_to_the_menu() {
@@ -618,7 +618,7 @@ fn esc_in_a_mode_goes_back_to_the_menu() {
     assert!(!d.path().join(".env.example").exists());
 }
 
-/// E5 (F37-b, 0.16.2): the services list can be filtered first.
+/// E5 (F37-b, 0.17.0): the services list can be filtered first.
 #[test]
 fn the_services_list_can_be_filtered() {
     let d = TempDir::new().unwrap();
