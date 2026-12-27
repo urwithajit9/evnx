@@ -346,14 +346,19 @@ fn workflow_add_multiple_services() {
 /// ⚠️ The gap this closes. `evnx add` appends to `.env` and never looked at
 /// `.gitignore`, so in an unprotected repository evnx itself added lines to a
 /// file holding live credentials, on its way into a commit, without a word.
+/// It warned from 0.9; since 0.17.0 it adds the rules itself (Fa05-a), so there
+/// is nothing left to warn about.
 #[test]
-fn add_warns_when_env_is_committable() {
+fn add_protects_a_committable_env() {
     let dir = TempDir::new().unwrap();
-    std::process::Command::new("git")
-        .args(["init", "-q"])
-        .current_dir(dir.path())
-        .status()
-        .unwrap();
+    let git = |args: &[&str]| {
+        std::process::Command::new("git")
+            .args(args)
+            .current_dir(dir.path())
+            .output()
+            .unwrap()
+    };
+    git(&["init", "-q"]);
     std::fs::write(dir.path().join(".env"), "SECRET=live_value\n").unwrap();
 
     let assert = cargo_bin_cmd!("evnx")
@@ -362,10 +367,36 @@ fn add_warns_when_env_is_committable() {
         .assert()
         .success();
 
+    let err = String::from_utf8_lossy(&assert.get_output().stderr).to_string();
+    assert!(!err.contains("is not in .gitignore"), "{err}");
+    assert!(
+        git(&["check-ignore", "-q", ".env"]).status.success(),
+        "git would still commit .env"
+    );
+}
+
+/// A `.env` git already tracks is past what a rule can do: `add` still says so.
+#[test]
+fn add_warns_when_env_is_tracked() {
+    let dir = TempDir::new().unwrap();
+    std::fs::write(dir.path().join(".env"), "SECRET=live_value\n").unwrap();
+    for args in [&["init", "-q"][..], &["add", ".env"]] {
+        std::process::Command::new("git")
+            .args(args)
+            .current_dir(dir.path())
+            .status()
+            .unwrap();
+    }
+
+    let assert = cargo_bin_cmd!("evnx")
+        .args(["add", "service", "postgresql", "--yes", "--dir"])
+        .arg(dir.path())
+        .assert()
+        .success();
+
     // stderr: a warning and its remedy are notices, not output (DEC-G2).
-    let out = String::from_utf8_lossy(&assert.get_output().stderr).to_string();
-    assert!(out.contains(".gitignore"), "no warning:\n{out}");
-    assert!(out.contains("doctor --fix"), "no remedy offered:\n{out}");
+    let err = String::from_utf8_lossy(&assert.get_output().stderr).to_string();
+    assert!(err.contains("git rm --cached"), "no remedy offered:\n{err}");
 }
 
 /// ⚠️ And it must stay quiet when the file *is* protected — including by the
