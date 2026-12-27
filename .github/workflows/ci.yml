@@ -1,17 +1,22 @@
 name: CI
 
+# One run per change. A push to a branch with an open pull request used to start
+# two (`push` and `pull_request`), so twice the macOS jobs, and
+# GitHub then had no macOS machine for some of them: runs went red with "not
+# acquired by Runner" and no test had failed (2026-12-27). A branch with no pull
+# request yet: Actions → CI → Run workflow.
 on:
   push:
-    # `feat/**` so the long-lived cloud branch is actually checked. Without it CI
-    # runs only on main, and the whole cloud feature would land unverified.
-    #
-    # `fix/**` added 2026-09-21: every branch in the v0.5.0 command-review release
-    # was named `fix/…`, so none of them got CI on push — only once a PR opened.
-    # Not a hole, but the signal arrived later than intended, and a branch pushed
-    # without a PR got nothing at all.
-    branches: [ main, 'feat/**', 'fix/**' ]
+    branches: [ main ]
   pull_request:
     branches: [ main, 'feat/**', 'fix/**' ]
+  workflow_dispatch:
+
+# A newer push to a pull request replaces the run of the older one. Runs on main
+# are never cancelled.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # ⚠️ Declared, because the repository default applies when this is absent — and
 # that default can be read-write on every scope. This workflow builds and tests
@@ -85,7 +90,25 @@ jobs:
         # ⚠️ `--no-fail-fast`: without it the first failing test binary stops the
         # run, so a push with two broken areas shows one of them, and the next
         # push shows the other. Every failure now shows in one run.
-        run: cargo test --all-features --no-fail-fast
+        #
+        # `-- --quiet`: a dot for a test that passed, the full report for one
+        # that failed, and each file's summary line. 4,000 "... ok" lines hid
+        # the one that mattered.
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo test --all-features --no-fail-fast -- --quiet 2>&1 | tee "$RUNNER_TEMP/tests.log"
+
+      # The names once more, last in the log and at the top of the run's page.
+      - name: Failed tests
+        if: failure()
+        shell: bash
+        run: |
+          log="$RUNNER_TEMP/tests.log"
+          [ -f "$log" ] || exit 0
+          sed -nE 's/^---- (.*) stdout ----.*$/\1/p' "$log" | sort -u | while read -r name; do
+            echo "::error title=Test failed (${{ runner.os }})::$name"
+          done
 
       # ⚠️ The demo runners again, with `sh` as bash (T3, Q1). Ubuntu's `sh` is
       # dash, so a scene that recorded dash's wording passed here and failed on
@@ -96,7 +119,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/sh-is-bash"
           ln -sf "$(command -v bash)" "$RUNNER_TEMP/sh-is-bash/sh"
-          PATH="$RUNNER_TEMP/sh-is-bash:$PATH" cargo test --all-features --no-fail-fast --test '*_runner'
+          PATH="$RUNNER_TEMP/sh-is-bash:$PATH" cargo test --all-features --no-fail-fast --test '*_runner' -- --quiet
 
   # ⛔ A **debug** build must start on Windows with nothing configured (RUST-16).
   #
@@ -144,6 +167,9 @@ jobs:
           toolchain: stable
           components: rustfmt
       - run: cargo fmt --all -- --check
+      # Cargo.toml's version is the top released heading of CHANGELOG.md, so a
+      # release pull request cannot forget one of them (RELEASE-GUARD).
+      - run: scripts/check-release-version.sh
 
   # ⚠️ `rust-version` in Cargo.toml (1.87 since 0.10.17) is a promise to anyone
   # on an older toolchain, and nothing checked it. A dependency bump can raise

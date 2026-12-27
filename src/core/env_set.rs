@@ -259,6 +259,35 @@ pub fn fill_placeholder_line(body: &str, name: &str, line: &str) -> Option<Strin
     Some(out)
 }
 
+/// The name on a `# NAME=` line: a comment that is an assignment with no value.
+fn commented_name(line: &str) -> Option<&str> {
+    let (name, value) = line.trim().strip_prefix('#')?.split_once('=')?;
+    let name = name.trim();
+    let name_like = !name.is_empty()
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'));
+    (name_like && value.trim().is_empty()).then_some(name)
+}
+
+/// The names `body` lists as `# NAME=`: a setting it declares without setting
+/// it (an optional one, or what `align` writes for a missing name). Only
+/// full-line comments count, never a line inside a quoted multiline value.
+pub fn commented_names(body: &str) -> Vec<String> {
+    let lines: Vec<&str> = body.lines().collect();
+    let mut names: Vec<String> = Vec::new();
+    for c in &document(body).comments {
+        let name = c
+            .line
+            .checked_sub(1)
+            .and_then(|i| commented_name(lines.get(i)?));
+        if let Some(name) = name.filter(|n| !names.iter().any(|have| have == n)) {
+            names.push(name.to_string());
+        }
+    }
+    names
+}
+
 /// `body` with its one `# NAME=` line (an empty, commented-out assignment of
 /// this exact name) replaced by the assignment; `None` when there is no such
 /// line, or more than one, so the caller appends as before.
@@ -274,18 +303,7 @@ fn fill_placeholder(body: &str, name: &str, value: &str) -> Option<(String, Stri
     }
     let comment_lines: std::collections::HashSet<usize> =
         doc.comments.iter().map(|c| c.line).collect();
-    let is_placeholder = |l: &str| {
-        let t = l.trim_end_matches(['\n', '\r']).trim();
-        let Some(rest) = t.strip_prefix('#') else {
-            return false;
-        };
-        let Some(rest) = rest.trim_start().strip_prefix(name) else {
-            return false;
-        };
-        rest.trim_start()
-            .strip_prefix('=')
-            .is_some_and(|v| v.trim().is_empty())
-    };
+    let is_placeholder = |l: &str| commented_name(l) == Some(name);
     let lines: Vec<&str> = body.split_inclusive('\n').collect();
     let mut hits = lines
         .iter()

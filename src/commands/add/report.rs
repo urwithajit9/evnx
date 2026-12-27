@@ -42,6 +42,8 @@ pub struct PlanView {
     ci_secrets: Vec<String>,
     /// The template gets a platform note or CI secrets.
     ci_block: bool,
+    /// `.gitignore` entries for an env file git would commit (Fa05-a).
+    protects: Vec<String>,
 }
 
 impl PlanView {
@@ -62,6 +64,7 @@ impl PlanView {
             env_only: plan.env_only().into_iter().map(String::from).collect(),
             ci_secrets: plan.to_example.ci_secrets.clone(),
             ci_block: plan.writes_ci_block(),
+            protects: plan.protects.clone(),
         }
     }
 
@@ -191,6 +194,9 @@ fn print_dry_run(plan: &PlanView, what: &str) {
             "  {}: would be created from {} (with .gitignore first)",
             plan.env_file, plan.template
         );
+    }
+    if !plan.protects.is_empty() {
+        println!("  .gitignore: would add {}", plan.protects.join(", "));
     }
 }
 

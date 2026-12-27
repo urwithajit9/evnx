@@ -91,6 +91,12 @@ pub fn run(target: Option<crate::cli::AddTarget>, opts: Options) -> Result<()> {
     }
 
     let output_path = Path::new(&opts.path);
+    match &target {
+        crate::cli::AddTarget::Service { service } => refuse_empty(service, "component")?,
+        crate::cli::AddTarget::Framework { framework, .. } => refuse_empty(framework, "framework")?,
+        crate::cli::AddTarget::Blueprint { blueprint } => refuse_empty(blueprint, "blueprint")?,
+        _ => {}
+    }
 
     let outcome = match target {
         crate::cli::AddTarget::Service { service } => {
@@ -171,6 +177,22 @@ pub fn run(target: Option<crate::cli::AddTarget>, opts: Options) -> Result<()> {
     Ok(())
 }
 
+fn none_given(what: &str) -> anyhow::Error {
+    anyhow::anyhow!("no {what} given.\n\nGive one, or list them all: evnx add --list")
+}
+
+/// An id that is there but blank, as a script's unset variable gives
+/// (`add service "$ID"`).
+///
+/// ⚠️ Fa10-a: `add framework ""` panicked, and `add service ""` said "Nothing
+/// to add" with exit 0.
+fn refuse_empty(id: &Option<String>, what: &str) -> Result<()> {
+    match id {
+        Some(id) if id.trim().is_empty() => Err(none_given(what)),
+        _ => Ok(()),
+    }
+}
+
 /// `evnx add --list`: every id `add` takes (I-026, 7a). The catalogue is the
 /// one `init --list-components` prints, from the same function, so the two
 /// cannot drift (7f); blueprints follow.
@@ -194,7 +216,7 @@ fn list() -> Result<()> {
 /// ask: say where the ids are instead. `None`: the user pressed Esc.
 pub(crate) fn pick(mode: &Mode, what: &str, items: &[(String, String)]) -> Result<Option<String>> {
     if !mode.interactive() || !crate::utils::term::interactive() {
-        bail!("no {what} given.\n\nGive one, or list them all: evnx add --list");
+        return Err(none_given(what));
     }
     let labels: Vec<String> = items
         .iter()

@@ -18,7 +18,7 @@ $ evnx sync --check --direction forward --skip-without-env
 Preview:
 Target: .env.example (action: Add)
 
-  · B = 0
+  ! B = 2
 
 (dry-run: no files were modified)
 [stderr]

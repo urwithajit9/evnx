@@ -15,6 +15,7 @@ Next steps:
 
 ! .env is readable by other users (mode 644)
      →  chmod 600 .env   (or evnx doctor --fix, for every env file)
+[AUDIT] actual values written to .env.example for: MONKEY_COUNT, BYPASS_CACHE, API_PORT
   Docs: https://docs.evnx.dev/cli/commands/sync
 [exit 0]
   ok: template created from .env (exit 0)
@@ -23,13 +24,13 @@ Next steps:
 # Replace all placeholder values with real credentials
 
 SUPPORT_EMAIL=you@example.com
-MONKEY_COUNT=0
-BYPASS_CACHE=0
+MONKEY_COUNT=3
+BYPASS_CACHE=1
 GHOST_MODE=false
 DEBUG=false
 DB_URL=postgres://user:password@localhost:5432/dbname
 MONGO_URL=mongodb://user:password@localhost:27017/dbname
-API_PORT=8000
+API_PORT=80
 FIXED I-120 (DEC-S10): whole words (SUPPORT_EMAIL, MONKEY_COUNT, BYPASS_CACHE, GHOST_MODE get the default), DEBUG keeps false, postgres:// and mongodb:// get their own placeholders
 
 ================ summary: 1 ok, 0 mismatch   ================

@@ -19,7 +19,7 @@ $ evnx sync --env-name production --check
 Preview:
 Target: .env.example (action: Add)
 
-  · NEW_FEATURE = false
+  ! NEW_FEATURE = true
   · stripe_key = YOUR_KEY_HERE
 
 (dry-run: no files were modified)
@@ -64,7 +64,7 @@ $ evnx sync --env-name production -y
 └──────────────────────────────────────────────────────────────────────────────┘
 
 · sync only adds: remove it from .env.example with `evnx remove REDIS_URL --template` if it is stale, or add it to .env.production with `evnx sync --direction reverse --env .env.production`
-· Force mode: using placeholder values and skipping prompts
+· Force mode: using placeholder values, and real values for 1 key (numbers, true/false, or allowed by the project) and skipping prompts
 ✓ Added 2 variables to .env.example
 [stderr]
   files     .env.production ↔ .env.example  (no .env.production.example, so the project template)
@@ -74,13 +74,14 @@ $ evnx sync --env-name production -y
 ! .env.production is readable by other users (mode 644)
      →  chmod 600 .env.production   (or evnx doctor --fix, for every env file)
 ! Variable 'stripe_key' doesn't follow convention (UPPERCASE_WITH_UNDERSCORES)
+[AUDIT] actual values written to .env.example for: NEW_FEATURE
   Docs: https://docs.evnx.dev/cli/commands/sync
 [exit 0]
   ok: header names the files in play (exit 0)
 
 $ bash -c tail -n 3 .env.example
 # Synced from .env.production
-NEW_FEATURE=false
+NEW_FEATURE=true
 stripe_key=YOUR_KEY_HERE
 [exit 0]
 

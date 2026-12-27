@@ -39,8 +39,9 @@ fn t_i120_placeholders_follow_whole_words_and_schemes() {
     // is not PORT, MONKEY not KEY, BYPASS not PASS, GHOST not HOST). Since
     // SYNC-3 a safe value keeps its type: an email, a number, a switch.
     assert_eq!(value("SUPPORT_EMAIL"), "you@example.com", "{t}");
-    assert_eq!(value("MONKEY_COUNT"), "0", "{t}");
-    assert_eq!(value("BYPASS_CACHE"), "0", "{t}");
+    // Since 0.17.0 a number is copied as it is (B3).
+    assert_eq!(value("MONKEY_COUNT"), "3", "{t}");
+    assert_eq!(value("BYPASS_CACHE"), "1", "{t}");
     assert_eq!(value("GHOST_MODE"), "false", "{t}");
     assert_eq!(
         value("DEBUG"),
@@ -53,7 +54,7 @@ fn t_i120_placeholders_follow_whole_words_and_schemes() {
         assert!(!value(k).contains("u:p@h"), "{k} copied the credential");
     }
     // The rules that were right stay as they were (T-SYNC-29).
-    assert_eq!(value("API_PORT"), "8000");
+    assert_eq!(value("API_PORT"), "80");
     assert_eq!(value("STRIPE_KEY"), "YOUR_KEY_HERE");
     assert_eq!(value("DB_PASSWORD"), "YOUR_PASSWORD_HERE");
 }
@@ -118,8 +119,8 @@ fn t_i124_yes_adds_placeholders() {
     let p = Project::new().env("A=1\nB=2\n").example("A=\n");
     let out = run(p.path(), &["sync", "--yes"]);
     out.assert_code(0);
-    // SYNC-3: a number keeps its type.
-    assert!(p.read(".env.example").contains("B=0"));
+    // B3: a number is copied as it is.
+    assert!(p.read(".env.example").contains("B=2"));
 }
 
 /// The old spellings are gone, with a hint (WP-8b).
