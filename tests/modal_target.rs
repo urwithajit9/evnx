@@ -578,3 +578,36 @@ fn modal_f6_no_app_to_read_is_not_a_clean_result() {
     assert_eq!(code, 2, "{out}");
     assert!(out.contains("no Modal app"), "{out}");
 }
+
+/// An `--include` that matches nothing sends nothing. It sent every variable:
+/// an empty selection was read as "no filter".
+#[test]
+fn an_include_that_matches_nothing_sends_nothing() {
+    for source in ["env-file", "environment"] {
+        for pattern in ["TYPO_*", "TYPO"] {
+            for mode in [None, Some("--print-only"), Some("--dry-run")] {
+                let f = Fake::new(Project::new().env(ENV)).with("CI_JOB_TOKEN", "tok-9Kp4x7Qm2vLr");
+                let mut args = vec![
+                    "migrate",
+                    "--to",
+                    "modal",
+                    "--modal-secret",
+                    "demo",
+                    "--no-validate",
+                    "--from",
+                    source,
+                    "--include",
+                    pattern,
+                ];
+                args.extend(mode);
+                let (code, out) = f.run(&args);
+                assert_eq!(code, 2, "{args:?}\n{out}");
+                assert!(out.contains("Nothing was printed or sent"), "{out}");
+                for leaked in ["LLM_KEY", "HF_TOKEN", "tok-", "CI_JOB_TOKEN"] {
+                    assert!(!out.contains(leaked), "{args:?} let {leaked} out:\n{out}");
+                }
+                assert!(!f.p.join("log/argv").exists(), "{args:?} called modal");
+            }
+        }
+    }
+}

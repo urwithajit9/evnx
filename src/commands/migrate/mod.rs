@@ -288,8 +288,26 @@ pub fn run(mut args: MigrateArgs) -> Result<Verdict> {
                 return Ok(Verdict::Findings);
             }
         }
-        let sent = raw.keys().filter(|k| args.modal.iter().any(|s| s.holds(k)));
-        args.include = Some(sent.cloned().collect());
+        let sent: Vec<String> = raw
+            .keys()
+            .filter(|k| args.modal.iter().any(|s| s.holds(k)))
+            .cloned()
+            .collect();
+        // ⚠️ Stop here: to `ConvertOptions` an empty `include` means "no
+        // filter", so an `--include` that matched nothing sent **every**
+        // variable, a CI job's own tokens with `--from environment`.
+        if sent.is_empty() {
+            anyhow::bail!(
+                "no variable in {} matches --include or [targets.modal] `include`. \
+                 Nothing was printed or sent.",
+                if source == "environment" {
+                    "the environment"
+                } else {
+                    args.source_file.as_str()
+                }
+            );
+        }
+        args.include = Some(sent);
         args.exclude = None;
     }
 
