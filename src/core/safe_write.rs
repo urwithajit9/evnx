@@ -718,7 +718,11 @@ pub fn refuse_same_file(output: &str, what: &str, input: &str) -> Result<()> {
 /// (DEC-G6). Commands print their own success line.
 pub fn report(w: &Written) {
     report_link(w);
-    if let Some(m) = w.loose_mode {
+    // `filter`, not `if let … && …`: let chains need Rust 1.88, the MSRV is 1.87.
+    if let Some(m) = w
+        .loose_mode
+        .filter(|_| !super::config::is_template(&w.path))
+    {
         permissions::readable_warning(&w.path, m, Some("evnx keeps the mode you set"));
     }
 }

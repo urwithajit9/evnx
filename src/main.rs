@@ -445,6 +445,7 @@ fn run() -> Result<Verdict, EvnxError> {
                 dry,
                 confirm,
                 output,
+                env,
                 env_name,
                 template,
                 contract,
@@ -459,6 +460,7 @@ fn run() -> Result<Verdict, EvnxError> {
             let opts = commands::remove::Options {
                 names,
                 path: project_dir(dir),
+                env,
                 env_name,
                 template,
                 contract,

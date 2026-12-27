@@ -364,3 +364,19 @@ fn t_i226_vault_notice_is_on_stderr() {
     let out = support::run_with(p.path(), &["-q", "cloud", "pull"], &env, None);
     assert!(!out.all().contains("app/dev"), "{}", out.all());
 }
+
+/// DOGF-9: the "Files parsed" progress line shows only on a terminal, so the
+/// piped runs above cannot see it.
+#[cfg(unix)]
+#[test]
+fn t_dogf9_validate_quiet_prints_nothing_on_a_terminal() {
+    let p = Project::new().env("PORT=3000\n").example("PORT=3000\n");
+    let seen = |args: &[&str]| {
+        let (out, code) = support::pty::Pty::spawn(p.path(), args).finish();
+        assert_eq!(code, 0, "{out}");
+        out
+    };
+    // Without `-q` the line is there, so its absence below means something.
+    assert!(seen(&["validate"]).contains("Files parsed"));
+    assert_eq!(seen(&["validate", "-q"]), "");
+}

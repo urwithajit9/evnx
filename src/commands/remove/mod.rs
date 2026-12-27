@@ -7,8 +7,8 @@
 //!
 //! # How a run goes
 //!
-//! 1. **Resolve** the files, the same way `add` and `validate` do: `--env-name`,
-//!    else `[defaults] env_name`, else `.env`. The file and where its name came
+//! 1. **Resolve** the files, the same way `add` and `validate` do: `--env`, else
+//!    `--env-name`, else `[defaults] env_name`, else `.env`. The file and where its name came
 //!    from are printed every time (S-7).
 //! 2. **Plan** every file's new content in memory, each through
 //!    [`edit::cut_entries`] or [`contract::remove`], both of which re-read
@@ -46,6 +46,8 @@ use crate::utils::ui;
 pub struct Options {
     pub names: Vec<String>,
     pub path: String,
+    /// `--env FILE`, relative to the project folder.
+    pub env: Option<String>,
     pub env_name: Option<String>,
     pub template: bool,
     pub contract: bool,
@@ -153,6 +155,15 @@ pub fn run_with(opts: Options, before_commit: &mut dyn FnMut(usize, &Path)) -> R
     if opts.all {
         env_files = all_env.clone();
     }
+    // `--env ./.env` is the `.env` listed above: one place, not two.
+    if let ([named], Some(known)) = (
+        env_files.as_mut_slice(),
+        env_path
+            .as_ref()
+            .and_then(|p| all_env.iter().find(|k| safe_write::same_file(k, p))),
+    ) {
+        named.clone_from(known);
+    }
     // G-2: two files that differ only in case are two files here and one on a
     // case-insensitive filesystem. Said, never merged.
     case_collisions(&all_env);
@@ -166,7 +177,7 @@ pub fn run_with(opts: Options, before_commit: &mut dyn FnMut(usize, &Path)) -> R
     let template = {
         use crate::core::resolve::{Flags, Need, TemplateFrom, resolve};
         let flags = Flags {
-            env: None,
+            env: opts.env.as_deref(),
             env_name: opts.env_name.as_deref(),
             example: None,
         };
@@ -180,7 +191,12 @@ pub fn run_with(opts: Options, before_commit: &mut dyn FnMut(usize, &Path)) -> R
     };
     let template_path = in_dir(project, &template.name);
     let template_scope = opts.template || opts.all;
-    if template_path.is_file() {
+    let env_is_template = env_path
+        .as_ref()
+        .is_some_and(|p| safe_write::same_file(p, &template_path));
+    if env_is_template {
+        // `--env .env.example`: already read above, as the file in scope.
+    } else if template_path.is_file() {
         // Out of scope it is read only for the hint, and never stops a run.
         match read_place(Kind::Template, &template_path) {
             Ok(p) => places.push(p),
@@ -529,6 +545,7 @@ pub fn run_with(opts: Options, before_commit: &mut dyn FnMut(usize, &Path)) -> R
 /// Where the env file's name came from (S-7).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Source {
+    File,
     Flag,
     Configured,
     Default,
@@ -537,6 +554,7 @@ enum Source {
 impl Source {
     fn text(self) -> &'static str {
         match self {
+            Source::File => "--env",
             Source::Flag => "--env-name",
             Source::Configured => "from [defaults] env_name",
             Source::Default => "default",
@@ -544,6 +562,7 @@ impl Source {
     }
     fn json(self) -> &'static str {
         match self {
+            Source::File => "env",
             Source::Flag => "env_name",
             Source::Configured => "defaults.env_name",
             Source::Default => "default",
@@ -558,6 +577,16 @@ fn resolve_env(
     opts: &Options,
     configured: Option<&str>,
 ) -> Result<(Option<PathBuf>, Source)> {
+    // The names stay in the suggested command: `evnx remove --env-name prod`
+    // alone removes nothing.
+    let command = std::iter::once("remove".to_string())
+        .chain(opts.names.iter().map(|n| crate::core::shell::word(n)))
+        .collect::<Vec<_>>()
+        .join(" ");
+    if let Some(file) = &opts.env {
+        let path = crate::commands::set::locate(project, Some(file), None, &command)?;
+        return Ok((Some(path), Source::File));
+    }
     let (name, source) = match (&opts.env_name, configured) {
         (Some(n), _) => (Some(n.as_str()), Source::Flag),
         (None, Some(n)) => (Some(n), Source::Configured),
@@ -572,12 +601,6 @@ fn resolve_env(
         if path.exists() {
             bail!("{} is not a file", label(&path.to_string_lossy()));
         }
-        // The names stay in the suggested command: `evnx remove --env-name
-        // prod` alone removes nothing.
-        let command = std::iter::once("remove".to_string())
-            .chain(opts.names.iter().map(|n| crate::core::shell::word(n)))
-            .collect::<Vec<_>>()
-            .join(" ");
         bail!(
             "{}\n  Nothing was removed.",
             crate::core::resolve::not_found(project, &label(&path.to_string_lossy()), &command)

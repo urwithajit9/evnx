@@ -128,7 +128,12 @@ listed under **Changed**.
   `--yes --yes` everywhere.
 - A `.gitignore` line that re-includes `.env` is named, and no "already set
   up" tick is printed beside it.
-- `validate`'s "Files parsed" line is no longer padded to the terminal width.
+- `validate`'s "Files parsed" line is no longer padded to the terminal width,
+  and `-q` no longer prints it on a terminal.
+- `set` and the other commands that write no longer warn that a template
+  (`.env.example`, or the file `[defaults] example` names) is readable by
+  other users.
+- `evnx remove` takes `--env FILE`, as `set`, `get` and `validate` do.
 - `validate` and `scan` no longer flag publishable keys under a browser
   prefix (`VITE_`, `NEXT_PUBLIC_`, …): Supabase `sb_publishable_…` and `anon`
   JWTs, Stripe and Clerk `pk_…`, Mapbox `pk.…`, Sentry DSNs and Firebase

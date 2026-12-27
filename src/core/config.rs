@@ -595,6 +595,28 @@ impl Template {
     }
 }
 
+/// Whether `path` is a template, which is committed and meant to be read, so
+/// its mode is nothing to warn about (DOGF-7): `.env.example`,
+/// `.env.prod.sample`, or the file `[defaults] example` names.
+pub fn is_template(path: &Path) -> bool {
+    use crate::core::env_name::{FileKind, kind};
+    if path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|n| kind(n) == FileKind::Template)
+    {
+        return true;
+    }
+    let dir = match path.parent() {
+        Some(p) if !p.as_os_str().is_empty() => p,
+        _ => Path::new("."),
+    };
+    load(dir)
+        .ok()
+        .and_then(|l| l.config.defaults.example)
+        .is_some_and(|t| crate::core::safe_write::same_file(&dir.join(t), path))
+}
+
 /// Combine a flag with a config value and a built-in default.
 ///
 /// **Precedence: flag > config > default.** The flag is `Option` precisely so

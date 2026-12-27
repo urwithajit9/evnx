@@ -64,3 +64,28 @@ fn t_dec_g6_a_private_env_gets_no_warning() {
         out.all()
     );
 }
+
+/// DOGF-7: a template is committed and meant to be read; a real env file is not.
+#[test]
+fn t_dogf7_set_warns_about_an_env_file_and_not_about_a_template() {
+    let p = Project::new()
+        .file(".env.example", "X=\n")
+        .file("env.dist", "X=\n")
+        .file(".env.production", "X=\n")
+        .toml("[defaults]\nexample = \"env.dist\"\n");
+    for (file, warns) in [
+        (".env.example", false),
+        ("env.dist", false),
+        (".env.production", true),
+    ] {
+        std::fs::set_permissions(p.join(file), std::fs::Permissions::from_mode(0o644)).unwrap();
+        let out = run(p.path(), &["set", "X=1", "--env", file, "--yes"]);
+        out.assert_code(0);
+        assert_eq!(
+            out.all().contains("readable by other users"),
+            warns,
+            "{file}: {}",
+            out.all()
+        );
+    }
+}

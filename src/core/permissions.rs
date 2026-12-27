@@ -235,7 +235,7 @@ pub fn readable_warning(path: &Path, mode: u32, note: Option<&str>) {
 /// warned again after the write — two warnings for one file (I-126, I-276).
 pub fn warn_if_readable(path: &Path) -> bool {
     match mode(path) {
-        Some(m) if MODES_APPLY && !is_private_mode(m) => {
+        Some(m) if MODES_APPLY && !is_private_mode(m) && !super::config::is_template(path) => {
             readable_warning(path, m, None);
             true
         }
