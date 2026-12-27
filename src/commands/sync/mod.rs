@@ -174,36 +174,6 @@ pub fn run(options: SyncOptions) -> Result<Verdict> {
 // Tests (Only if you want to test public API here)
 // ─────────────────────────────────────────────────────────────
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    // SyncDirection is defined in cli.rs, so test it there instead
-    // But if you want to verify the run() function signature compiles:
-
-    /// The public entry point takes a named struct: a new or reordered option
-    /// is a compile error here, and every field is named at the call site.
-    #[test]
-    fn test_run_options_compile() {
-        let _options = SyncOptions {
-            env: String::new(),
-            example: String::new(),
-            direction: None, // DEC-S17: given or not
-            placeholder: false,
-            verbose: false,
-            dry_run: false,
-            force: false,
-            check: false,
-            format: String::new(),
-            template_config: None,
-            naming_policy: crate::cli::NamingPolicy::Warn,
-            spec: crate::core::spec::Spec::default(),
-            skip_without_env: false, // U8d, DEC-U8-5
-        };
-        let _func: fn(SyncOptions) -> anyhow::Result<Verdict> = run;
-    }
-}
-
 // ─────────────────────────────────────────────────────────────
 // Machine-readable --check
 // ─────────────────────────────────────────────────────────────
@@ -459,4 +429,34 @@ fn check_without_env(
     } else {
         Verdict::Findings
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // SyncDirection is defined in cli.rs, so test it there instead
+    // But if you want to verify the run() function signature compiles:
+
+    /// The public entry point takes a named struct: a new or reordered option
+    /// is a compile error here, and every field is named at the call site.
+    #[test]
+    fn test_run_options_compile() {
+        let _options = SyncOptions {
+            env: String::new(),
+            example: String::new(),
+            direction: None, // DEC-S17: given or not
+            placeholder: false,
+            verbose: false,
+            dry_run: false,
+            force: false,
+            check: false,
+            format: String::new(),
+            template_config: None,
+            naming_policy: crate::cli::NamingPolicy::Warn,
+            spec: crate::core::spec::Spec::default(),
+            skip_without_env: false, // U8d, DEC-U8-5
+        };
+        let _func: fn(SyncOptions) -> anyhow::Result<Verdict> = run;
+    }
 }

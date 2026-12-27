@@ -794,270 +794,6 @@ fn validate_environment(env: &str) -> Result<String> {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const ID: &str = "0b8a1f8e-3c2d-4e5f-8a9b-1c2d3e4f5a6b";
-
-    /// C10: a vault id typed in upper case is stored lower-cased, so the AAD
-    /// (which binds the id verbatim) is the one a pull by name derives.
-    #[test]
-    fn c10_an_uppercase_id_gives_the_same_aad_as_lowercase() {
-        let client = Client::new("http://127.0.0.1:9".to_string()).unwrap();
-        let upper = fetch_and_resolve(&client, &ID.to_uppercase()).unwrap();
-        let lower = fetch_and_resolve(&client, ID).unwrap();
-        assert_eq!(upper.id, ID);
-        assert_eq!(
-            evnx_crypto::vault_aad(&upper.id, 3),
-            evnx_crypto::vault_aad(&lower.id, 3)
-        );
-        // The premise: the AAD does depend on the spelling.
-        assert_ne!(
-            evnx_crypto::vault_aad(&ID.to_uppercase(), 3),
-            evnx_crypto::vault_aad(ID, 3)
-        );
-    }
-
-    /// C10: an id is compared in any case, and the server's spelling returned.
-    #[test]
-    fn c10_ids_are_matched_ignoring_case() {
-        let mut v = v("app", "production");
-        v.id = ID.to_string();
-        let list = [v];
-        assert_eq!(
-            find_id(&list, &ID.to_uppercase()).map(|v| &v.id[..]),
-            Some(ID)
-        );
-        assert!(find_id(&list, "00000000-0000-0000-0000-000000000000").is_none());
-        assert!(resolve(&list, &ID.to_uppercase()).is_ok());
-    }
-
-    fn v(name: &str, env: &str) -> VaultSummary {
-        VaultSummary {
-            id: format!("id-{name}-{env}"),
-            name: name.into(),
-            environment: env.into(),
-            role: "owner".into(),
-            version_count: 2,
-            updated_at: "2026-09-14T10:00:00Z".into(),
-        }
-    }
-
-    #[test]
-    fn names_the_server_would_reject_are_caught_first() {
-        for bad in [
-            "",
-            "has space",
-            "under_score",
-            "dot.dot",
-            "UPPER OK but space",
-            // The server's rule is lower case (I-315); this list accepted
-            // "A-B-9", which the server then refused.
-            "A-B-9",
-            "MyApp",
-        ] {
-            assert!(validate_name(bad).is_err(), "{bad:?} should be rejected");
-        }
-        for good in ["api-keys", "v1", "a-b-9"] {
-            assert!(validate_name(good).is_ok(), "{good:?} should be accepted");
-        }
-        assert!(validate_name(&"a".repeat(65)).is_err());
-        assert!(validate_name(&"a".repeat(64)).is_ok());
-    }
-
-    #[test]
-    fn environments_are_normalised_and_checked() {
-        assert_eq!(validate_environment(" Production ").unwrap(), "production");
-        assert!(validate_environment("prod").is_err());
-        assert!(validate_environment("").is_err());
-    }
-
-    #[test]
-    fn a_bare_name_resolves_when_it_is_unambiguous() {
-        let vaults = [v("api", "production"), v("web", "staging")];
-        assert_eq!(resolve(&vaults, "api").unwrap().environment, "production");
-    }
-
-    #[test]
-    fn an_ambiguous_name_refuses_rather_than_guessing() {
-        // Deleting the wrong environment because the CLI guessed would be the
-        // worst outcome this command can produce.
-        let vaults = [v("api", "production"), v("api", "staging")];
-        let err = resolve(&vaults, "api").unwrap_err().to_string();
-        assert!(err.contains("matches 2 vaults"), "{err}");
-        assert!(
-            err.contains("api/production") && err.contains("api/staging"),
-            "{err}"
-        );
-    }
-
-    #[test]
-    fn name_slash_environment_disambiguates() {
-        let vaults = [v("api", "production"), v("api", "staging")];
-        assert_eq!(
-            resolve(&vaults, "api/staging").unwrap().environment,
-            "staging"
-        );
-    }
-
-    #[test]
-    fn vault_ids_are_recognised_strictly() {
-        // This decides whether the CLI skips `GET /vaults`. A vault-scoped API
-        // token is refused that route, so the fast path is the only one that
-        // works in CI — but a loose check would send a vault *name* to the API
-        // as an id and turn a helpful "no vault called …" into a bare 404.
-        assert!(looks_like_vault_id("6c26f157-a81c-414c-b9b2-cdb27d3f7606"));
-        for not_an_id in [
-            "app/production",
-            "app",
-            "",
-            "6c26f157a81c414cb9b2cdb27d3f7606",    // unhyphenated
-            "6c26f157-a81c-414c-b9b2-cdb27d3f760", // too short
-            "6c26f157-a81c-414c-b9b2-cdb27d3f76060", // too long
-            "6c26f157-a81c-414c-b9b2-cdb27d3f760g", // not hex
-            "6c26f157_a81c_414c_b9b2_cdb27d3f7606", // wrong separator
-        ] {
-            assert!(!looks_like_vault_id(not_an_id), "{not_an_id:?}");
-        }
-    }
-
-    #[test]
-    fn a_vault_addressed_by_id_labels_itself_with_the_id() {
-        let by_id = VaultRef {
-            id: "6c26f157-a81c-414c-b9b2-cdb27d3f7606".into(),
-            name: String::new(),
-            environment: String::new(),
-        };
-        assert_eq!(by_id.label(), by_id.id);
-
-        let named = VaultRef {
-            id: "x".into(),
-            name: "app".into(),
-            environment: "production".into(),
-        };
-        assert_eq!(named.label(), "app/production");
-    }
-
-    #[test]
-    fn an_id_resolves_directly() {
-        let vaults = [v("api", "production")];
-        assert_eq!(resolve(&vaults, "id-api-production").unwrap().name, "api");
-    }
-
-    #[test]
-    fn an_unknown_name_points_at_the_list_command() {
-        let vaults = [v("api", "production")];
-        let err = resolve(&vaults, "nope").unwrap_err().to_string();
-        assert!(err.contains("evnx vault list"), "{err}");
-    }
-
-    #[test]
-    fn the_create_request_carries_no_ephemeral_key() {
-        // The master-key wrap uses no ECDH. Sending an ephemeral would mean the
-        // creator's copy went through X25519, which would cost solo vaults their
-        // post-quantum safety.
-        let body = CreateVaultRequest {
-            name: "api".into(),
-            environment: "production".into(),
-            encrypted_vault_key: "d3JhcHBlZA==".into(),
-        };
-        let json = serde_json::to_string(&body).unwrap();
-        assert!(!json.contains("eph_pub_key"), "{json}");
-    }
-
-    /// ⚠️ The wire property a standalone re-key depends on, and the reason
-    /// `rotate_vault_key` takes `remove_user_id` as an `Option` rather than two
-    /// code paths.
-    ///
-    /// `remove_user_id` is what turns a rotation into a revocation: the server
-    /// deletes that member inside the same transaction that swaps the key. When
-    /// nobody is leaving, the field must be **absent** — the server declares it
-    /// `#[serde(default)] Option<Uuid>` and branches on `if let Some(..)`, so an
-    /// absent field is a pure rotation.
-    #[test]
-    fn a_rekey_with_nobody_leaving_omits_remove_user_id() {
-        let rotate_only = RekeyRequest {
-            versions: vec![],
-            members: vec![],
-            remove_user_id: None,
-        };
-        let json = serde_json::to_string(&rotate_only).unwrap();
-        assert!(
-            !json.contains("remove_user_id"),
-            "a rotation with nobody leaving must not name a member to remove: {json}"
-        );
-
-        // And a revocation still carries it, or removal would silently stop
-        // happening — the failure this would hide is a member who keeps a usable
-        // key after the UI says they were removed.
-        let revocation = RekeyRequest {
-            versions: vec![],
-            members: vec![],
-            remove_user_id: Some("11111111-2222-3333-4444-555555555555".into()),
-        };
-        let json = serde_json::to_string(&revocation).unwrap();
-        assert!(json.contains("remove_user_id"), "{json}");
-        assert!(
-            json.contains("11111111-2222-3333-4444-555555555555"),
-            "{json}"
-        );
-    }
-
-    fn member(email: &str, pq: bool, you: bool) -> MemberSummary {
-        MemberSummary {
-            user_id: format!("uid-{email}"),
-            email: email.into(),
-            role: "developer".into(),
-            granted_at: "2026-10-01T00:00:00Z".into(),
-            has_mlkem_key: pq,
-            is_you: you,
-        }
-    }
-
-    /// ⚠️ A re-key must refuse rather than quietly dropping someone.
-    ///
-    /// The server requires the payload to cover every member exactly once, so a
-    /// member left out is a member removed. Silently revoking access while
-    /// rotating is the precise failure `vault revoke` exists to make loud — and
-    /// whoever runs a rotation under pressure is the least likely to notice.
-    #[test]
-    fn a_member_without_a_post_quantum_key_is_named_not_skipped() {
-        let a = member("has-key@example.com", true, false);
-        let b = member("needs-signin@example.com", false, false);
-        let all = vec![&a, &b];
-
-        assert_eq!(
-            members_without_pq_key(&all),
-            vec!["needs-signin@example.com"],
-            "the member who cannot be re-wrapped must be reported by name"
-        );
-    }
-
-    /// ⚠️ Your own copy is sealed under your master key with no key agreement, so
-    /// it needs no ML-KEM key. Counting yourself would refuse every re-key run by
-    /// an account that predates F1 — including a solo vault with no sharing in it
-    /// at all, which is the most common vault there is.
-    #[test]
-    fn your_own_missing_pq_key_does_not_block_a_rekey() {
-        let me = member("me@example.com", false, true);
-        let all = vec![&me];
-        assert!(
-            members_without_pq_key(&all).is_empty(),
-            "a solo vault owner with no ML-KEM key must still be able to re-key"
-        );
-    }
-
-    /// Everyone ready is the common case and must not produce a spurious refusal.
-    #[test]
-    fn a_fully_equipped_vault_blocks_nobody() {
-        let a = member("a@example.com", true, true);
-        let b = member("b@example.com", true, false);
-        let all = vec![&a, &b];
-        assert!(members_without_pq_key(&all).is_empty());
-    }
-}
-
 // ─── Member management (Phase 3) ──────────────────────────────────────────────
 
 #[derive(Deserialize)]
@@ -2444,4 +2180,268 @@ fn rotate_vault_key(
     )?;
 
     Ok(total)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ID: &str = "0b8a1f8e-3c2d-4e5f-8a9b-1c2d3e4f5a6b";
+
+    /// C10: a vault id typed in upper case is stored lower-cased, so the AAD
+    /// (which binds the id verbatim) is the one a pull by name derives.
+    #[test]
+    fn c10_an_uppercase_id_gives_the_same_aad_as_lowercase() {
+        let client = Client::new("http://127.0.0.1:9".to_string()).unwrap();
+        let upper = fetch_and_resolve(&client, &ID.to_uppercase()).unwrap();
+        let lower = fetch_and_resolve(&client, ID).unwrap();
+        assert_eq!(upper.id, ID);
+        assert_eq!(
+            evnx_crypto::vault_aad(&upper.id, 3),
+            evnx_crypto::vault_aad(&lower.id, 3)
+        );
+        // The premise: the AAD does depend on the spelling.
+        assert_ne!(
+            evnx_crypto::vault_aad(&ID.to_uppercase(), 3),
+            evnx_crypto::vault_aad(ID, 3)
+        );
+    }
+
+    /// C10: an id is compared in any case, and the server's spelling returned.
+    #[test]
+    fn c10_ids_are_matched_ignoring_case() {
+        let mut v = v("app", "production");
+        v.id = ID.to_string();
+        let list = [v];
+        assert_eq!(
+            find_id(&list, &ID.to_uppercase()).map(|v| &v.id[..]),
+            Some(ID)
+        );
+        assert!(find_id(&list, "00000000-0000-0000-0000-000000000000").is_none());
+        assert!(resolve(&list, &ID.to_uppercase()).is_ok());
+    }
+
+    fn v(name: &str, env: &str) -> VaultSummary {
+        VaultSummary {
+            id: format!("id-{name}-{env}"),
+            name: name.into(),
+            environment: env.into(),
+            role: "owner".into(),
+            version_count: 2,
+            updated_at: "2026-09-14T10:00:00Z".into(),
+        }
+    }
+
+    #[test]
+    fn names_the_server_would_reject_are_caught_first() {
+        for bad in [
+            "",
+            "has space",
+            "under_score",
+            "dot.dot",
+            "UPPER OK but space",
+            // The server's rule is lower case (I-315); this list accepted
+            // "A-B-9", which the server then refused.
+            "A-B-9",
+            "MyApp",
+        ] {
+            assert!(validate_name(bad).is_err(), "{bad:?} should be rejected");
+        }
+        for good in ["api-keys", "v1", "a-b-9"] {
+            assert!(validate_name(good).is_ok(), "{good:?} should be accepted");
+        }
+        assert!(validate_name(&"a".repeat(65)).is_err());
+        assert!(validate_name(&"a".repeat(64)).is_ok());
+    }
+
+    #[test]
+    fn environments_are_normalised_and_checked() {
+        assert_eq!(validate_environment(" Production ").unwrap(), "production");
+        assert!(validate_environment("prod").is_err());
+        assert!(validate_environment("").is_err());
+    }
+
+    #[test]
+    fn a_bare_name_resolves_when_it_is_unambiguous() {
+        let vaults = [v("api", "production"), v("web", "staging")];
+        assert_eq!(resolve(&vaults, "api").unwrap().environment, "production");
+    }
+
+    #[test]
+    fn an_ambiguous_name_refuses_rather_than_guessing() {
+        // Deleting the wrong environment because the CLI guessed would be the
+        // worst outcome this command can produce.
+        let vaults = [v("api", "production"), v("api", "staging")];
+        let err = resolve(&vaults, "api").unwrap_err().to_string();
+        assert!(err.contains("matches 2 vaults"), "{err}");
+        assert!(
+            err.contains("api/production") && err.contains("api/staging"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn name_slash_environment_disambiguates() {
+        let vaults = [v("api", "production"), v("api", "staging")];
+        assert_eq!(
+            resolve(&vaults, "api/staging").unwrap().environment,
+            "staging"
+        );
+    }
+
+    #[test]
+    fn vault_ids_are_recognised_strictly() {
+        // This decides whether the CLI skips `GET /vaults`. A vault-scoped API
+        // token is refused that route, so the fast path is the only one that
+        // works in CI — but a loose check would send a vault *name* to the API
+        // as an id and turn a helpful "no vault called …" into a bare 404.
+        assert!(looks_like_vault_id("6c26f157-a81c-414c-b9b2-cdb27d3f7606"));
+        for not_an_id in [
+            "app/production",
+            "app",
+            "",
+            "6c26f157a81c414cb9b2cdb27d3f7606",    // unhyphenated
+            "6c26f157-a81c-414c-b9b2-cdb27d3f760", // too short
+            "6c26f157-a81c-414c-b9b2-cdb27d3f76060", // too long
+            "6c26f157-a81c-414c-b9b2-cdb27d3f760g", // not hex
+            "6c26f157_a81c_414c_b9b2_cdb27d3f7606", // wrong separator
+        ] {
+            assert!(!looks_like_vault_id(not_an_id), "{not_an_id:?}");
+        }
+    }
+
+    #[test]
+    fn a_vault_addressed_by_id_labels_itself_with_the_id() {
+        let by_id = VaultRef {
+            id: "6c26f157-a81c-414c-b9b2-cdb27d3f7606".into(),
+            name: String::new(),
+            environment: String::new(),
+        };
+        assert_eq!(by_id.label(), by_id.id);
+
+        let named = VaultRef {
+            id: "x".into(),
+            name: "app".into(),
+            environment: "production".into(),
+        };
+        assert_eq!(named.label(), "app/production");
+    }
+
+    #[test]
+    fn an_id_resolves_directly() {
+        let vaults = [v("api", "production")];
+        assert_eq!(resolve(&vaults, "id-api-production").unwrap().name, "api");
+    }
+
+    #[test]
+    fn an_unknown_name_points_at_the_list_command() {
+        let vaults = [v("api", "production")];
+        let err = resolve(&vaults, "nope").unwrap_err().to_string();
+        assert!(err.contains("evnx vault list"), "{err}");
+    }
+
+    #[test]
+    fn the_create_request_carries_no_ephemeral_key() {
+        // The master-key wrap uses no ECDH. Sending an ephemeral would mean the
+        // creator's copy went through X25519, which would cost solo vaults their
+        // post-quantum safety.
+        let body = CreateVaultRequest {
+            name: "api".into(),
+            environment: "production".into(),
+            encrypted_vault_key: "d3JhcHBlZA==".into(),
+        };
+        let json = serde_json::to_string(&body).unwrap();
+        assert!(!json.contains("eph_pub_key"), "{json}");
+    }
+
+    /// ⚠️ The wire property a standalone re-key depends on, and the reason
+    /// `rotate_vault_key` takes `remove_user_id` as an `Option` rather than two
+    /// code paths.
+    ///
+    /// `remove_user_id` is what turns a rotation into a revocation: the server
+    /// deletes that member inside the same transaction that swaps the key. When
+    /// nobody is leaving, the field must be **absent** — the server declares it
+    /// `#[serde(default)] Option<Uuid>` and branches on `if let Some(..)`, so an
+    /// absent field is a pure rotation.
+    #[test]
+    fn a_rekey_with_nobody_leaving_omits_remove_user_id() {
+        let rotate_only = RekeyRequest {
+            versions: vec![],
+            members: vec![],
+            remove_user_id: None,
+        };
+        let json = serde_json::to_string(&rotate_only).unwrap();
+        assert!(
+            !json.contains("remove_user_id"),
+            "a rotation with nobody leaving must not name a member to remove: {json}"
+        );
+
+        // And a revocation still carries it, or removal would silently stop
+        // happening — the failure this would hide is a member who keeps a usable
+        // key after the UI says they were removed.
+        let revocation = RekeyRequest {
+            versions: vec![],
+            members: vec![],
+            remove_user_id: Some("11111111-2222-3333-4444-555555555555".into()),
+        };
+        let json = serde_json::to_string(&revocation).unwrap();
+        assert!(json.contains("remove_user_id"), "{json}");
+        assert!(
+            json.contains("11111111-2222-3333-4444-555555555555"),
+            "{json}"
+        );
+    }
+
+    fn member(email: &str, pq: bool, you: bool) -> MemberSummary {
+        MemberSummary {
+            user_id: format!("uid-{email}"),
+            email: email.into(),
+            role: "developer".into(),
+            granted_at: "2026-10-01T00:00:00Z".into(),
+            has_mlkem_key: pq,
+            is_you: you,
+        }
+    }
+
+    /// ⚠️ A re-key must refuse rather than quietly dropping someone.
+    ///
+    /// The server requires the payload to cover every member exactly once, so a
+    /// member left out is a member removed. Silently revoking access while
+    /// rotating is the precise failure `vault revoke` exists to make loud — and
+    /// whoever runs a rotation under pressure is the least likely to notice.
+    #[test]
+    fn a_member_without_a_post_quantum_key_is_named_not_skipped() {
+        let a = member("has-key@example.com", true, false);
+        let b = member("needs-signin@example.com", false, false);
+        let all = vec![&a, &b];
+
+        assert_eq!(
+            members_without_pq_key(&all),
+            vec!["needs-signin@example.com"],
+            "the member who cannot be re-wrapped must be reported by name"
+        );
+    }
+
+    /// ⚠️ Your own copy is sealed under your master key with no key agreement, so
+    /// it needs no ML-KEM key. Counting yourself would refuse every re-key run by
+    /// an account that predates F1 — including a solo vault with no sharing in it
+    /// at all, which is the most common vault there is.
+    #[test]
+    fn your_own_missing_pq_key_does_not_block_a_rekey() {
+        let me = member("me@example.com", false, true);
+        let all = vec![&me];
+        assert!(
+            members_without_pq_key(&all).is_empty(),
+            "a solo vault owner with no ML-KEM key must still be able to re-key"
+        );
+    }
+
+    /// Everyone ready is the common case and must not produce a spurious refusal.
+    #[test]
+    fn a_fully_equipped_vault_blocks_nobody() {
+        let a = member("a@example.com", true, true);
+        let b = member("b@example.com", true, false);
+        let all = vec![&a, &b];
+        assert!(members_without_pq_key(&all).is_empty());
+    }
 }
