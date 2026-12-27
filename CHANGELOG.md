@@ -108,6 +108,18 @@ listed under **Changed**.
 
 ### Fixed
 
+- **`cloud unlink` and `cloud link OTHER` drop `[cloud] file`.** It belongs to
+  the vault it was bound with; kept, a bare `push` sent the old vault's file
+  to the new one. Linking the same vault again keeps it.
+- **`cloud push`:** when a push would remove most keys and there is no
+  terminal, the command to copy names the file (`--env`). It left it out, so
+  it pushed the default file.
+- **`vault create`** suggests `evnx cloud link <vault>`; it printed a `--vault`
+  flag that `link` does not have.
+- **`auth status` with an API token** works against a server that answers
+  tokens with key material only (it stopped on ``missing field `user_id` ``).
+- **A locked account** (exit 14) ends "the account is locked", not "the server
+  holds a newer version".
 - `CI=no` and `CI=off` no longer count as CI.
 - `--with ""` is refused instead of writing a blank project.
 - `--env-name ../x` suggests `--dir`, which init has.

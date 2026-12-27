@@ -40,7 +40,7 @@ use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 use super::auth;
-use super::client::{ApiError, Client, reword};
+use super::client::{ApiError, Client, reword, reword_locked};
 use super::config::CloudConfig;
 
 // ─── Wire types ───────────────────────────────────────────────────────────────
@@ -861,8 +861,7 @@ fn reauth_error(e: ApiError) -> anyhow::Error {
             "that master password — or that two-factor code — was not accepted. \
              Nothing has been changed.",
         ),
-        ApiError::Locked { .. } => reword(
-            code,
+        ApiError::Locked { .. } => reword_locked(
             "too many failed attempts, so this account is locked for a while. \
              Nothing has been changed.\n\
              \x20 The lock lifts on its own; it is shared with sign-in, so wait rather \
@@ -907,8 +906,7 @@ fn undo_error(e: ApiError) -> anyhow::Error {
              \x20 An undo is only available for a limited window after a change, and only \
              when the change kept one.",
         ),
-        ApiError::Locked { .. } => reword(
-            code,
+        ApiError::Locked { .. } => reword_locked(
             "too many failed attempts, so the undo is locked for a while. It lifts on its \
              own, and it is counted separately from sign-in.",
         ),

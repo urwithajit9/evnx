@@ -339,6 +339,14 @@ fn reason(error: &EvnxError) -> Option<&'static str> {
     }) {
         return Some("Vercel holds a newer value");
     }
+    // 14 is a conflict or a lock; a locked account has no version to be behind.
+    #[cfg(feature = "cloud")]
+    if error
+        .chain()
+        .is_some_and(|e| e.chain().any(crate::cloud::client::is_locked))
+    {
+        return Some("the account is locked");
+    }
     match error.exit_code() {
         10 => return Some("nobody is signed in"),
         11 => return Some("the server refused access"),

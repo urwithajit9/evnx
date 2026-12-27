@@ -4529,111 +4529,6 @@ pub struct RunArgs {
     pub command: Vec<String>,
 }
 
-#[cfg(test)]
-mod tests {
-    /// RUST-16: `Commands` is built and moved on the stack before any command
-    /// runs. A variant with many inline fields made the whole enum large (it was
-    /// the Windows debug stack problem's most visible suspect), so the big ones
-    /// are boxed; this keeps a new one from undoing that.
-    #[test]
-    fn commands_enum_stays_small() {
-        let size = std::mem::size_of::<super::Commands>();
-        assert!(
-            size <= 128,
-            "size_of::<Commands>() is {size}; box the new variant"
-        );
-    }
-
-    use super::*;
-    use clap::CommandFactory;
-
-    /// F14-7: `vault share` takes `--user` as well as `--with`, as `role` and
-    /// `revoke` do, and both spellings parse to the same recipient.
-    #[cfg(feature = "cloud")]
-    #[test]
-    fn vault_share_takes_user_and_with() {
-        for flag in ["--user", "--with"] {
-            let cli =
-                Cli::try_parse_from(["evnx", "vault", "share", "app", flag, "bob@example.com"])
-                    .unwrap_or_else(|e| panic!("{flag}: {e}"));
-            match cli.command {
-                Commands::Vault {
-                    command: VaultCommands::Share { with, .. },
-                    ..
-                } => assert_eq!(with, "bob@example.com", "{flag}"),
-                other => panic!("{flag}: {other:?}"),
-            }
-        }
-    }
-
-    /// Build the entire command tree and run clap's own consistency checks.
-    ///
-    /// clap validates argument definitions with debug assertions that fire when
-    /// the parser is *constructed*, not when the crate is compiled. So a
-    /// duplicated short flag, a bad default, or a conflicting group compiles
-    /// cleanly, passes clippy, passes every other test — and then panics for the
-    /// user on their first invocation.
-    ///
-    /// That is exactly what happened: `--vault -V` collided with clap's
-    /// auto-generated `--version`, and nothing caught it until the command was
-    /// actually run. This test builds the tree so the next one fails here.
-    /// Every command describes itself, and no two siblings describe themselves
-    /// the same way.
-    ///
-    /// This exists because of a real mistake that every other gate missed. A
-    /// variant was inserted between a doc comment and the variant that comment
-    /// belonged to, so `rotate-master-password` inherited "Delete your account
-    /// and everything only you can reach" and `delete-account` was left blank.
-    /// It compiled, passed clippy, passed 663 tests and `debug_assert()` — and
-    /// `evnx auth --help` told people the wrong thing about the most destructive
-    /// command in the tool. Nothing but running it would have shown it, so this
-    /// runs it.
-    #[test]
-    fn every_command_describes_itself_distinctly() {
-        fn walk(cmd: &clap::Command, path: &str) {
-            let mut seen: std::collections::HashMap<String, String> = Default::default();
-            for sub in cmd.get_subcommands() {
-                let name = sub.get_name();
-                let here = if path.is_empty() {
-                    name.to_string()
-                } else {
-                    format!("{path} {name}")
-                };
-
-                // `help` is clap's own, and carries no description of ours.
-                if name == "help" {
-                    continue;
-                }
-
-                let about = sub
-                    .get_about()
-                    .map(|a| a.to_string())
-                    .unwrap_or_default()
-                    .trim()
-                    .to_string();
-                assert!(
-                    !about.is_empty(),
-                    "`evnx {here}` has no description — a doc comment is probably \
-                     attached to the wrong variant"
-                );
-                if let Some(other) = seen.insert(about.clone(), here.clone()) {
-                    panic!(
-                        "`evnx {here}` and `evnx {other}` share a description ({about:?}), \
-                         which means one of them has the other's doc comment"
-                    );
-                }
-                walk(sub, &here);
-            }
-        }
-        walk(&Cli::command(), "");
-    }
-
-    #[test]
-    fn cli_definition_is_valid() {
-        Cli::command().debug_assert();
-    }
-}
-
 /// `evnx scan` subcommands (C6; `hook` follows in C9).
 #[derive(Subcommand, Debug)]
 pub enum ScanAction {
@@ -4982,5 +4877,110 @@ fn parse_mode(s: &str) -> Result<u32, String> {
         _ => Err(format!(
             "'{s}' is not a file mode; use octal digits such as 0600 or 0640"
         )),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// RUST-16: `Commands` is built and moved on the stack before any command
+    /// runs. A variant with many inline fields made the whole enum large (it was
+    /// the Windows debug stack problem's most visible suspect), so the big ones
+    /// are boxed; this keeps a new one from undoing that.
+    #[test]
+    fn commands_enum_stays_small() {
+        let size = std::mem::size_of::<super::Commands>();
+        assert!(
+            size <= 128,
+            "size_of::<Commands>() is {size}; box the new variant"
+        );
+    }
+
+    use super::*;
+    use clap::CommandFactory;
+
+    /// F14-7: `vault share` takes `--user` as well as `--with`, as `role` and
+    /// `revoke` do, and both spellings parse to the same recipient.
+    #[cfg(feature = "cloud")]
+    #[test]
+    fn vault_share_takes_user_and_with() {
+        for flag in ["--user", "--with"] {
+            let cli =
+                Cli::try_parse_from(["evnx", "vault", "share", "app", flag, "bob@example.com"])
+                    .unwrap_or_else(|e| panic!("{flag}: {e}"));
+            match cli.command {
+                Commands::Vault {
+                    command: VaultCommands::Share { with, .. },
+                    ..
+                } => assert_eq!(with, "bob@example.com", "{flag}"),
+                other => panic!("{flag}: {other:?}"),
+            }
+        }
+    }
+
+    /// Build the entire command tree and run clap's own consistency checks.
+    ///
+    /// clap validates argument definitions with debug assertions that fire when
+    /// the parser is *constructed*, not when the crate is compiled. So a
+    /// duplicated short flag, a bad default, or a conflicting group compiles
+    /// cleanly, passes clippy, passes every other test — and then panics for the
+    /// user on their first invocation.
+    ///
+    /// That is exactly what happened: `--vault -V` collided with clap's
+    /// auto-generated `--version`, and nothing caught it until the command was
+    /// actually run. This test builds the tree so the next one fails here.
+    /// Every command describes itself, and no two siblings describe themselves
+    /// the same way.
+    ///
+    /// This exists because of a real mistake that every other gate missed. A
+    /// variant was inserted between a doc comment and the variant that comment
+    /// belonged to, so `rotate-master-password` inherited "Delete your account
+    /// and everything only you can reach" and `delete-account` was left blank.
+    /// It compiled, passed clippy, passed 663 tests and `debug_assert()` — and
+    /// `evnx auth --help` told people the wrong thing about the most destructive
+    /// command in the tool. Nothing but running it would have shown it, so this
+    /// runs it.
+    #[test]
+    fn every_command_describes_itself_distinctly() {
+        fn walk(cmd: &clap::Command, path: &str) {
+            let mut seen: std::collections::HashMap<String, String> = Default::default();
+            for sub in cmd.get_subcommands() {
+                let name = sub.get_name();
+                let here = if path.is_empty() {
+                    name.to_string()
+                } else {
+                    format!("{path} {name}")
+                };
+
+                // `help` is clap's own, and carries no description of ours.
+                if name == "help" {
+                    continue;
+                }
+
+                let about = sub
+                    .get_about()
+                    .map(|a| a.to_string())
+                    .unwrap_or_default()
+                    .trim()
+                    .to_string();
+                assert!(
+                    !about.is_empty(),
+                    "`evnx {here}` has no description — a doc comment is probably \
+                     attached to the wrong variant"
+                );
+                if let Some(other) = seen.insert(about.clone(), here.clone()) {
+                    panic!(
+                        "`evnx {here}` and `evnx {other}` share a description ({about:?}), \
+                         which means one of them has the other's doc comment"
+                    );
+                }
+                walk(sub, &here);
+            }
+        }
+        walk(&Cli::command(), "");
+    }
+
+    #[test]
+    fn cli_definition_is_valid() {
+        Cli::command().debug_assert();
     }
 }
