@@ -115,8 +115,23 @@ listed under **Changed**.
   changes (exit N)". Help text rewritten (modes, `--dir`, `--yes`,
   `--force`, `--dry-run`, exit 4).
 
+- **`evnx sync` copies safe defaults into the template:** a whole number (up to
+  12 digits), `true` or `false`, and any value the contract marks
+  `secret = false`. They became `0`, `false` or `YOUR_VALUE_HERE`. The run names
+  each one. Never copied: a name with `secret = true`, a debug switch, a number
+  under a password, secret or PIN name, and any value `evnx scan` would report.
+  ⚠️ A secret made only of digits under another name is copied: mark it
+  `secret = true`.
+
 ### Fixed
 
+- **`evnx sync`** fills a `# NAME=` line of the template where it stands. It
+  added the name a second time at the end.
+- **`init --from-source`** no longer proposes a name the template lists as
+  `# NAME=` (an optional setting).
+- **`evnx add service ""`** and the like say that no id was given, exit 2.
+  `add framework ""` crashed, and `add service ""` said "Nothing to add" with
+  exit 0.
 - **`evnx set`** with no terminal: the command to copy keeps `--env`,
   `--env-name` and `--dir`. It left them out, so it changed the default file.
 - **`cloud unlink` and `cloud link OTHER` drop `[cloud] file`.** It belongs to
@@ -157,6 +172,9 @@ listed under **Changed**.
 
 ### Security
 
+- **`evnx add` protects an existing `.env`.** When git would commit the env file
+  it writes to, `add` now adds evnx's `.env` rules to `.gitignore`, as it does
+  when it creates one. It wrote a `.gitignore` for the backup copy only.
 - serde_json 1.0.157 (RUSTSEC-2026-0649, -0650, -0659); pin-project-lite
   0.2.19 (0.2.16 was yanked).
 
