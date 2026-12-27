@@ -696,7 +696,11 @@ fn wp12_push_shrink_no_terminal_exit_4_and_names_only() {
     out.assert_code(4);
     let all = out.all();
     assert!(all.contains("removes 4 of 6 keys: C, D, E, F"), "{all}");
-    assert!(all.contains("--yes"), "{all}");
+    // CG-2: the command to copy pushes the same file, not the default one.
+    assert!(
+        all.contains("evnx cloud push --vault app/development --env .env --yes"),
+        "{all}"
+    );
     assert!(!all.contains(SECRET), "{all}");
     push_mock.assert();
 }
