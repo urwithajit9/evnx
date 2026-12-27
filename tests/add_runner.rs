@@ -42,14 +42,15 @@ fn a1_service_into_an_empty_folder() {
     assert!(p.read(".gitignore").contains(".env*"));
 }
 
-/// A2: an existing `.env` that git would commit gets a warning, once it is
-/// ignored the warning stops.
+/// A2: an existing `.env` that git would commit is protected, not only warned
+/// about (Fa05-a); the user's own rule is enough.
 #[test]
 fn a2_existing_env_and_the_gitignore_warning() {
     let p = Project::new().env("KEEP=1\n").git();
     run(p.path(), &["add", "service", "stripe", "--yes"])
         .assert_code(0)
-        .assert_contains("'.env' may contain secrets and is not in .gitignore");
+        .assert_contains("Created .gitignore with .env,")
+        .assert_not_contains("is not in .gitignore");
     assert!(p.read(".env").starts_with("KEEP=1\n"));
     std::fs::write(p.join(".gitignore"), ".env\n").unwrap();
     run(p.path(), &["add", "service", "redis", "--yes"])

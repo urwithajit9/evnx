@@ -139,6 +139,29 @@ pub struct Plan {
     /// The env file this run writes: `.env`, or `.env.<name>` from
     /// `--env-name` or `[defaults] env_name` (RM-17).
     pub env_file: String,
+    /// What `.gitignore` gains because this run writes an existing env file
+    /// that git would commit (Fa05-a), for the dry run and `--json`.
+    pub protects: Vec<String>,
+}
+
+/// The `.gitignore` entries a write to the existing env file of `plan` brings:
+/// none when git already leaves the file out of a commit, tracks it (a rule
+/// would not help), or there is no repository.
+///
+/// ⚠️ Fa05-a: `add` wrote a `.gitignore` for the `.bak` copy only, so the
+/// backup was protected and the `.env` it was made from was not.
+fn env_protection(output_path: &Path, plan: &Plan) -> Vec<String> {
+    use crate::core::gitignore;
+    let writes_existing = plan.env_exists && !plan.to_env.vars.is_empty();
+    if writes_existing
+        && plan.env_file.starts_with(".env")
+        && gitignore::in_work_tree(output_path)
+        && gitignore::exposure(output_path, &plan.env_file) == gitignore::Exposure::Unignored
+    {
+        gitignore::pending_entries(output_path)
+    } else {
+        Vec::new()
+    }
 }
 
 impl Plan {
@@ -501,6 +524,12 @@ pub fn apply_files(
     if write_env {
         let addition = render(&plan.to_env)?;
         let existing = if env_path.exists() {
+            // Before the backup, whose own entries go to `.gitignore` too.
+            if !env_protection(output_path, plan).is_empty() {
+                if let Some(line) = crate::commands::init::shared::update_gitignore(output_path)? {
+                    crate::utils::ui::say(line);
+                }
+            }
             read(&env_path)?
         } else {
             // Created now, 0600, by `write_private` below. `.gitignore` first,
@@ -723,6 +752,7 @@ pub fn confirm_and_apply(
     if let Some(values) = flow.values {
         keep_differing(output_path, &mut plan, values)?;
     }
+    plan.protects = env_protection(output_path, &plan);
     // For `--json`, worked out before the write, as `init` does (DQ-21): the
     // `.gitignore` entries a new `.env` brings, and the `[vars]` record.
     let extra = if mode.json {
@@ -906,6 +936,8 @@ fn json_doc(plan: &Plan, dry_run: bool, applied: &Applied, extra: &JsonExtra) ->
         n.sort_unstable();
         n
     }
+    let gitignore_written =
+        dry_run || applied.env_created || plan.create_env_file || !plan.protects.is_empty();
     serde_json::json!({
         "dry_run": dry_run,
         "written": !dry_run && !plan.is_empty(),
@@ -925,7 +957,7 @@ fn json_doc(plan: &Plan, dry_run: bool, applied: &Applied, extra: &JsonExtra) ->
         "env_created": applied.env_created,
         "env_committable": applied.env_committable,
         "template": plan.template.name,
-        "gitignore": if dry_run || applied.env_created || plan.create_env_file {
+        "gitignore": if gitignore_written {
             extra.gitignore.clone()
         } else {
             Vec::new()
@@ -939,7 +971,7 @@ fn json_doc(plan: &Plan, dry_run: bool, applied: &Applied, extra: &JsonExtra) ->
             "unchanged"
         },
         "gitignore_action": match (
-            dry_run || applied.env_created || plan.create_env_file,
+            gitignore_written,
             extra.gitignore.is_empty(),
             extra.gitignore_existed,
         ) {
@@ -952,7 +984,8 @@ fn json_doc(plan: &Plan, dry_run: bool, applied: &Applied, extra: &JsonExtra) ->
 
 /// The `--json` fields worked out before the write.
 pub struct JsonExtra {
-    /// What `.gitignore` gains if this run creates `.env`.
+    /// What `.gitignore` gains if this run creates `.env`, or writes one that
+    /// git would commit.
     gitignore: Vec<String>,
     contract: serde_json::Value,
     /// The template and `.gitignore` existed before this run.
@@ -967,7 +1000,7 @@ impl JsonExtra {
             gitignore: if creates_env {
                 crate::core::gitignore::pending_entries(output_path)
             } else {
-                Vec::new()
+                plan.protects.clone()
             },
             contract: crate::commands::spec::writeback::pending(output_path, &plan.recordable())?
                 .0
