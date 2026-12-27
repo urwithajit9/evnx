@@ -41,6 +41,7 @@ const BLUEPRINTS: &[&str] = &[
     "django_enterprise",
     "firebase_mobile",
     "content_marketing",
+    "ai_inference_modal",
 ];
 
 /// The project every scenario starts from: one variable in each file, `.env`

@@ -128,8 +128,14 @@ pub fn run(opts: Options) -> Result<()> {
         .map(|e| format!(" (kept by `{}`, {})", e.command, local_time(&e.time)))
         .unwrap_or_default();
     ui::say(format!("  {} ← {}{by}", file.display(), copy.display()));
-    let changes = name_changes(current.as_deref(), &old);
-    if changes.is_empty() {
+    // The contract holds no variables' values: its tables are not `NAME=` lines.
+    let contract = file.file_name() == Some(crate::core::config::PROJECT_FILE.as_ref());
+    let changes = if contract {
+        Vec::new()
+    } else {
+        name_changes(current.as_deref(), &old)
+    };
+    if changes.is_empty() && !contract {
         ui::say("    the same names and values".dimmed().to_string());
     }
     for line in &changes {

@@ -80,6 +80,18 @@ pub const REMOVE: CommandDoc = CommandDoc {
 Full guide: https://docs.evnx.dev/cli/commands/remove",
 };
 
+pub const RENAME: CommandDoc = CommandDoc {
+    command: "rename",
+    url: "https://docs.evnx.dev/cli/commands/rename",
+    description: "Renaming a variable in place, in one file or everywhere",
+    after_help: "Examples:
+  evnx rename OLD_KEY NEW_KEY                    in .env only
+  evnx rename OLD_KEY NEW_KEY --all --dry-run    every env file, the template and .evnx.toml: preview
+  evnx rename OLD_KEY NEW_KEY --all --code       and list the source lines that still say OLD_KEY
+
+Full guide: https://docs.evnx.dev/cli/commands/rename",
+};
+
 pub const VALIDATE: CommandDoc = CommandDoc {
     command: "validate",
     url: "https://docs.evnx.dev/cli/commands/validate",
@@ -97,7 +109,7 @@ pub const SCAN: CommandDoc = CommandDoc {
 What a folder walk reads:\n\
 \x20 every file, except .git, node_modules, target, dist and build, the\n\
 \x20 .env.example family, evnx's own files in .evnx/ (rule files, rules.lock,\n\
-\x20 the baseline, backups.json, platform state), editor swap files, binary\n\
+\x20 the baseline, backups.json, targets.json, platform state), editor swap files, binary\n\
 \x20 files (except PKCS#12 keystores, found by their content), and files over\n\
 \x20 1 MiB (--max-file-size). A file named on the command line is always read.\n\
 \x20 In a git repository, findings in files git ignores and does not track\n\
@@ -132,7 +144,7 @@ Rules, by the names [scan] disable takes (or by id: evnx scan -v --format json):
 \x20 Twilio API Key, SendGrid API Key, Mailgun API Key, DigitalOcean Token,\n\
 \x20 npm Access Token, PyPI API Token, Docker Hub Access Token,\n\
 \x20 Shopify Access Token, HashiCorp Vault Token, GitLab Personal Access Token,\n\
-\x20 Hugging Face Token, Heroku API Key, Sentry DSN, Sentry Auth Token,\n\
+\x20 Hugging Face Token, Modal Token Secret, Modal Token ID, Heroku API Key, Sentry DSN, Sentry Auth Token,\n\
 \x20 Linear API Key, Discord Bot Token, Telegram Bot Token, Slack Webhook URL,\n\
 \x20 Google OAuth Client Secret, GitLab Runner Authentication Token, GitLab\n\
 \x20 Deploy Token, GitLab Pipeline Trigger Token, Groq API Key, xAI API Key,\n\
@@ -547,6 +559,7 @@ pub const ALL: &[&CommandDoc] = &[
     &SPEC,
     &ADD,
     &REMOVE,
+    &RENAME,
     &SET,
     &GET,
     &VALIDATE,

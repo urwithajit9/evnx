@@ -112,8 +112,10 @@ fn spec(path: &[&str]) -> (Vec<u8>, bool) {
     let (mut codes, child): (Vec<u8>, bool) = match path {
         // ── local commands ──────────────────────────────────────────────
         ["init"] => (vec![0, 2, 4, EXIT_INTERRUPTED], false),
-        ["add", ..] | ["undo"] => (vec![0, 2, 4], false),
-        ["remove"] | ["sync"] | ["migrate"] => (vec![0, 1, 2, 4], false),
+        ["add", ..] | ["undo"] | ["rename"] => (vec![0, 2, 4], false),
+        ["remove"] | ["sync"] => (vec![0, 1, 2, 4], false),
+        // 10 and 130: `--to modal`, nobody signed in and Ctrl+C while sending.
+        ["migrate"] => (vec![0, 1, 2, 4, 10, EXIT_INTERRUPTED], false),
         // `set` asks before it replaces a value, and needs a value from stdin
         // or a prompt (4); `get` exits 1 for a name that is not there and 4
         // for a secret read without `--reveal`.
@@ -138,6 +140,8 @@ fn spec(path: &[&str]) -> (Vec<u8>, bool) {
         ["run"] => (vec![0, 2], true),
         // ── the platform (Vercel) ───────────────────────────────────────
         ["platform"] => (s(&[0, 1, 2, 4, 14], &[VERCEL]), false),
+        // Modal, through its own command: 10 when nobody is signed in.
+        ["platform", "status"] => (vec![0, 1, 2, 10], false),
         ["platform", "diff"] => (s(&[0, 1, 2], &[VERCEL]), false),
         ["platform", "pull"] => (s(&[0, 2, 4], &[VERCEL]), false),
         ["platform", "push"] => (s(&[0, 1, 2, 4, 14], &[VERCEL]), false),

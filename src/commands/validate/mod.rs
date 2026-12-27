@@ -836,6 +836,10 @@ pub fn run(opts: Options) -> Result<Verdict> {
             ));
             ui::say(format!("  undo: {}", backup.undo()));
             crate::core::safe_write::report(&written);
+            let targets = crate::core::config::load(Path::new("."))?.config.targets;
+            for hint in targets.push_hints(result.fixed.iter().map(|f| f.variable.as_str())) {
+                ui::say(format!("  {hint}"));
+            }
         }
     }
 

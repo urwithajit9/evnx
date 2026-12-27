@@ -18,6 +18,7 @@ Available blueprints:
   django_enterprise      Django Secure (Django + Postgres + RabbitMQ + Redis)
   firebase_mobile        App Backend (Node + Firebase)
   content_marketing      SEO Content Stack (Nuxt + S3 + Stripe)
+  ai_inference_modal     AI Inference on Modal (FastAPI + Hugging Face)
 
 evnx stopped before making changes (exit 2). Run one of the commands above.
 [exit 2]

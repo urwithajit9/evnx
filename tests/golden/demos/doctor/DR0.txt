@@ -20,7 +20,7 @@ Options:
       --fix
           Repair what can be repaired, instead of only reporting it.
           
-          Fixes are conservative and local: `.gitignore` gains the `.env` and `.env.*` entries `evnx init` writes, and every env file other users can read is set to 0600 — a symlinked one only when its target is inside the project. Every fix is checked again afterwards; one that did not work says "not fixed". Nothing is deleted, nothing is committed, and no file's contents are edited.
+          Fixes are conservative and local: `.gitignore` gains the `.env` and `.env.*` entries `evnx init` writes, and every env file other users can read is set to 0600 — a symlinked one only when its target is inside the project. Every fix is checked again afterwards; one that did not work says "not fixed". Nothing is deleted, nothing is committed, and no file's contents are edited (but see `--modal`).
           
           With `--all` it repairs the same things and nothing more: it never runs `validate --fix`.
 
@@ -31,6 +31,11 @@ Options:
           Also run `validate`, `sync --check` and `scan`, in one report.
           
           Each part is the command of that name with its defaults, read from this project's `.evnx.toml`. `validate` runs when there is an env file and either a template or a `[vars]` contract in `.evnx.toml` (a project with only the contract is still validated). `sync --check` looks both ways and is skipped, with a note, when there is no template. The verdict is the worst of the parts: 1 if any found something, 2 if any could not run. With `--format json`, the document has a `sections` object with `doctor`, `validate`, `sync` and `scan` (`run.schema_version` 2).
+
+      --modal
+          Also check the Modal app: settings read at import, secrets on a command line, `required_keys` and more (M001 to M009).
+          
+          Reads `app_file` under `[targets.modal]` in `.evnx.toml`, or every `*.py` in the project folder that imports `modal`. Contacts nothing. With `--fix` it adds `required_keys` to `Secret.from_name` calls that fit on one line, and changes nothing else in the file.
 
       --strict
           Count warnings as problems, so they affect the exit code.

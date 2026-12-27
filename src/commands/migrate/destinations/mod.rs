@@ -18,6 +18,7 @@ pub mod doppler;
 pub mod gcp;
 pub mod heroku;
 pub mod infisical;
+pub mod modal;
 pub mod railway;
 pub mod vercel;
 
@@ -170,6 +171,10 @@ pub fn flags_a_real_run_needs(slug: &str, args: &MigrateArgs) -> Vec<&'static st
         "gcp-secret-manager" | "gcp" => ("--project", args.project.is_some()),
         "azure-keyvault" | "azure" => ("--vault-name", args.vault_name.is_some()),
         "heroku" => ("--heroku-app", args.heroku_app.is_some()),
+        "modal" => (
+            "--modal-secret",
+            args.modal_secret.is_some() || !args.targets.modal_secrets().is_empty(),
+        ),
         _ => return Vec::new(),
     };
     if given { Vec::new() } else { vec![flag] }
@@ -345,6 +350,8 @@ pub fn get_destination(name: &str, args: &MigrateArgs) -> Result<Box<dyn Migrati
             )))
         }
 
+        "modal" => Ok(Box::new(modal::ModalDestination::new(args)?)),
+
         other => Err(anyhow!(
             "Unknown destination: '{}'. Run `evnx migrate` without --to to pick from the list.",
             other
@@ -352,12 +359,18 @@ pub fn get_destination(name: &str, args: &MigrateArgs) -> Result<Box<dyn Migrati
     }
 }
 
-/// Whether `slug` names the destination that uploads rather than prints —
+/// Whether `slug` names a destination that uploads rather than prints —
 /// asked before it is built, which may prompt (`--print-only`, I-111). The
 /// test `uploads_agrees_with_kind` keeps it in step with
 /// [`MigrationDestination::kind`].
 pub fn uploads(slug: &str) -> bool {
-    matches!(slug, "github-actions" | "github")
+    matches!(slug, "github-actions" | "github" | "modal")
+}
+
+/// Whether `slug` can print its commands: all but GitHub, whose uploads are
+/// encrypted requests. Modal does either.
+pub fn prints(slug: &str) -> bool {
+    !matches!(slug, "github-actions" | "github")
 }
 
 /// Ordered `(slug, display-label)` pairs used by the interactive picker in
@@ -385,6 +398,7 @@ pub fn available_destinations() -> &'static [(&'static str, &'static str)] {
         ),
         ("heroku", "heroku              — Heroku Config Vars"),
         ("railway", "railway             — Railway Variables"),
+        ("modal", "modal               — Modal Secrets"),
     ]
 }
 
@@ -435,7 +449,60 @@ mod tests {
             railway_project: None,
             railway_environment: None,
             railway_service: None,
+            modal_secret: Some("test-secret".into()),
+            modal_env: None,
+            modal_profile: None,
+            no_validate: false,
+            modal: Vec::new(),
+            targets: Default::default(),
+            spec: Default::default(),
+            validate_ignore: Vec::new(),
         }
+    }
+
+    #[test]
+    fn modal_f2_flags_win_over_the_target_and_a_typo_is_refused() {
+        #[derive(serde::Deserialize)]
+        struct W {
+            targets: crate::core::targets::Targets,
+        }
+        let w: W = toml::from_str(
+            "[targets.modal]\nsecret = \"app\"\nenvironment = \"main\"\ninclude = [\"A\"]\n\
+             [[targets.modal.extra]]\nsecret = \"app-hf\"\ninclude = [\"HF_TOKEN\"]\n",
+        )
+        .unwrap();
+        let args = |secret: Option<&str>| MigrateArgs {
+            modal_secret: secret.map(str::to_string),
+            targets: w.targets.clone(),
+            ..full_args()
+        };
+        assert_eq!(modal::resolve(&args(None)).unwrap().len(), 2);
+        let staged = MigrateArgs {
+            modal_env: Some("staging".into()),
+            include: Some(vec!["B".into()]),
+            ..args(Some("app"))
+        };
+        let got = modal::resolve(&staged).unwrap();
+        assert_eq!(got[0].label(), "app@staging");
+        assert!(got[0].holds("B") && !got[0].holds("A"));
+        // A typo must not send the whole .env to a new Secret.
+        let e = modal::resolve(&args(Some("ap"))).unwrap_err().to_string();
+        assert!(e.contains("app, app-hf"), "{e}");
+        // One flag cannot describe two Secrets.
+        let e = modal::resolve(&MigrateArgs {
+            include: Some(vec!["B".into()]),
+            ..args(None)
+        })
+        .unwrap_err()
+        .to_string();
+        assert!(e.contains("--modal-secret"), "{e}");
+        // D-K3: no name anywhere is an error that names the flag.
+        let none = MigrateArgs {
+            modal_secret: None,
+            ..full_args()
+        };
+        let e = modal::resolve(&none).unwrap_err().to_string();
+        assert!(e.contains("--modal-secret"), "{e}");
     }
 
     #[test]

@@ -37,6 +37,12 @@ pub enum PlatformError {
     )]
     InvalidToken,
 
+    /// The `modal` command has no usable token; its own words.
+    #[error(
+        "Modal: nobody is signed in. Run `modal setup`, or set MODAL_TOKEN_ID and MODAL_TOKEN_SECRET in CI.\n  modal said: {0}"
+    )]
+    ModalSignedOut(String),
+
     /// 403.
     #[error(
         "Vercel says this token may not read that (HTTP 403){}.\n  \
@@ -135,9 +141,10 @@ impl PlatformError {
     /// The process exit code this failure asks for, or `None` for the usual 2.
     pub fn exit_code(&self) -> Option<i32> {
         match self {
-            PlatformError::NoToken | PlatformError::Unauthorized | PlatformError::InvalidToken => {
-                Some(10)
-            }
+            PlatformError::NoToken
+            | PlatformError::Unauthorized
+            | PlatformError::InvalidToken
+            | PlatformError::ModalSignedOut(_) => Some(10),
             PlatformError::Forbidden { .. } => Some(11),
             PlatformError::Changed { .. } => Some(14),
             PlatformError::Transport { .. } => Some(13),

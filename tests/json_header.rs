@@ -39,6 +39,7 @@ const NETWORK: &[&str] = &[
     "cloud history",
     "cloud diff",
     "cloud audit",
+    "platform status", // needs the modal command
     "platform diff",
     "platform push",
     "update", // `update --check` asks GitHub; `update --list` is run below

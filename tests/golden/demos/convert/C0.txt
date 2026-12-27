@@ -177,7 +177,7 @@ Examples:
   # Interactive mode (opens the format selector)
   evnx convert
 
-convert writes a file; migrate prints a provider's own commands, or uploads to GitHub.
+convert writes a file; migrate prints a provider's own commands, or uploads to GitHub or Modal.
 
 Supported formats:
   Generic:        json, yaml, shell, dotenv

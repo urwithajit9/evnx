@@ -1068,11 +1068,11 @@ fn list_components_prints_the_whole_catalogue_once() {
     b.sort();
     assert_eq!(a, b, "catalogue and --list-components disagree");
     // 56 since 0.10.16: astro, hono, neon, turnstile, fly (IN-14, DQ-25);
-    // 58 since 0.16.2: nextauth, jwt (E2b).
+    // 59 since 0.16.2: nextauth, jwt (E2b), modal.
     assert_eq!(
         ids.len(),
-        58,
-        "catalogue size moved; update the docs that say 58"
+        59,
+        "catalogue size moved; update the docs that say 59"
     );
 }
 

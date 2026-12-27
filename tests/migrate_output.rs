@@ -417,7 +417,8 @@ fn t_mig_49_readme_migrate_examples_run() {
         if !line.starts_with("evnx migrate") || line.ends_with('\\') {
             continue;
         }
-        if line.contains("--to github ") {
+        // Modal's need its command: `tests/modal_target.rs`.
+        if line.contains("--to github ") || line.contains("--to modal ") {
             continue;
         }
         let line = line.split(" #").next().unwrap();

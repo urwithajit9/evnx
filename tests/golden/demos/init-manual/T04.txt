@@ -7,7 +7,7 @@ $ evnx init --list-components --yes  (output not shown)
   ok: F04-b: --yes is accepted with a listing (exit 0)
 
 $ bash -c 'evnx' init --list-components --json | jq -e '.components | length'
-58
+59
 [exit 0]
   ok: F04-a: --json is JSON (exit 0)
 

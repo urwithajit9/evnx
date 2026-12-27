@@ -37,7 +37,7 @@ T02() { scene T02; echo "Help"; logrun help.out "$EVNX" init --help; expect 0 "i
   check "nothing written" nothing; }
 
 T03() { scene T03; echo "--list-components"; logrun list.out "$EVNX" init --list-components; expect 0 "list"
-  check "58 components" bash -c "[ \$(grep -cE '^    [a-z_0-9]+ ' list.out) -eq 58 ]"
+  check "59 components" bash -c "[ \$(grep -cE '^    [a-z_0-9]+ ' list.out) -eq 59 ]"
   check "F03-a: points at --list-blueprints" grep -q 'evnx init --list-blueprints' list.out
   run "$EVNX" init --list-blueprints; expect 0 "E5: --list-blueprints"
   check "nothing written" nothing; }

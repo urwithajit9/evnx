@@ -93,6 +93,17 @@ pub struct MigrateArgs {
     pub railway_project: Option<String>,
     pub railway_environment: Option<String>,
     pub railway_service: Option<String>,
+    pub modal_secret: Option<String>,
+    pub modal_env: Option<String>,
+    pub modal_profile: Option<String>,
+    /// `--no-validate`: send to Modal without the checks.
+    pub no_validate: bool,
+    /// The Modal Secrets this run sends, once resolved ([`destinations::modal::resolve`]).
+    pub modal: Vec<crate::core::targets::ModalSecret>,
+    /// `[targets]`, `[vars]` and `[validate] ignore` from `.evnx.toml`.
+    pub targets: crate::core::targets::Targets,
+    pub spec: crate::core::spec::Spec,
+    pub validate_ignore: Vec<String>,
 }
 
 /// The flag combinations that cannot work for this source and destination,
@@ -108,17 +119,23 @@ fn check_combinations(args: &MigrateArgs, source: &str, destination: &str) -> Re
     }
     // I-111: `--print-only` is about printed commands. The one destination
     // that uploads prints none, so the flag could only be ignored there.
-    if args.print_only && destinations::uploads(destination) {
+    if args.print_only && !destinations::prints(destination) {
         return Err(usage(format!(
             "--print-only applies to destinations evnx prints commands for. \
              `{destination}` uploads; drop --print-only, or preview with --dry-run."
         )));
     }
-    if args.output.is_some() && destinations::uploads(destination) {
+    if args.output.is_some() && !destinations::prints(destination) {
         return Err(usage(format!(
             "--output applies to destinations evnx prints commands for. \
              `{destination}` uploads; drop --output, or preview with --dry-run."
         )));
+    }
+    if args.skip_existing && (args.print_only || args.output.is_some()) && destination == "modal" {
+        return Err(usage(
+            "--skip-existing needs evnx to look at Modal, and a printed script does not. \
+             Drop one of them.",
+        ));
     }
     // ⚠️ `--skip-existing` and `--overwrite` are about secrets that already
     // exist at the destination, which only a destination evnx actually talks to
@@ -138,11 +155,11 @@ fn check_combinations(args: &MigrateArgs, source: &str, destination: &str) -> Re
             _ => "--overwrite",
         };
         let only = if destination == "vercel" {
-            "Only `--to github` uploads, and it honours both. For `--to vercel`, \
+            "`--to github` and `--to modal` upload, and honour both. For `--to vercel`, \
              `--overwrite` adds `--force` to the printed commands; `evnx platform push` \
              talks to Vercel itself."
         } else {
-            "Only `--to github` uploads, and it honours both."
+            "`--to github` and `--to modal` upload, and honour both."
         };
         return Err(usage(format!(
             "{which} cannot apply to `{destination}`.\n\n\
@@ -158,7 +175,7 @@ fn check_combinations(args: &MigrateArgs, source: &str, destination: &str) -> Re
 
 // ─── Entry point ─────────────────────────────────────────────────────────────
 
-pub fn run(args: MigrateArgs) -> Result<Verdict> {
+pub fn run(mut args: MigrateArgs) -> Result<Verdict> {
     // I-267: the prefixes become part of every name, and a name is printed
     // into commands — gcp printed `gcloud secrets create X;touch PWNED;PORT`.
     // The rule convert's `--prefix` follows (I-263).
@@ -205,6 +222,9 @@ pub fn run(args: MigrateArgs) -> Result<Verdict> {
         None => select_destination()?,
     };
     check_combinations(&args, &source, &destination)?;
+    if destination == "modal" {
+        args.modal = destinations::modal::resolve(&args)?;
+    }
     // Before anything is built, so a refusal writes nothing.
     if let Some(path) = args.output.as_deref() {
         crate::commands::convert::check_output(&args.source_file, path, args.force)?;
@@ -213,7 +233,10 @@ pub fn run(args: MigrateArgs) -> Result<Verdict> {
     // ── Load secrets from source ──────────────────────────────────────────
     // I-103: the environment is read only with `--include` selecting from it.
     if source == "environment" {
-        crate::core::envsource::require_include(args.include.as_deref())?;
+        // Every Modal Secret with an `include` in .evnx.toml selects too.
+        if args.modal.is_empty() || args.modal.iter().any(|s| s.include.is_none()) {
+            crate::core::envsource::require_include(args.include.as_deref())?;
+        }
     }
     let raw = load_secrets(&source, &args.source_file, args.verbose)?;
 
@@ -245,6 +268,26 @@ pub fn run(args: MigrateArgs) -> Result<Verdict> {
              Check you are in the right directory, or point at another file \
              with --env. `evnx validate` will confirm what evnx can read."
         );
+    }
+
+    // ── Modal: check, then choose what [targets.modal] names ─────────────
+    if !args.modal.is_empty() {
+        if source != "environment" && !args.no_validate {
+            let problems = destinations::modal::problems(&args, &args.modal, &raw)?;
+            for p in &problems {
+                out.result(format!("  {} {p}", "✗".red()));
+            }
+            if !problems.is_empty() && !args.dry_run {
+                out.result(
+                    "\nNothing was sent. Fix these in the .env (`evnx validate` says how), \
+                     or pass --no-validate.",
+                );
+                return Ok(Verdict::Findings);
+            }
+        }
+        let sent = raw.keys().filter(|k| args.modal.iter().any(|s| s.holds(k)));
+        args.include = Some(sent.cloned().collect());
+        args.exclude = None;
     }
 
     // ── Filter and rename: the pipeline convert uses (A-12) ──────────────
@@ -305,10 +348,15 @@ pub fn run(args: MigrateArgs) -> Result<Verdict> {
         anyhow::bail!(
             "every one of the {} variable(s) in {} was filtered out, so \
              there is nothing to migrate.\n\n\
-             Check --include / --exclude: a pattern that matches nothing leaves \
+             Check --include / --exclude{}: a pattern that matches nothing leaves \
              the destination untouched.",
             raw.len(),
-            args.source_file
+            args.source_file,
+            if args.modal.is_empty() {
+                ""
+            } else {
+                " and [targets.modal]"
+            }
         );
     }
 
@@ -459,7 +507,7 @@ fn print_banner() {
     // search for `print_box`, which is what made the claim easy to make twice.
     ui::print_header(
         "evnx migrate",
-        Some("prints a provider's own commands, or uploads to GitHub"),
+        Some("prints a provider's own commands, or uploads to GitHub or Modal"),
     );
 }
 

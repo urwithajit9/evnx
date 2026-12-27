@@ -106,6 +106,7 @@ pub fn is_evnx_own_file(path: &Path) -> bool {
         || ends_with(&packs::lock_path(rules_dir))
         || ends_with(Path::new(super::suppress::DEFAULT_BASELINE))
         || ends_with(Path::new(crate::core::backups::REGISTRY))
+        || ends_with(Path::new(crate::core::pushes::REGISTRY))
         || ends_with(Path::new(crate::core::project::VERCEL_STATE))
 }
 

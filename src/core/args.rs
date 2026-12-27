@@ -36,6 +36,8 @@ pub enum Name {
     OrgSlug,
     /// A Google Cloud project ID (`convert --to gcp-secrets --project`).
     GcpProject,
+    /// A Modal Secret, environment or profile (modal 1.7.1, `name_utils.py`).
+    ModalName,
     /// A Kubernetes object name: a DNS subdomain (`convert --name`).
     K8sName,
     /// A Kubernetes namespace: a DNS label (`convert --namespace`).
@@ -67,6 +69,9 @@ impl Name {
             Name::GcpProject => {
                 "6–30 lowercase letters, digits and hyphens, starting with a letter and not \
                  ending with a hyphen (or a legacy `domain:project`)"
+            }
+            Name::ModalName => {
+                "1–64 letters, digits, dots, hyphens and underscores, not starting with a hyphen"
             }
             Name::K8sName => {
                 "up to 253 lowercase letters, digits, `-` and `.`, starting and ending with a \
@@ -152,6 +157,12 @@ impl Name {
                     && id
                         .chars()
                         .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+            }
+            Name::ModalName => {
+                (1..=64).contains(&n)
+                    && !s.starts_with('-')
+                    && s.chars()
+                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
             }
             Name::K8sName => dns_name(s, 253, true),
             Name::K8sNamespace => dns_name(s, 63, false),

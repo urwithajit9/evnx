@@ -196,6 +196,10 @@ fn cases() -> Vec<Case> {
         case("remove", 1, || (clean(), vec!["remove", "A", "--check"])),
         case("remove", 2, || (clean(), vec!["remove", "ZZZ", "--yes"])),
         case("remove", 4, || (clean(), vec!["remove", "A"])),
+        // rename
+        case("rename", 0, || (clean(), vec!["rename", "A", "B", "--yes"])),
+        case("rename", 2, || (clean(), vec!["rename", "Z", "B", "--yes"])),
+        case("rename", 4, || (clean(), vec!["rename", "A", "B"])),
         // set
         case("set", 0, || (clean(), vec!["set", "A=2", "--yes"])),
         case("set", 2, || (Project::new(), vec!["set", "A=2"])),
@@ -437,6 +441,7 @@ const LOCAL: &[&str] = &[
     "set",
     "get",
     "remove",
+    "rename",
     "validate",
     "sync",
     "diff",

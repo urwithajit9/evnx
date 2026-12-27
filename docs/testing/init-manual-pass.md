@@ -36,7 +36,7 @@ Expected results are for 0.16.2. The finding ids (F02-a …) refer to
 |---|---|---|---|
 | T01 | Setup | `evnx --version` | the version under test |
 | T02 | Help | `evnx init --help` | five ways to choose (menu, `--blueprint`, `--with`, `--detect`, `--from-source`); `--dir` "must exist"; exit codes 0, 2, 4, 130, 141. **By hand:** reads well at 80 columns |
-| T03 | List | `evnx init --list-components`, `evnx init --list-blueprints` | 58 components, aliases beside them, a pointer to `--list-blueprints`; each blueprint with its `--with` list; nothing written, also outside a project |
+| T03 | List | `evnx init --list-components`, `evnx init --list-blueprints` | 59 components, aliases beside them, a pointer to `--list-blueprints`; each blueprint with its `--with` list; nothing written, also outside a project |
 | T04 | List + flags | `--list-components --yes`; `--list-components --json \| jq .`; `--format json`; `--with nextjs`; `--blueprint t3_modern` | exit 0, 0 (valid JSON), 0, 2, 2 |
 | T05 | Menu | `evnx init` at a terminal; Esc; `q`; Ctrl+C | Blank preselected. Esc and `q`: "Aborted. Nothing was written.", exit 0. Ctrl+C: the same line, exit 130, cursor back. **By hand:** the menu clears cleanly |
 | T06 | Blank | `git init -q; evnx init` → Blank | `.env` 600, `.env.example`, `.gitignore` with `.env`, `.env~`, `.env.*` and the three `!.env*.…` lines, `.evnx.toml` with an empty `[vars]`; next steps name `.gitignore` in the commit step |

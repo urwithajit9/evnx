@@ -7,7 +7,7 @@ Error: --skip-existing cannot apply to `heroku`.
 
 evnx does not contact heroku — it prints the commands for you to run, so it cannot see which secrets are already there. Drop the flag, or pass the platform's own equivalent to the printed command.
 
-Only `--to github` uploads, and it honours both.
+`--to github` and `--to modal` upload, and honour both.
 [exit 2]
   ok: refused: evnx cannot see what already exists for a printing destination (exit 2)
 
@@ -17,7 +17,7 @@ Error: --overwrite cannot apply to `heroku`.
 
 evnx does not contact heroku — it prints the commands for you to run, so it cannot see which secrets are already there. Drop the flag, or pass the platform's own equivalent to the printed command.
 
-Only `--to github` uploads, and it honours both.
+`--to github` and `--to modal` upload, and honour both.
 [exit 2]
   ok: refused for the same reason (exit 2)
 

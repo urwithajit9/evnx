@@ -8,6 +8,7 @@ Local files:
   set          Set one variable in the env file, in place
   get          Print one variable's value, without sourcing the file
   remove       Remove variables from the env file, and the template and contract too [aliases: rm]
+  rename       Rename a variable where it stands, keeping its value and comments
   validate     Check .env against .env.example, find issues
   sync         Keep .env and .env.example in sync
   align        Give .env files the template's sections, comments and key order, keeping their values
@@ -20,7 +21,7 @@ Convert and run:
   convert      Transform `.env` files into multiple output formats
   template     Generate config files from templates
   run          Run a command with a `.env`'s variables in its environment
-  migrate      Move a .env into a secret manager: print the commands, or upload to GitHub
+  migrate      Move a .env into a secret manager: print the commands, or upload to GitHub or Modal
   parse        List what evnx reads from a `.env`: line, key and flags, never a value
   spec         Declare what each variable is: required, format, secret
   backup       Create encrypted backup of .env
