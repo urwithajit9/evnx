@@ -90,7 +90,25 @@ jobs:
         # ⚠️ `--no-fail-fast`: without it the first failing test binary stops the
         # run, so a push with two broken areas shows one of them, and the next
         # push shows the other. Every failure now shows in one run.
-        run: cargo test --all-features --no-fail-fast
+        #
+        # `-- --quiet`: a dot for a test that passed, the full report for one
+        # that failed, and each file's summary line. 4,000 "... ok" lines hid
+        # the one that mattered.
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo test --all-features --no-fail-fast -- --quiet 2>&1 | tee "$RUNNER_TEMP/tests.log"
+
+      # The names once more, last in the log and at the top of the run's page.
+      - name: Failed tests
+        if: failure()
+        shell: bash
+        run: |
+          log="$RUNNER_TEMP/tests.log"
+          [ -f "$log" ] || exit 0
+          sed -nE 's/^---- (.*) stdout ----.*$/\1/p' "$log" | sort -u | while read -r name; do
+            echo "::error title=Test failed (${{ runner.os }})::$name"
+          done
 
       # ⚠️ The demo runners again, with `sh` as bash (T3, Q1). Ubuntu's `sh` is
       # dash, so a scene that recorded dash's wording passed here and failed on
@@ -101,7 +119,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/sh-is-bash"
           ln -sf "$(command -v bash)" "$RUNNER_TEMP/sh-is-bash/sh"
-          PATH="$RUNNER_TEMP/sh-is-bash:$PATH" cargo test --all-features --no-fail-fast --test '*_runner'
+          PATH="$RUNNER_TEMP/sh-is-bash:$PATH" cargo test --all-features --no-fail-fast --test '*_runner' -- --quiet
 
   # ⛔ A **debug** build must start on Windows with nothing configured (RUST-16).
   #
