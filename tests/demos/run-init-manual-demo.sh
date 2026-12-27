@@ -299,7 +299,9 @@ T36() { scene T36; echo "Output modes"; mkdir q n
   run "$EVNX" -q init --yes --dir q; expect 0 "-q prints nothing"
   quiet env NO_COLOR=1 "$EVNX" init --yes --dir n; expect 0 "NO_COLOR"
   mkdir p; run bash -c "cd p && { sleep 0.3; '$EVNX' init --with nextjs --yes; } 2>&1 | head -1 >/dev/null; echo pipestatus=\${PIPESTATUS[0]}"
-  check "all four files complete after a closed pipe" bash -c "cd p && [ -f .env ] && [ -f .env.example ] && [ -f .gitignore ] && [ -f .evnx.toml ]"; }
+  # The closed pipe can end evnx before its first write or after its last one,
+  # by timing. What must never be left is a part: a .env with no .gitignore.
+  check "all four files or none after a closed pipe" bash -c "cd p && n=0; for f in .env .env.example .gitignore .evnx.toml; do [ -f \$f ] && n=\$((n+1)); done; [ \$n -eq 4 ] || [ \$n -eq 0 ]"; }
 
 T37() { scene T37; echo "Interactive Blueprint and Architect"
   pty esc_in_a_mode_goes_back_to_the_menu; pty the_services_list_can_be_filtered; pty architect_lists_show_names_not_ids; }

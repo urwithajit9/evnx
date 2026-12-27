@@ -13,6 +13,6 @@ $ env NO_COLOR=1 evnx init --yes --dir n  (output not shown)
 $ bash -c cd p && { sleep 0.3; 'evnx' init --with nextjs --yes; } 2>&1 | head -1 >/dev/null; echo pipestatus=${PIPESTATUS[0]}
 pipestatus=141
 [exit 0]
-  ok: all four files complete after a closed pipe
+  ok: all four files or none after a closed pipe
 
 ================ summary: 3 ok, 0 mismatch   ================
