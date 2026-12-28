@@ -8,7 +8,7 @@ $ evnx sync -y --direction reverse
 │   • REDIS_URL                                                                │
 └──────────────────────────────────────────────────────────────────────────────┘
 
-· Force mode: adding the template's values (placeholders where it has none), skipping prompts
+· --yes: adding the template's values (placeholders where it has none)
 ✓ Added 1 variable to .env
 [stderr]
 

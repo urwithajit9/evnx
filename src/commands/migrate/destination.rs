@@ -204,7 +204,10 @@ impl MigrationResult {
         // the false `✓ N uploaded` did not reach these counters.
         if dry_run {
             let covered = self.uploaded + self.skipped;
-            out.result(format!("  ·  {covered} secret(s) previewed"));
+            out.result(format!(
+                "  ·  {} previewed",
+                crate::utils::string::count(covered, "secret")
+            ));
             out.result(format!(
                 "     {}",
                 "dry run — nothing was uploaded and nothing was written".yellow()
@@ -223,7 +226,10 @@ impl MigrationResult {
                 out.result(format!("  ✓  {} uploaded", self.uploaded));
             }
             DestinationKind::EmitsCommands => {
-                out.result(format!("  ✓  {} command(s) generated", self.uploaded));
+                out.result(format!(
+                    "  ✓  {} generated",
+                    crate::utils::string::count(self.uploaded, "command")
+                ));
                 // With `--print-only` the commands went to stdout — a file,
                 // usually — and this line to stderr, so they are not "above".
                 let run = if out.to_file {

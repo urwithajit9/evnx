@@ -265,7 +265,7 @@ pub fn generate_preview(vars: &VarCollection) -> String {
         lines.push(format!("  Categories: {}", categories.join(", ")));
     }
 
-    // F15-c (0.16.2): the names, so the question can be answered. "4
+    // F15-c (0.17.0): the names, so the question can be answered. "4
     // variables / framework ×4" did not say which four, and a NextAuth secret
     // nobody wanted was only seen after the yes.
     let mut by_category: std::collections::BTreeMap<&str, Vec<&str>> = Default::default();

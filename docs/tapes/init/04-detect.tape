@@ -1,5 +1,5 @@
 # Render: vhs docs/tapes/init/04-detect.tape   (https://github.com/charmbracelet/vhs)
-# Needs evnx 0.16.2 or later on PATH. Writes 04-detect.gif beside this file.
+# Needs evnx 0.17.0 or later on PATH. Writes 04-detect.gif beside this file.
 Output docs/tapes/init/04-detect.gif
 Set Shell "bash"
 Set FontSize 18

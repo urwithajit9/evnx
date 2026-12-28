@@ -8,9 +8,12 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-Fixes from a manual pass over `evnx init` (39 scenarios), plus the init
-features the owner moved into 0.16.2. Several defaults change; each is
-listed under **Changed**.
+## [0.17.0] - 2026-12-28
+
+New: Modal support, `evnx rename`, `evnx spec set` and `evnx set --generate`.
+Also every fix from a manual pass over `evnx init` (39 scenarios). A minor
+release because of the new commands, and because several defaults change; each
+is listed under **Changed**. There was no 0.16.2.
 
 ### Added
 
@@ -123,8 +126,20 @@ listed under **Changed**.
   ⚠️ A secret made only of digits under another name is copied: mark it
   `secret = true`.
 
+- **`evnx migrate --to X`** reads the env file without asking where from, at a
+  terminal as in CI. A bare `evnx migrate` still asks.
+
 ### Fixed
 
+- **`evnx sync`** no longer crashes on a long path with non-English letters, and
+  the box around the names lines up when colours are on.
+- **`evnx set`** says "would change" while it is still asking, and the command
+  to copy keeps the size given to `--generate`.
+- **`evnx remove`** names only the places that still hold the value: git history
+  when a commit has the file, vault versions when a vault is linked, the `.bak`
+  copy as exposed only when git would take it.
+- Undo hints for `.evnx.toml` show a short path; `sync --yes` and `migrate`
+  messages reworded.
 - **`evnx sync`** fills a `# NAME=` line of the template where it stands. It
   added the name a second time at the end.
 - **`init --from-source`** no longer proposes a name the template lists as

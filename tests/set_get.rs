@@ -744,7 +744,8 @@ fn generate_over_a_real_value_needs_a_yes() {
     let out = run(p.path(), &["set", "DB_PASSWORD", "--generate"]);
     out.assert_code(4);
     assert!(
-        out.all().contains("evnx set DB_PASSWORD --generate --yes"),
+        out.all()
+            .contains("evnx set DB_PASSWORD --generate=32 --yes"),
         "{}",
         out.all()
     );

@@ -1,4 +1,4 @@
-//! Regressions for the `evnx init` 0.16.1 manual pass (plan 0.16.2, section E).
+//! Regressions for the `evnx init` 0.16.1 manual pass (plan 0.17.0, section E).
 //!
 //! Each test names the plan item and the finding it covers. They drive the
 //! binary with stdin closed, as a CI job or an agent would.
@@ -321,7 +321,7 @@ fn a_reincluded_env_is_not_reported_as_set_up() {
     );
 }
 
-// ── E5 (0.16.2): feature items, owner decision 2026-12-13 ─────────────
+// ── E5 (0.17.0): feature items, owner decision 2026-12-13 ─────────────
 
 /// F03-a, F12-e: the blueprints can be listed, with the components each
 /// stands for, and --list-components points at them.
@@ -458,7 +458,7 @@ fn from_source_infers_a_prefixed_name() {
     assert!(entry.contains("format = \"url\""), "{entry}");
 }
 
-// ── E6 (0.16.2): validate wording seen during the init pass ────────────
+// ── E6 (0.17.0): validate wording seen during the init pass ────────────
 
 /// F09-b: a project with nothing required says so.
 #[test]

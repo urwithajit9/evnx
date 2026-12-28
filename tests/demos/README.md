@@ -25,7 +25,7 @@ Linux only (bash, GNU tools, git; python3 and nc for a few scenes). The
 
 `run-init-manual-demo.sh` is different: it is not a training demo but the
 owner's manual pass over `evnx init` 0.16.1 (39 tests, T01-T38), replayed
-with the 0.16.2 behaviour checked (`cargo test --all-features --test
+with the 0.17.0 behaviour checked (`cargo test --all-features --test
 init_manual_runner`). Interactive steps are named, not replayed: they live in
 `tests/init_pty.rs`. The step-by-step checklist for a person is
 `docs/testing/init-manual-pass.md`.

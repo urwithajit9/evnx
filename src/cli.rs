@@ -482,7 +482,8 @@ pub struct MigrateOptions {
     // ── Source ────────────────────────────────────────────────────────────────
     /// Source system: `env-file` or `environment`
     ///
-    /// Without --from, evnx asks in a terminal and uses `env-file` without one.
+    /// Without --from it is `env-file`. Only a bare `evnx migrate` in a terminal,
+    /// with no `--to` either, asks.
     /// `environment` requires `--include`: a shell's or CI job's environment holds
     /// tokens you did not mean to send. evnx lists the names it will send.
     #[arg(long, value_enum)]
@@ -3456,7 +3457,7 @@ pub struct InitArgs {
 
     /// Make this folder a project of its own: write `.evnx.toml` here,
     /// even when the repository's root already has one, and take no
-    /// `[defaults]` from it. Since 0.16.2 this is what init does anyway for
+    /// `[defaults]` from it. This is what init does anyway for
     /// a folder without its own `.evnx.toml`; the flag is kept for scripts.
     #[arg(long)]
     pub here: bool,

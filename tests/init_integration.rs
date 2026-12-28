@@ -400,7 +400,7 @@ fn init_updates_gitignore() {
         gitignore.contains("# My project"),
         "The user's own comments should be preserved"
     );
-    // Was `.env` + `.env.local`, then `.env*`; since 0.16.2 `.env` and
+    // Was `.env` + `.env.local`, then `.env*`; since 0.17.0 `.env` and
     // `.env.*` (F06-b): every env file (`.env.production`) without `.envrc`.
     for rule in [".env", ".env~", ".env.*"] {
         assert!(
@@ -456,7 +456,7 @@ fn init_gitignores_every_env_file_but_not_the_template() {
     let gitignore = std::fs::read_to_string(dir.path().join(".gitignore")).unwrap();
     let rules: Vec<&str> = gitignore.lines().map(str::trim).collect();
 
-    // 0.16.2 (F06-b): `.env` and `.env.*`, not `.env*`, which hid `.envrc`.
+    // 0.17.0 (F06-b): `.env` and `.env.*`, not `.env*`, which hid `.envrc`.
     for rule in [".env", ".env~", ".env.*"] {
         assert!(rules.contains(&rule), "{rule}:\n{gitignore}");
     }
@@ -1068,7 +1068,7 @@ fn list_components_prints_the_whole_catalogue_once() {
     b.sort();
     assert_eq!(a, b, "catalogue and --list-components disagree");
     // 56 since 0.10.16: astro, hono, neon, turnstile, fly (IN-14, DQ-25);
-    // 59 since 0.16.2: nextauth, jwt (E2b), modal.
+    // 59 since 0.17.0: nextauth, jwt (E2b), modal.
     assert_eq!(
         ids.len(),
         59,
@@ -1185,7 +1185,7 @@ fn nothing_detected_says_so_and_writes_nothing() {
         "{stdout}"
     );
     assert!(!stdout.contains("0 components"), "{stdout}");
-    // 0.16.2 (F19-d, F25-b, owner 2026-12-14): nothing found writes nothing,
+    // 0.17.0 (F19-d, F25-b, owner 2026-12-14): nothing found writes nothing,
     // as --from-source does. Until then a template holding only the footer.
     assert!(stdout.contains("Nothing was written."), "{stdout}");
     for f in [".env.example", ".env", ".gitignore", ".evnx.toml"] {
@@ -1602,7 +1602,7 @@ fn a_gitignore_that_re_includes_env_is_reported() {
             .unwrap();
         assert!(out.status.success());
         let text = text_of(&out);
-        // The shared wording since 0.10.16 (utils::protect, E6); since 0.16.2
+        // The shared wording since 0.10.16 (utils::protect, E6); since 0.17.0
         // it names the line (E1a) and drops "still" (F35-b).
         assert!(
             text.contains("'.env' is not ignored: .gitignore line"),

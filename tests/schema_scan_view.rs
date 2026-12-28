@@ -155,7 +155,7 @@ fn every_secret_variable_has_an_entry_and_every_entry_a_variable() {
         "secret or public variables with no `scan` entry in schema.json: {missing:?}"
     );
 
-    // 0.16.2 E2a: a name the runner or platform sets itself (GITHUB_TOKEN) is
+    // 0.17.0 E2a: a name the runner or platform sets itself (GITHUB_TOKEN) is
     // no longer a variable, but a component's `note` names it and `scan`
     // still recognises it in a file.
     let notes = notes(&schema());

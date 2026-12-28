@@ -1,5 +1,5 @@
 # Render: vhs docs/tapes/init/03-architect.tape   (https://github.com/charmbracelet/vhs)
-# Needs evnx 0.16.2 or later on PATH. Writes 03-architect.gif beside this file.
+# Needs evnx 0.17.0 or later on PATH. Writes 03-architect.gif beside this file.
 Output docs/tapes/init/03-architect.gif
 Set Shell "bash"
 Set FontSize 18

@@ -95,7 +95,7 @@ pub fn list_blueprints() -> Vec<(&'static str, &'static str)> {
 /// the rule `--with` uses for components.
 /// The blueprint id `input` means: the id in any case (`T3_MODERN`), or the
 /// display name in any case, whole or up to its " (" (`T3 Turbo`). F12-a,
-/// F12-b (0.16.2): both were "Unknown blueprint", the first with no near match.
+/// F12-b (0.17.0): both were "Unknown blueprint", the first with no near match.
 pub fn resolve_blueprint(input: &str) -> Option<&'static str> {
     let wanted = input.trim().to_lowercase();
     if wanted.is_empty() {

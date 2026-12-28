@@ -398,7 +398,17 @@ pub fn run_with(opts: Options, before_commit: &mut dyn FnMut(usize, &Path)) -> R
             let name = p.path.file_name().unwrap_or_default().to_string_lossy();
             match gitignore::exposure(project, &name) {
                 Exposure::Tracked => tracked.push(p.label.clone()),
-                Exposure::Unignored => unignored.push(p.label.clone()),
+                // The copy is named only when git would take it too (T17-5).
+                Exposure::Unignored => {
+                    let copy = format!("{name}.bak");
+                    let both = !opts.no_backup
+                        && gitignore::exposure(project, &copy) == Exposure::Unignored;
+                    unignored.push(if both {
+                        format!("{} is not covered by .gitignore: it and its .bak copy could be committed", p.label)
+                    } else {
+                        format!("{} is not covered by .gitignore: it could be committed", p.label)
+                    });
+                }
                 Exposure::Protected => {}
             }
         }
@@ -515,29 +525,43 @@ pub fn run_with(opts: Options, before_commit: &mut dyn FnMut(usize, &Path)) -> R
     }
     // S-20: removal is not rotation. FLD-9: name the copies this run kept.
     let kept: Vec<&safe_write::Backup> = backups.iter().flatten().collect();
-    if kept.is_empty() {
-        ui::info(
-            "The value still exists in git history and older vault versions. \
-             Rotate it at the provider if it was ever real.",
-        );
+    // Only the places that apply (T17-6): it named git history and vault
+    // versions for a file no commit held, in a project with no vault.
+    let mut left: Vec<String> = kept.iter().map(|b| label(&b.to_string_lossy())).collect();
+    let touched: Vec<PathBuf> = changes
+        .iter()
+        .map(|c| &places[c.place_index])
+        .filter(|p| p.kind != Kind::Contract)
+        .map(|p| p.path.clone())
+        .collect();
+    if crate::core::gitignore::exposures(&touched)
+        .into_iter()
+        .flatten()
+        .any(|v| v.committed)
+    {
+        left.push("git history".to_string());
+    }
+    if cfg.cloud.vault.is_some() {
+        left.push("any vault version already pushed".to_string());
+    }
+    if left.is_empty() {
+        ui::info("Rotate the value at the provider if it was ever real.");
     } else {
-        let names: Vec<String> = kept.iter().map(|b| label(&b.to_string_lossy())).collect();
         ui::info(format!(
-            "The value still exists in {}, in git history and in older vault versions. \
-             Rotate it at the provider if it was ever real.",
-            names.join(", ")
+            "The value still exists in {}. Rotate it at the provider if it was ever real.",
+            left.join(", ")
         ));
-        for b in &kept {
-            ui::say(format!(
-                "  {}",
-                format!(
-                    "undo: {}   delete the copy: evnx undo --clear {}",
-                    b.undo(),
-                    b.file_shown()
-                )
-                .dimmed()
-            ));
-        }
+    }
+    for b in &kept {
+        ui::say(format!(
+            "  {}",
+            format!(
+                "undo: {}   delete the copy: evnx undo --clear {}",
+                b.undo(),
+                b.file_shown()
+            )
+            .dimmed()
+        ));
     }
     Ok(())
 }
@@ -842,10 +866,8 @@ fn warn_after(required: &[&String], tracked: &[String], unignored: &[String]) {
             "{f} is tracked by git: the removed value stays in its history"
         ));
     }
-    for f in unignored {
-        ui::warning(format!(
-            "{f} is not covered by .gitignore: it and its .bak copy could be committed"
-        ));
+    for warning in unignored {
+        ui::warning(warning);
     }
 }
 

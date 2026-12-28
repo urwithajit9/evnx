@@ -63,7 +63,7 @@ Next steps:
   Docs: https://docs.evnx.dev/cli/commands/init
 [exit 0]
   ok: beside a direnv .envrc (exit 0)
-  ok: .envrc is not ignored (0.16.2 F06-b: .env and .env.*, not .env*)
+  ok: .envrc is not ignored (F06-b: .env and .env.*, not .env*)
   ok: nothing to say about .envrc (I-174's hint is for an old .env* block)
 
 ================ summary: 7 ok, 0 mismatch   ================

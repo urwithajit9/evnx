@@ -22,7 +22,7 @@
 //!
 //! No env file and no template is changed (WP-6 Q1, Q2). With no template,
 //! one is created from the env file's names, values replaced by
-//! placeholders (0.16.2, F29-a).
+//! placeholders (0.17.0, F29-a).
 
 use std::path::Path;
 
@@ -175,7 +175,7 @@ pub(crate) fn handle(target: &Target, opts: WriteOptions, found: &Found) -> Resu
         no_contract: target.no_contract,
         ..adopted
     };
-    // E5 (F29-a, 0.16.2): with no template, one is made from the env file's
+    // E5 (F29-a, 0.17.0): with no template, one is made from the env file's
     // names, values replaced as `evnx sync` replaces them (numbers become 0,
     // switches false, everything else a placeholder). A teammate cloning the
     // repository had nothing to copy from, and no [vars] were recorded.

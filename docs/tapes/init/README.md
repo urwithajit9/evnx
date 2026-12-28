@@ -2,7 +2,7 @@
 
 [VHS](https://github.com/charmbracelet/vhs) tapes for the docs and the README,
 one per flow the manual pass (`docs/testing/init-manual-pass.md`) walked by
-hand. Each starts in a new temporary git repository and needs evnx 0.16.2 or
+hand. Each starts in a new temporary git repository and needs evnx 0.17.0 or
 later on `PATH`.
 
 | Tape | Shows | Manual test |

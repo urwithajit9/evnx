@@ -304,7 +304,7 @@ fn init_here_writes_the_folders_own_config_inside_a_repository() {
     std::fs::create_dir_all(p.path().join("web")).unwrap();
     std::fs::write(p.path().join("web/.env.example"), "API_URL=\n").unwrap();
     support::run(&p.path().join("web"), &["init", "--yes"]).assert_code(0);
-    // 0.16.2 (E3): without --here too. The folder gets its own config and
+    // 0.17.0 (E3): without --here too. The folder gets its own config and
     // the root's is unchanged (F32-a); --here is kept for scripts.
     assert!(p.read("web/.evnx.toml").contains("API_URL"));
     assert_eq!(

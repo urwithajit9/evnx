@@ -241,7 +241,7 @@ fn is_ci_value(v: &str) -> bool {
 
 /// On Ctrl+C: show the cursor a prompt hid, print `message()` on stderr, and
 /// exit 130 (128 + SIGINT, what a shell reports for an interrupt). For `init`
-/// (0.16.2, F05-a). Installed once per process; a second call does nothing.
+/// (0.17.0, F05-a). Installed once per process; a second call does nothing.
 pub fn exit_on_interrupt(message: fn() -> &'static str) {
     use colored::Colorize;
     let _ = ctrlc::set_handler(move || {

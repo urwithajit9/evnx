@@ -18,7 +18,7 @@ Next steps:
   Docs: https://docs.evnx.dev/cli/commands/init
 [exit 0]
   ok: t3_modern (exit 0)
-  ok: 20 variables (0.16.2: NextAuth, runner and Vercel names left the stack)
+  ok: 20 variables (NextAuth, runner and Vercel names left the stack)
 
 $ evnx init --blueprint nope --yes
   config    .evnx.toml

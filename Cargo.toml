@@ -1,6 +1,6 @@
 [package]
 name        = "evnx"
-version     = "0.16.1"
+version     = "0.17.0"
 edition     = "2024"
 # Verified by building on it, not assumed: cargo +1.87.0 check passes for the
 # default feature set, --features cloud and --all-features. The floor comes from
@@ -90,7 +90,7 @@ indexmap = { version = "2.1", features = ["serde"] }
 # Interactive prompts
 dialoguer = "0.11"
 # Ctrl+C during init's questions: say "Aborted. Nothing was written." and
-# exit 130, as Esc and q say it (0.16.2, F05-a). dialoguer leaves SIGINT to
+# exit 130, as Esc and q say it (0.17.0, F05-a). dialoguer leaves SIGINT to
 # the default handler, which killed the process mid-menu without a word.
 ctrlc = "3"
 

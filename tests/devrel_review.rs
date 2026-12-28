@@ -1189,7 +1189,7 @@ fn f12_dry_run_does_not_claim_anything_was_done() {
     );
     // The count must reflect the three secrets, not zero.
     assert!(
-        text.contains("3 secret(s) previewed"),
+        text.contains("3 secrets previewed"),
         "the count must match what was previewed:\n{text}"
     );
 }
@@ -1277,7 +1277,7 @@ fn n1_what_init_generates_does_not_pass_validate_unfilled() {
         Some(1),
         "a generated .env full of unfilled credentials must not validate clean:\n{text}"
     );
-    // 0.16.2: NextAuth left the Next.js component (E2b), and PostgreSQL
+    // 0.17.0: NextAuth left the Next.js component (E2b), and PostgreSQL
     // requires DATABASE_URL, not its parts (E2e). The required URL with the
     // template's sample password is the error; DB_PASSWORD, now optional, is
     // still named, as a warning (E2h).
@@ -1591,7 +1591,7 @@ fn f10_flags_that_cannot_work_are_refused_not_ignored() {
     assert_eq!(out.status.code(), Some(0));
     let text = String::from_utf8_lossy(&out.stdout);
     assert!(
-        text.contains("1 secret(s) previewed"),
+        text.contains("1 secret previewed"),
         "the ninth destination's dry run reported 0 while previewing 1:\n{text}"
     );
 }

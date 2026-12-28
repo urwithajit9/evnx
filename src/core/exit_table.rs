@@ -82,7 +82,7 @@ pub const CODES: &[ExitRow] = &[
     ),
 ];
 
-/// Ctrl+C during `init`'s questions (0.16.2, F05-a): 128 + SIGINT, the code the
+/// Ctrl+C during `init`'s questions (0.17.0, F05-a): 128 + SIGINT, the code the
 /// shell reports for an interrupt.
 pub const EXIT_INTERRUPTED: u8 = 130;
 

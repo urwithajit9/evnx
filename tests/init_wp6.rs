@@ -51,7 +51,7 @@ fn init4_the_next_steps_say_what_the_contract_is() {
     let p = Project::new().git().example("PORT=8080\n");
     run(p.path(), &["init", "--yes"])
         .assert_code(0)
-        // 0.16.2 (F06-a): part of the commit step, not a step of its own.
+        // 0.17.0 (F06-a): part of the commit step, not a step of its own.
         .assert_contains("(the contract validate checks; --no-contract skips it)");
 }
 
@@ -174,7 +174,7 @@ fn spec3_without_vars_json_says_it_was_skipped() {
 }
 
 /// Adopting `.env.development` with no template said "Create one from it:
-/// evnx sync". Since 0.16.2 (F29-a) init creates the template itself, from
+/// evnx sync". Since 0.17.0 (F29-a) init creates the template itself, from
 /// the env file's names with placeholders, so nothing is left to run.
 #[test]
 fn adopting_with_no_template_creates_it() {

@@ -17,7 +17,7 @@ heroku config:set --app demo-app \
   PROD_PORT='8080'
 
 Summary:
-  ✓  2 command(s) generated
+  ✓  2 commands generated
      nothing has been uploaded — run the commands above
 
 Next steps:
@@ -95,7 +95,7 @@ heroku config:set --app demo-app \
   X='2'
 
 Summary:
-  ✓  1 command(s) generated
+  ✓  1 command generated
      nothing has been uploaded — run the commands above
 
 Next steps:

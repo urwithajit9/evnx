@@ -553,7 +553,7 @@ pub fn finish_line(
     pb: &indicatif::ProgressBar,
     message: impl Into<std::borrow::Cow<'static, str>>,
 ) {
-    // E6 (F09-c, 0.16.2): cleared and printed as a plain line. indicatif
+    // E6 (F09-c, 0.17.0): cleared and printed as a plain line. indicatif
     // drew the finished line padded with spaces to the terminal's width,
     // which came along when the output was copied.
     if pb.is_hidden() {
@@ -633,23 +633,39 @@ pub fn print_progress_inline(message: &str) {
 
 /// Calculate optimal box width based on content.
 fn calculate_box_width(title: &str, subtitle: Option<&str>) -> usize {
+    // Without colour codes: the box is as wide with colours as without.
     let title_len = title.len();
-    let subtitle_len = subtitle.map_or(0, |s| s.len());
+    let subtitle_len = subtitle.map_or(0, |s| crate::core::error::strip_ansi(s).len());
     let max_content = title_len.max(subtitle_len);
 
     // Start with base width, expand for content, clamp to limits
     (BOX_WIDTH + max_content.saturating_sub(30)).clamp(MIN_BOX_WIDTH, MAX_BOX_WIDTH)
 }
 
-/// Pad or truncate a string to fit within a width.
+/// Pad or truncate a string to `width` terminal columns.
+///
+/// ⚠️ Columns, not bytes (T17-1). A coloured name counted its colour codes, so
+/// the box's right edge moved in by nine columns; and a long line was cut at a
+/// byte, which panicked inside a non-ASCII character of a path.
 fn pad_or_truncate(s: &str, width: usize) -> String {
-    if s.len() >= width {
-        // Truncate with ellipsis if too long
-        format!("{}...", &s[..width.saturating_sub(3)])
-    } else {
-        // Pad with spaces to exact width
-        format!("{:<width$}", s, width = width)
+    use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+    let plain = crate::core::error::strip_ansi(s);
+    let columns = plain.width();
+    if columns < width {
+        return format!("{s}{}", " ".repeat(width - columns));
     }
+    // Cut without its colours: half a colour code would leak into the border.
+    let mut out = String::new();
+    let mut used = 0;
+    for c in plain.chars() {
+        let w = c.width().unwrap_or(0);
+        if used + w > width.saturating_sub(3) {
+            break;
+        }
+        out.push(c);
+        used += w;
+    }
+    format!("{out}...{}", " ".repeat(width.saturating_sub(used + 3)))
 }
 
 /// Check if color output should be enabled.
@@ -808,6 +824,25 @@ mod tests {
         assert_eq!(
             pad_or_truncate("this is a very long string that exceeds width", 20),
             "this is a very lo..."
+        );
+    }
+
+    /// T17-1: colour codes take no room, and a cut never lands inside a
+    /// character, however many bytes come before it.
+    #[test]
+    fn t17_1_the_box_counts_columns() {
+        let coloured = "\u{1b}[36mNAME\u{1b}[0m";
+        assert_eq!(pad_or_truncate(coloured, 10), format!("{coloured}      "));
+        for lead in ["", "a", "aa", "aaa"] {
+            let long = format!("{lead}{}", "é".repeat(40));
+            let cut = pad_or_truncate(&long, 20);
+            assert_eq!(cut.chars().count(), 20, "{cut}");
+            assert!(cut.ends_with("..."), "{cut}");
+        }
+        // Two columns each: 8 of them, one space to fill the odd column.
+        assert_eq!(
+            pad_or_truncate(&"世".repeat(20), 20),
+            format!("{}... ", "世".repeat(8))
         );
     }
 

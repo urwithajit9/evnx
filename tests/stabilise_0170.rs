@@ -1,5 +1,5 @@
-//! Fixes before 0.17.0: B2, B3 and B6a of the 0.16.2 plan, and Fa05-a and
-//! Fa10-a of the `evnx add` manual pass.
+//! Fixes before 0.17.0: B2, B3 and B6a of the 0.17.0 plan, and Fa05-a and
+//! Fa10-a of the `evnx add` manual pass, and the 0.17.0 test pass (T17).
 
 mod support;
 
@@ -139,4 +139,85 @@ fn fa10_a_blank_id_is_refused() {
             assert!(!p.path().join(".env.example").exists());
         }
     }
+}
+
+/// T17-1: a long path with non-ASCII letters crashed the "Variables to Add" box.
+#[test]
+fn t17_1_sync_with_a_long_accented_path() {
+    for lead in ["a", "aa", "aaa"] {
+        let dir = format!("{lead}{}", "é".repeat(40));
+        let p = Project::new()
+            .file(&format!("{dir}/.env"), "A=x\nB=y\n")
+            .file(&format!("{dir}/.env.example"), "A=\n");
+        let env = format!("{dir}/.env");
+        let example = format!("{dir}/.env.example");
+        run(
+            p.path(),
+            &[
+                "sync",
+                "--env",
+                &env,
+                "--example",
+                &example,
+                "--direction",
+                "forward",
+                "--dry-run",
+            ],
+        )
+        .assert_code(0)
+        .assert_contains("Variables to Add");
+    }
+}
+
+/// T17-3: nothing has changed while evnx is still asking, and the command to
+/// copy keeps the size.
+#[test]
+fn t17_3_a_proposed_value_is_not_called_changed() {
+    let p = Project::new().env("SESSION_SECRET=q7Zt2LmX9vKc4RbW8nYp\n");
+    run(p.path(), &["set", "SESSION_SECRET", "--generate=16"])
+        .assert_code(4)
+        .assert_contains("SESSION_SECRET  would change")
+        .assert_contains("evnx set SESSION_SECRET --generate=16 --yes")
+        .assert_not_contains("SESSION_SECRET  changed");
+}
+
+/// T17-4: `.evnx.toml` is named as the other files are.
+#[test]
+fn t17_4_the_undo_hint_is_short() {
+    let p = Project::new().file(".evnx.toml", "[vars.A]\nrequired = true\n");
+    run(p.path(), &["spec", "set", "A", "secret=true"])
+        .assert_code(0)
+        .assert_contains("undo: evnx undo .evnx.toml");
+}
+
+/// T17-5, T17-6: `remove` names only the places that hold the value.
+#[test]
+fn t17_6_remove_claims_only_what_is_true() {
+    let p = Project::new()
+        .env("KEEP=1\nOLD=2\n")
+        .private(".env")
+        .file(".gitignore", "*.bak\n.evnx/\n");
+    git(&p, &["init", "-q"]);
+    run(p.path(), &["remove", "OLD", "--yes"])
+        .assert_code(0)
+        .assert_contains("not covered by .gitignore: it could be committed")
+        .assert_contains("The value still exists in ./.env.bak. Rotate")
+        .assert_not_contains("git history")
+        .assert_not_contains("vault");
+    git(&p, &["add", "-f", ".env"]);
+    git(
+        &p,
+        &[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@example.com",
+            "commit",
+            "-qm",
+            "x",
+        ],
+    );
+    run(p.path(), &["remove", "KEEP", "--yes"])
+        .assert_code(0)
+        .assert_contains("git history");
 }
