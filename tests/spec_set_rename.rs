@@ -151,3 +151,16 @@ fn dogf6_a_name_that_is_there_needs_force() {
     assert!(out.stderr.contains("different values"), "{}", out.stderr);
     assert_eq!(p.read(".env"), "B=2\n");
 }
+
+#[test]
+fn t17_11_a_new_name_that_starts_with_a_digit_is_refused() {
+    let p = Project::new().git().env("DB_URL=x\n1OLD=y\n");
+    let out = run(p.path(), &["rename", "DB_URL", "1BAD", "--yes"]);
+    out.assert_code(2);
+    out.assert_contains("starts with a digit");
+    assert!(p.read(".env").contains("DB_URL=x"));
+
+    // Away from such a name is the repair, so it still works.
+    run(p.path(), &["rename", "1OLD", "OLD", "--yes"]).assert_code(0);
+    assert!(p.read(".env").contains("\nOLD=y"));
+}

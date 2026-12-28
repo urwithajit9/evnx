@@ -49,6 +49,10 @@ pub fn run(opts: Options) -> Result<()> {
             bail!("'{n}' is not a variable name (for example PORT or DATABASE_URL)");
         }
     }
+    // Only the new name: `1BAD` may be there already, and this is the way out.
+    if new.starts_with(|c: char| c.is_ascii_digit()) {
+        bail!("'{new}' starts with a digit, so a shell cannot use it. Start it with a letter or _");
+    }
     if old == new {
         bail!("both names are {old}: nothing to rename");
     }
