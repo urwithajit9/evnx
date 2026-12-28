@@ -394,7 +394,14 @@ pub const AUTH: CommandDoc = CommandDoc {
     command: "auth",
     url: "https://docs.evnx.dev/cli/commands/auth",
     description: "Account registration and sign-in",
-    after_help: "Full guide: https://docs.evnx.dev/cli/commands/auth",
+    after_help: "Two accounts on one machine: give each its own folder.
+  EVNX_CONFIG_DIR=~/.config/evnx-work evnx auth login
+  EVNX_CONFIG_DIR=~/.config/evnx-work evnx cloud push
+Set it on every command for that account, or export it in that shell: without
+it, evnx uses the default folder and its login. The folder also holds
+config.toml and your personal scan rules, so a new one starts without them.
+
+Full guide: https://docs.evnx.dev/cli/commands/auth",
 };
 
 pub const VAULT: CommandDoc = CommandDoc {

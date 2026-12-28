@@ -8,6 +8,11 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **`evnx auth --help`** says how to keep two accounts on one machine: give each
+  its own folder with `EVNX_CONFIG_DIR`. It was in the README only.
+
 ## [0.17.0] - 2026-12-28
 
 New: Modal support, `evnx rename`, `evnx spec set` and `evnx set --generate`.
