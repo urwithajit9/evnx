@@ -955,9 +955,9 @@ pub fn check_public_secrets(
                         Severity::Warning,
                         IssueType::ContractSecretMismatch,
                         format!(
-                            "{name} is declared `secret = false`, but its value looks like                              a secret key, and {tool} ships it in the browser bundle"
+                            "{name} is declared `secret = false`, but its value looks like a secret key, and {tool} ships it in the browser bundle"
                         ),
-                        "Check the value: if it is a secret key, rotate it and keep it on                          the server; if it is public, keep `secret = false`",
+                        "Check the value: if it is a secret key, rotate it and keep it on the server; if it is public, keep `secret = false`",
                     )
                 });
             }
@@ -967,22 +967,22 @@ pub fn check_public_secrets(
                 }
                 let message = if declared == Some(true) {
                     format!(
-                        "{name} is declared `secret = true` in the contract, but sits under                          {prefix}, which {tool} ships in the browser bundle — anyone who                          loads the site can read it"
+                        "{name} is declared `secret = true` in the contract, but sits under {prefix}, which {tool} ships in the browser bundle — anyone who loads the site can read it"
                     )
                 } else if names_a_public_value(name) {
                     format!(
-                        "{name} looks like a secret key under a publishable name, and                          {prefix} makes {tool} ship it in the browser bundle — anyone who                          loads the site can read it"
+                        "{name} looks like a secret key under a publishable name, and {prefix} makes {tool} ship it in the browser bundle — anyone who loads the site can read it"
                     )
                 } else {
                     format!(
-                        "{name} holds a secret under {prefix}, which {tool} ships in the                          browser bundle — anyone who loads the site can read it"
+                        "{name} holds a secret under {prefix}, which {tool} ships in the browser bundle — anyone who loads the site can read it"
                     )
                 };
                 return Some(issue(
                     Severity::Error,
                     IssueType::PublicSecret,
                     message,
-                    "Rotate the value where it is issued, and read it on the server                      under a name without the public prefix",
+                    "Rotate the value where it is issued, and read it on the server under a name without the public prefix",
                 ));
             }
             if skip_name || public || !secret_like_public_name(name, prefix) {
@@ -992,9 +992,9 @@ pub fn check_public_secrets(
                 Severity::Warning,
                 IssueType::PublicSecretName,
                 format!(
-                    "{name} is named like a secret under {prefix}, which {tool} ships in                      the browser bundle — whatever value it gets, anyone who loads the                      site can read it"
+                    "{name} is named like a secret under {prefix}, which {tool} ships in the browser bundle — whatever value it gets, anyone who loads the site can read it"
                 ),
-                "Keep the secret on the server under a name without the public                  prefix; a value meant to be public is better named without                  SECRET, PASSWORD, PRIVATE, TOKEN or KEY",
+                "Keep the secret on the server under a name without the public prefix; a value meant to be public is better named without SECRET, PASSWORD, PRIVATE, TOKEN or KEY",
             ))
         })
         .collect()
