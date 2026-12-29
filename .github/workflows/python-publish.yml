@@ -8,10 +8,21 @@ on:
   push:
     tags:
       - "v*"          # v0.1.0  v1.2.3  v2.0.0-rc.1 …
-  workflow_dispatch:  # also allows manual trigger from GitHub UI for testing
+  # Publishes a tag that exists already, with this branch's workflow: for a
+  # release whose own run could not finish. Re-running that run would use the
+  # workflow as it was at the tag.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to build and publish, for example v0.17.0"
+        required: true
 
 permissions:
   contents: read
+
+env:
+  # The tag to build: the one pushed, or the one typed in.
+  TAG: ${{ inputs.tag || github.ref_name }}
 
 # ─────────────────────────────────────────────────────────────────────────────
 # BUILD JOBS — one per platform/arch combination.
@@ -26,9 +37,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
       - name: The tag, Cargo.toml and CHANGELOG.md name one version
-        if: github.ref_type == 'tag'
-        run: scripts/check-release-version.sh "$GITHUB_REF_NAME"
+        run: scripts/check-release-version.sh "$TAG"
 
   # ── Linux wheels (x86_64 + aarch64) via manylinux Docker ──────────────────
   linux:
@@ -45,6 +57,8 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
 
       # maturin-action handles:
       #   • installing the right Rust cross-compilation target
@@ -120,19 +134,20 @@ jobs:
           retention-days: 5
 
   # ── macOS wheels (Intel + Apple Silicon) ──────────────────────────────────
+  # One Intel machine builds both. GitHub often has no Apple Silicon runner free
+  # (v0.17.0: "The job was not acquired by Runner of type hosted", again and
+  # again), and publishing waits for every wheel. Xcode builds for either chip on
+  # either, and nothing here runs the arm64 binary.
+  # ⓘ GitHub retires its Intel runners in 2027; then this is `macos-latest`.
   macos:
-    name: macOS (${{ matrix.target }})
-    runs-on: macos-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        target:
-          - x86_64    # Intel Macs (also runs via Rosetta on Apple Silicon)
-          - aarch64   # Native Apple Silicon (M1/M2/M3)
+    name: macOS (Intel and Apple Silicon)
+    runs-on: macos-15-intel
 
     steps:
       - name: Checkout source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
 
       - name: Set up Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
@@ -161,10 +176,10 @@ jobs:
       #
       # ⓘ Comments live here, above `with:`. Nothing inside the scalar is a
       # comment, ever.
-      - name: Build wheel
+      - name: Build the Intel wheel
         uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1
         with:
-          target: ${{ matrix.target }}
+          target: x86_64
           args: >-
             --release
             --out dist
@@ -172,10 +187,39 @@ jobs:
             --strip
             --all-features
 
+      - name: Build the Apple Silicon wheel
+        uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1
+        with:
+          target: aarch64
+          args: >-
+            --release
+            --out dist
+            --find-interpreter
+            --strip
+            --all-features
+
+      # macOS kills an arm64 binary with no valid signature. The linker signs it
+      # and `--strip` runs after that, so check what is really in the wheel.
+      - name: Verify both wheels
+        shell: bash
+        run: |
+          set -euo pipefail
+          ls -l dist
+          for arch in x86_64 arm64; do
+            wheel=(dist/*_"$arch".whl)
+            [[ ${#wheel[@]} -eq 1 && -f ${wheel[0]} ]] || { echo "::error::expected one $arch wheel"; exit 1; }
+            unzip -q "${wheel[0]}" -d "/tmp/$arch"
+            bin=$(find "/tmp/$arch" -type f -name evnx)
+            [[ $(lipo -archs "$bin") == "$arch" ]] || { echo "::error::$bin is not $arch"; exit 1; }
+          done
+          codesign --verify --strict --verbose "$(find /tmp/arm64 -type f -name evnx)"
+          chmod +x "$(find /tmp/x86_64 -type f -name evnx)"
+          ./scripts/check-build-features.sh "$(find /tmp/x86_64 -type f -name evnx)"
+
       - name: Upload wheels
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: wheels-macos-${{ matrix.target }}
+          name: wheels-macos
           path: dist
           retention-days: 5
 
@@ -186,6 +230,8 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
 
       - name: Set up Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
@@ -241,6 +287,8 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
 
       - name: Build sdist
         uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1
@@ -262,9 +310,7 @@ jobs:
     name: Publish to PyPI
     runs-on: ubuntu-latest
     needs: [version, linux, macos, windows, sdist]   # wait for every build matrix
-    # Only publish on real version tags, not manual workflow_dispatch re-runs
-    # that might be triggered on a non-tag branch.
-    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    # Every job above builds `refs/tags/$TAG`, so only a tag can be published.
 
     # RM-27: trusted publishing. PyPI trades GitHub's OIDC token (hence
     # `id-token: write`) for a short-lived upload token; no stored secret. The
