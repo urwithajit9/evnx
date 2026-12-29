@@ -307,6 +307,12 @@ attest step may fail, and after 60 seconds a second one runs. A yellow warning,
 the second fork dry run lost two of seven builds to a Rekor read timeout
 (`error fetching tlog entry … network timeout`).
 
+**PyPI did not publish, and re-running its failed jobs does not help?** Actions →
+*Publish to PyPI* → **Run workflow**, branch `main`, and type the tag
+(`v0.17.0`). It builds that tag with the workflow on `main`, so a fix to the
+workflow reaches a release that is already tagged. A version that is on PyPI
+already fails at the last step and changes nothing.
+
 ⚠️ **An attest step failed twice** (Sigstore or GitHub's attestation API stayed
 down, or a permission was refused). That build job is red, so `release` never ran:
 **no GitHub Release, and nothing from Homebrew, Scoop, winget, ghcr, npm or
