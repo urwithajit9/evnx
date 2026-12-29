@@ -8,6 +8,18 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **`evnx auth --help`** says how to keep two accounts on one machine: give each
+  its own folder with `EVNX_CONFIG_DIR`. It was in the README only.
+
+### Fixed
+
+- `validate`'s messages about browser prefixes had long runs of spaces in the
+  middle of a sentence.
+- **`evnx rename`** refuses a new name that starts with a digit (exit 2): a shell
+  cannot use it. It was accepted, and `validate` warned afterwards.
+
 ## [0.17.0] - 2026-12-28
 
 New: Modal support, `evnx rename`, `evnx spec set` and `evnx set --generate`.

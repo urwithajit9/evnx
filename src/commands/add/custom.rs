@@ -340,12 +340,12 @@ fn prompt_loop(
                 // argument form takes it as it is.
                 let (key, _) = name.split_once('=').expect("contains checked");
                 crate::utils::ui::warning(format!(
-                    "Enter the name on its own — the value is the next prompt.\n                       Did you mean {}?",
+                    "Enter the name on its own — the value is the next prompt.\n  Did you mean {}?",
                     key.trim()
                 ));
             } else {
                 crate::utils::ui::warning(format!(
-                    "`{name}` is not a valid variable name.\n                       Names start with a letter or underscore and contain only \
+                    "`{name}` is not a valid variable name.\n  Names start with a letter or underscore and contain only \
                      letters, digits and underscores."
                 ));
             }

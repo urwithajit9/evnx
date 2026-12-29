@@ -78,6 +78,8 @@ fn validate_fails_a_secret_under_a_public_prefix() {
             msg.contains("browser bundle") && msg.contains(prefix),
             "{msg}"
         );
+        let fix = hits[0]["suggestion"].as_str().unwrap();
+        assert!(!msg.contains("  ") && !fix.contains("  "), "{msg}\n{fix}");
         assert!(
             !msg.contains(&stripe_key()),
             "the value must not be printed"

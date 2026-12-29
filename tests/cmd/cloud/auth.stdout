@@ -27,6 +27,13 @@ Options:
   -h, --help          Print help
   -V, --version       Print version
 
+Two accounts on one machine: give each its own folder.
+  EVNX_CONFIG_DIR=~/.config/evnx-work evnx auth login
+  EVNX_CONFIG_DIR=~/.config/evnx-work evnx cloud push
+Set it on every command for that account, or export it in that shell: without
+it, evnx uses the default folder and its login. The folder also holds
+config.toml and your personal scan rules, so a new one starts without them.
+
 Exit codes:
     0  Ran, nothing to report
     2  Could not run: usage, config, I/O, or refused before any change
