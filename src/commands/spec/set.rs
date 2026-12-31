@@ -206,16 +206,17 @@ fn apply(
         .map(|(k, v)| format!("{k} = {}\n", v.clone().decorated("", "")))
         .collect();
     // With no field left, the comments stay under the entry's header.
-    if !homeless.is_empty()
-        && let Some(header) = doc
+    if !homeless.is_empty() {
+        if let Some(header) = doc
             .get_mut("vars")
             .and_then(Item::as_table_like_mut)
             .and_then(|v| v.get_mut(name))
             .and_then(Item::as_table_mut)
-    {
-        header
-            .decor_mut()
-            .set_suffix(format!("\n{}", homeless.trim_end()));
+        {
+            header
+                .decor_mut()
+                .set_suffix(format!("\n{}", homeless.trim_end()));
+        }
     }
 
     let mut out = doc.to_string();
