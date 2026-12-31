@@ -1065,7 +1065,15 @@ fn bound_file_entry(toml: &Path, file: &Path) -> Result<String> {
     let root = toml.parent().unwrap_or(Path::new("."));
     // Canonical on both sides (a symlinked temp folder, `..`), through the
     // file's folder, since the file itself need not exist before a first pull.
-    let canon = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    // Nor need the folder: the part of it that exists is made canonical.
+    let canon = |p: &Path| {
+        p.ancestors()
+            .find_map(|a| {
+                let real = std::fs::canonicalize(a).ok()?;
+                Some(real.join(p.strip_prefix(a).ok()?))
+            })
+            .unwrap_or_else(|| p.to_path_buf())
+    };
     let name = file
         .file_name()
         .ok_or_else(|| anyhow!("--env {} names no file", file.display()))?;
@@ -1484,6 +1492,12 @@ mod env_file_tests {
         for good in [".env", "inside"] {
             refuse_outside(&root, &root.join(good)).expect(good);
         }
+        // Reached by another name (a link here, `RUNNER~1` on Windows), with the
+        // file's folder not made yet: still inside, and `..` still is not.
+        let alias = outer.path().join("alias");
+        std::os::unix::fs::symlink("app", &alias).unwrap();
+        refuse_outside(&alias, &alias.join("deploy/a/.env")).unwrap();
+        refuse_outside(&alias, &alias.join("missing/../../new")).unwrap_err();
     }
 
     fn project(files: &[&str]) -> TempDir {
