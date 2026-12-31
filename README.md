@@ -854,6 +854,7 @@ evnx platform diff --to vercel --strict    # a Secret on both sides counts as a 
 evnx platform push --to vercel --dry-run   # the plan; nothing is sent
 evnx platform push --to vercel             # create and update on Vercel, after asking
 evnx platform push --to vercel --target production --only-new --yes   # CI: new keys only
+evnx platform push --to vercel --yes --on-conflict skip    # CI: leave what changed on Vercel since the last pull
 evnx platform push --to vercel --prune     # also delete what only Vercel has (listed first, asks first)
 evnx platform push --to vercel --target staging            # a custom environment, by slug
 evnx platform push --to vercel --target preview --git-branch feature   # one preview branch
@@ -915,8 +916,19 @@ Vercel  acme/web  production        local  .env.production
   pruned. With `--git-branch`, only the branch's own entries are candidates.
 - **Lost updates:** `push` compares each variable it will change (or delete) with this
   environment's record in `.evnx/platform/vercel.json`, which holds one record per
-  project, team and environment. If Vercel changed it since your last `pull` or `push`,
-  nothing is written and the exit code is 14.
+  project, team and environment. The record is the `updatedAt` Vercel gives each
+  variable, never a value. evnx asks whether that time is still the one it recorded, not
+  which side is newer: a `.env` has one time for the whole file, and a checkout moves it.
+  If Vercel changed a variable since your last `pull` or `push`:
+  - **On a terminal** evnx names the variable and when it changed, and asks: stop (the
+    default), leave it and send the rest, or replace it with the file's value.
+  - **In CI** (`--yes`, no terminal, `--dry-run` or JSON output) nothing is written and the
+    exit code is 14, unless `--on-conflict` answers: `skip` leaves those variables and sends
+    the rest, `overwrite` replaces them, `stop` is the default. `--yes` alone never
+    replaces a change.
+  - **To take Vercel's value** of a Config, run `evnx platform pull --to vercel`. A
+    Secret's value is never returned by Vercel: ask whoever changed it, put it in the
+    file, and push with `overwrite`. A skipped variable is asked about again next time.
 - **Exit codes:** `diff` 0 no differences, 1 differences; `push` 0 done, 1 Vercel refused
   some variables, 4 declined, 14 changed on Vercel since the last pull; all: 2 could not
   run, 10 token refused (including a 403 that says the token is invalid), 11 forbidden, 13
@@ -1683,8 +1695,10 @@ jobs:
           curl -fsSL https://evnx.dev/install.sh | bash
           echo "$EVNX_INSTALL_DIR" >> "$GITHUB_PATH"
 
-      - name: Validate configuration
-        run: evnx validate --strict --format github
+      - name: Check the contract
+        # A checkout has no .env. To check real values too, write .env from
+        # your CI secrets first, then run: evnx validate --strict --format github
+        run: evnx spec check
 
       - name: Scan for secrets
         run: evnx scan --format sarif > scan-results.sarif
@@ -1708,7 +1722,7 @@ validate-env:
     - apk add --no-cache curl bash
     - curl -fsSL https://evnx.dev/install.sh | bash
   script:
-    - evnx validate --strict --format json
+    - evnx spec check       # a checkout has no .env; `evnx validate --strict` needs one
     - evnx scan --format json > scan.json
   artifacts:
     when: always          # keep the report when the scan fails the job

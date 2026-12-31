@@ -149,8 +149,9 @@ pub fn run(opts: Options) -> Result<Verdict> {
             n
         };
         eprintln!(
-            "✗ Not removed everywhere. Clear it with: evnx remove {} --all",
-            names.join(" ")
+            "✗ Not removed everywhere. Clear it with: evnx remove {} --all{}",
+            names.join(" "),
+            crate::core::shell::context(&opts.path, None, None)
         );
     }
     Ok(if clean {

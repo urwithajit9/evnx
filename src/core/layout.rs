@@ -115,6 +115,9 @@ pub enum LayoutError {
     /// a reader that expands top to bottom (evnx, Docker Compose) could no
     /// longer read `key`.
     BreaksReference { key: String, var: String },
+    /// Aligning would move `key` or `var` past the other, and `key`'s value,
+    /// which refers to `var`, would read differently.
+    ChangesValue { key: String, var: String },
     /// The file is not UTF-8 text.
     NotUtf8,
     /// A self-check on the result failed. A bug in evnx, not in the file.
@@ -154,6 +157,12 @@ impl fmt::Display for LayoutError {
                  could no longer be read; put {var} above {key} in the template, or write the \
                  value without it"
             ),
+            LayoutError::ChangesValue { key, var } => write!(
+                f,
+                "aligning would change the order of {var} and {key}, and with it the value of \
+                 {key}, which uses {var}; put them in the template in the order this file has, or \
+                 write the value without the reference"
+            ),
             LayoutError::NotUtf8 => write!(f, "not UTF-8 text"),
             LayoutError::Internal(what) => {
                 write!(f, "internal check failed ({what}); this is a bug in evnx")
@@ -171,6 +180,10 @@ fn reason(e: &ParseError) -> &'static str {
         ParseError::InvalidFormat { message, .. } => {
             if message.contains("'='") {
                 "not an assignment, comment or blank line (no '=')"
+            } else if message.contains("-----BEGIN") {
+                "a key or certificate over several lines needs quotes around it"
+            } else if message.contains("never closed") {
+                "the value could not be read"
             } else if message.contains("closing") {
                 "unexpected text after a closing quote"
             } else if message.contains("export") {
@@ -730,6 +743,49 @@ impl Reference {
                 .find(|e| e.span.line <= line && line <= e.span.end_line)
                 .map_or_else(String::new, |e| e.key.clone());
             return Err(vec![LayoutError::BreaksReference { key, var }]);
+        }
+
+        // Every value reads the same. A default (`${HOST:-x}`) or a bare
+        // `$HOST` is never a problem when `HOST` moves below it: the value
+        // changes instead. A value that could not be read before is left out.
+        let (was, now) = (
+            expanding.parse_document(&strip(target)),
+            expanding.parse_document(&strip(&plan.output)),
+        );
+        let unread: HashSet<usize> = was.problems.iter().map(|p| p.span.line).collect();
+        let now_vars = now.vars();
+        let same = |e: &super::parser::Entry| {
+            unread.contains(&e.span.line) || now_vars.get(&e.key) == Some(&e.value)
+        };
+        let changed: HashSet<&str> = was
+            .entries
+            .iter()
+            .filter(|e| !same(e))
+            .map(|e| e.key.as_str())
+            .collect();
+        // The first one in the new order: a later one can differ only because
+        // it reads this one.
+        if let Some(i) = now
+            .entries
+            .iter()
+            .position(|e| changed.contains(e.key.as_str()))
+        {
+            let e = &now.entries[i];
+            let key = e.key.clone();
+            let at = |doc: &super::parser::Document, k: &str| {
+                doc.entries.iter().position(|e| e.key == k)
+            };
+            let was_at = at(&was, &key);
+            let var = super::parser::references(e.raw.expose())
+                .into_iter()
+                .find(|v| {
+                    let (b, a) = (at(&was, v), at(&now, v));
+                    a.is_some() && (b < was_at) != (a < Some(i))
+                });
+            return match var {
+                Some(var) => Err(vec![LayoutError::ChangesValue { key, var }]),
+                None => fail("a value changed"),
+            };
         }
 
         // No comment is lost: every text appears at least as often as before.

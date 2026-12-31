@@ -62,12 +62,11 @@ pub fn history(json: bool) -> Result<()> {
         );
         return Ok(());
     }
-    let w = entries
+    let files: Vec<String> = entries
         .iter()
-        .map(|e| e.file.len())
-        .max()
-        .unwrap_or(4)
-        .max(4);
+        .map(|e| shown(&root, &e.file).display().to_string())
+        .collect();
+    let w = files.iter().map(String::len).max().unwrap_or(4).max(4);
     let c = entries
         .iter()
         .map(|e| e.command.len())
@@ -75,7 +74,7 @@ pub fn history(json: bool) -> Result<()> {
         .unwrap_or(7)
         .max(7);
     println!("  {:<w$}  {:<c$}  {:<16}  COPY", "FILE", "COMMAND", "WHEN");
-    for e in &entries {
+    for (e, file) in entries.iter().zip(&files) {
         let gone = if root.join(&e.backup).exists() {
             String::new()
         } else {
@@ -83,7 +82,7 @@ pub fn history(json: bool) -> Result<()> {
         };
         println!(
             "  {:<w$}  {:<c$}  {:<16}  {}{gone}",
-            e.file,
+            file,
             e.command,
             local_time(&e.time),
             e.backup
@@ -236,9 +235,12 @@ fn clear(root: &Path, opts: &Options) -> Result<()> {
     }
     if !opts.yes {
         if !crate::utils::term::can_prompt() {
-            return Err(verdict::stopped_needs_yes(
-                "deleting the copies needs a yes.\n  evnx undo --clear --yes".to_string(),
-            ));
+            let named = opts.file.as_deref().map_or(String::new(), |f| {
+                format!(" {}", crate::core::shell::word(f))
+            });
+            return Err(verdict::stopped_needs_yes(format!(
+                "deleting the copies needs a yes.\n  evnx undo --clear{named} --yes"
+            )));
         }
         let ok = crate::utils::prompt::yes_no()
             .with_prompt("Delete them? They cannot be put back afterwards.")
@@ -280,11 +282,15 @@ fn which(root: &Path, named: Option<&str>) -> Result<PathBuf> {
                 .to_string(),
         )),
         many => {
-            let files: Vec<&str> = many.iter().map(|e| e.file.as_str()).collect();
+            // As paths from here: registry names are from the registry's root.
+            let files: Vec<String> = many
+                .iter()
+                .map(|e| shown(root, &e.file).display().to_string())
+                .collect();
             Err(verdict::stopped(format!(
                 "copies of {} are kept; name the file to put back:\n  evnx undo {}",
                 files.join(", "),
-                files[0]
+                crate::core::shell::word(&files[0])
             )))
         }
     }
@@ -298,7 +304,12 @@ fn shown(root: &Path, name: &str) -> PathBuf {
         .unwrap_or_default();
     match root.strip_prefix(&here) {
         Ok(rest) => rest.join(name),
-        Err(_) => root.join(name),
+        Err(_) => {
+            let full = root.join(name);
+            full.strip_prefix(&here)
+                .map(Path::to_path_buf)
+                .unwrap_or(full)
+        }
     }
 }
 
@@ -309,13 +320,26 @@ fn entry_for(root: &Path, file: &Path) -> Option<Entry> {
 
 /// `+ NAME  back`, `- NAME  goes`, `~ NAME  value changes`: from `current`
 /// to `old`, by name.
+///
+/// In a file with lines the parser cannot read, text after the first of them
+/// may be part of a value: a name from there is listed only when it is
+/// [`nameable`](crate::core::parser::nameable), and a last line says so.
 fn name_changes(current: Option<&[u8]>, old: &[u8]) -> Vec<String> {
-    let read = |b: &[u8]| -> indexmap::IndexMap<String, crate::core::secret::Secret> {
+    let mut unread = 0;
+    let mut read = |b: &[u8]| -> indexmap::IndexMap<String, crate::core::secret::Secret> {
         let text = String::from_utf8_lossy(b);
         let doc = crate::commands::remove::edit::document(&text);
-        doc.entries.into_iter().map(|e| (e.key, e.value)).collect()
+        unread += doc.problems.len();
+        let first_bad = doc.problems.iter().map(|p| p.span.line).min();
+        doc.entries
+            .into_iter()
+            .filter(|e| {
+                first_bad.is_none_or(|n| e.span.line < n) || crate::core::parser::nameable(&e.key)
+            })
+            .map(|e| (e.key, e.value))
+            .collect()
     };
-    let now = current.map(read).unwrap_or_default();
+    let now = current.map(&mut read).unwrap_or_default();
     let then = read(old);
     let mut out = Vec::new();
     for (k, v) in &then {
@@ -327,6 +351,12 @@ fn name_changes(current: Option<&[u8]>, old: &[u8]) -> Vec<String> {
     }
     for k in now.keys().filter(|k| !then.contains_key(*k)) {
         out.push(format!("{} {k}  goes", "-".red()));
+    }
+    if unread > 0 {
+        let s = if unread == 1 { "" } else { "s" };
+        out.push(format!(
+            "{unread} place{s} evnx cannot read: this list may be incomplete"
+        ));
     }
     out
 }

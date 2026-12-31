@@ -17,7 +17,7 @@ use crate::core::pushes::{self, Drift};
 use crate::core::secret::Vars;
 use crate::core::targets::ModalSecret;
 use crate::core::verdict::{Verdict, usage};
-use crate::core::{Parser, config, modal, resolve};
+use crate::core::{Parser, config, modal};
 use crate::utils::ui;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -43,6 +43,9 @@ struct Row {
     file: Option<String>,
     #[serde(flatten)]
     drift: Drift,
+    /// The `--env`, `--modal-env` and `--modal-profile` of the suggested push.
+    #[serde(skip)]
+    push_flags: String,
 }
 
 pub fn run(args: &PlatformStatusArgs) -> Result<Verdict> {
@@ -100,7 +103,9 @@ fn row(here: &Path, args: &PlatformStatusArgs, s: &ModalSecret, there: &[String]
         pushed_at: push.as_ref().map(|p| p.pushed_at.clone()),
         file: None,
         drift: Drift::default(),
+        push_flags: String::new(),
     };
+    out.push_flags = push_flags(s, None);
     if !there.contains(&s.secret) {
         out.state = State::MissingInModal;
         return Ok(out);
@@ -118,13 +123,35 @@ fn row(here: &Path, args: &PlatformStatusArgs, s: &ModalSecret, there: &[String]
             return Ok(out);
         }
     };
+    let file = match (&args.env, &push.source) {
+        (Some(file), _) => Some(file.clone()),
+        // Recorded from the project root: as recorded there, in full elsewhere.
+        (None, Some(source)) if root.canonicalize().ok() == here.canonicalize().ok() => {
+            Some(source.clone())
+        }
+        _ => Some(path.to_string_lossy().into_owned()),
+    };
+    out.push_flags = push_flags(s, file.as_deref());
     out.file = Some(crate::core::backups::name_in(&root, &path));
     let shown = path.to_string_lossy();
     if !path.is_file() {
-        return Err(crate::core::verdict::missing_file(resolve::not_found(
-            here,
-            &shown,
-            "platform status --modal",
+        let found: Vec<String> = crate::core::env_name::available(here)
+            .iter()
+            .map(|n| {
+                let file = format!(".env.{n}");
+                format!(
+                    "\n  evnx platform status --modal --env {}",
+                    crate::core::shell::word(&file)
+                )
+            })
+            .collect();
+        let hint = if found.is_empty() {
+            "\n\n  Name the file that exists with --env FILE.".to_string()
+        } else {
+            format!("\n\n  Name a file that exists:{}", found.concat())
+        };
+        return Err(crate::core::verdict::missing_file(format!(
+            "{shown} not found.{hint}"
         )));
     }
     let now: Vars = Parser::default()
@@ -138,6 +165,22 @@ fn row(here: &Path, args: &PlatformStatusArgs, s: &ModalSecret, there: &[String]
         out.state = State::Changed;
     }
     Ok(out)
+}
+
+/// What a suggested push needs to reach the same Secret from the same file.
+fn push_flags(s: &ModalSecret, file: Option<&str>) -> String {
+    use crate::core::shell::word;
+    let mut out = String::new();
+    for (flag, value) in [
+        ("--env", file),
+        ("--modal-env", s.environment.as_deref()),
+        ("--modal-profile", s.profile.as_deref()),
+    ] {
+        if let Some(v) = value {
+            out.push_str(&format!(" {flag} {}", word(v)));
+        }
+    }
+    out
 }
 
 fn print(r: &Row) {
@@ -173,8 +216,9 @@ fn print(r: &Row) {
     }
     if matches!(r.state, State::Changed | State::MissingInModal) {
         println!(
-            "  →  evnx migrate --to modal --modal-secret {}{}",
-            r.secret,
+            "  →  evnx migrate --to modal --modal-secret {}{}{}",
+            crate::core::shell::word(&r.secret),
+            r.push_flags,
             if r.state == State::Changed {
                 " --overwrite"
             } else {

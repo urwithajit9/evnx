@@ -13,12 +13,60 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`evnx auth --help`** says how to keep two accounts on one machine: give each
   its own folder with `EVNX_CONFIG_DIR`. It was in the README only.
 
+- **`evnx platform push --on-conflict stop|skip|overwrite`** says what to do with a
+  variable that changed on Vercel since the last pull or push. Without it, `push` now
+  asks about each one on a terminal, with the time it changed; with `--yes` or no
+  terminal it still stops (exit 14). `--yes` alone never replaces such a change.
+
 ### Fixed
 
 - `validate`'s messages about browser prefixes had long runs of spaces in the
   middle of a sentence.
 - **`evnx rename`** refuses a new name that starts with a digit (exit 2): a shell
   cannot use it. It was accepted, and `validate` warned afterwards.
+- **A multi-line quoted value ends at its closing quote.** With a comment after
+  that quote, or one closing quote forgotten, the variables below it vanished
+  from every command: `set` could delete them, and `validate --fix` could write
+  a placeholder over a working value.
+- **Parse errors no longer repeat text from the file**, only the line number and
+  the kind of problem. A private key pasted without quotes is one problem, and
+  no line of it is listed as a variable by `undo` or `restore --inspect`.
+- **`evnx scan`** also reads comments after a value and lines it cannot parse
+  in `.env` files. `--history` no longer skips a file whose content also sits at
+  an excluded path.
+- **`evnx scan hook install`** puts its block first in an existing hook, makes
+  the hook executable, writes to `.husky/<hook>` in husky projects, and passes
+  the push list on to the rest of the hook (git-lfs).
+- **Commands evnx prints to copy** keep the file, folder, project and server of
+  the run that printed them, and quote them.
+- `add` no longer prints values in its retry message, and refuses a bare value
+  given where a name belongs.
+- `sync` writes the reference, not the expanded value, when a value holds
+  `${NAME}`, and copies no number under a secret-looking name.
+- `remove` and `rename` stop (exit 2) on a file with a line they cannot read,
+  and include `.env.<name>` files that are links.
+- `add`, `sync` and `validate --fix` take the same lock as `set`.
+- `validate --fix` no longer takes `REPORT_…` for a port or `todos` for a
+  placeholder, and changes only the line in use when a name is repeated.
+- `align` refuses a move that would change a value.
+- `template` no longer stops on accented letters; `convert -o -` writes to
+  standard output; `convert --base64` and `--transform` keep secrets marked as
+  secret; Kubernetes keys such as `YES` are quoted.
+- `doctor` exits 2 when git cannot answer, and adds the template exceptions
+  after `.env.*`. `spec set` keeps the comments above a field.
+- `init` keeps a `.bak` copy before it adds to an existing `.env`.
+- `platform push` notices a variable added or a Secret changed on Vercel since the
+  last pull (see `--on-conflict` above), and says what was changed after a failed create.
+- `cloud push` and `cloud pull` refuse a `[cloud] file` outside the project.
+
+### Changed
+
+- A bare `"` inside a multi-line `"…"` value is an error. Put single quotes
+  around the value.
+- `scan hook install` refuses a hook that is not a shell script (exit 2).
+- `migrate --skip-existing` with `--overwrite` is a usage error (exit 2); a
+  rejected GitHub token exits 10; `auth delete-account` exits 4 when the
+  confirmation is wrong.
 
 ## [0.17.0] - 2026-12-28
 

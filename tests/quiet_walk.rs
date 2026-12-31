@@ -269,7 +269,9 @@ fn t_share_60_quiet_is_silent_on_success() {
         }
         let mut args = vec!["-q"];
         args.extend_from_slice(c.args);
-        let out = run(p.path(), &args);
+        // Not the scan rules in this machine's own config folder.
+        let cfg = concat!(env!("CARGO_TARGET_TMPDIR"), "/no-personal-rules");
+        let out = support::run_with(p.path(), &args, &[("EVNX_CONFIG_DIR", cfg)], None);
         let stderr_ok = match c.warning {
             None => out.stderr.trim().is_empty(),
             Some(w) => out

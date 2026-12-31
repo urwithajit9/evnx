@@ -35,11 +35,12 @@ impl Converter for VercelEnvConverter {
     /// (RM-65, I-092). It was a map keyed by name, which that endpoint does
     /// not take.
     fn convert(&self, vars: &Vars, options: &ConvertOptions) -> Result<String> {
+        let secrets = options.secret_targets(vars, self);
         let entries: Vec<serde_json::Value> = options
             .prepare(vars, self)?
             .into_iter()
             .map(|(key, value)| {
-                let kind = if is_sensitive(&key, &value) {
+                let kind = if secrets.contains(&key) {
                     "sensitive"
                 } else {
                     "plain"

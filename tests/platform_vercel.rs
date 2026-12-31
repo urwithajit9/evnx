@@ -1652,6 +1652,122 @@ fn push_stops_with_exit_14_before_any_write_when_vercel_changed() {
     }
 }
 
+/// LOG_LEVEL (e3) changed on Vercel since the record; DB_URL (e2) did not.
+fn conflict_project() -> Project {
+    push_project(&format!("LOG_LEVEL={P_LOG}\nDB_URL={P_DB}\n")).file(
+        ".evnx/platform/vercel.json",
+        &state_file(&[("e3", 5), ("e2", updated_at("e2"))]),
+    )
+}
+
+#[test]
+fn on_conflict_skip_sends_the_rest_and_stays_a_conflict() {
+    let mut v = Vercel::start_for_diff();
+    let db = v.patch("e2", json!({ "value": P_DB }), 1);
+    let log = v.patch("e3", json!({ "value": P_LOG }), 0);
+    let p = conflict_project();
+    let out = run(
+        &p,
+        &v.url(),
+        &push_args(&["--yes", "--no-gitignore", "--on-conflict", "skip"]),
+    );
+    out.assert_code(0);
+    quiet_push(&out);
+    out.assert_contains("not sent, because Vercel changed since the last pull or push: LOG_LEVEL");
+    out.assert_contains("1 changed on Vercel (not sent)");
+    db.assert();
+    log.assert();
+    // Refreshing the record must not hide the change from the next push.
+    let out = run(&p, &v.url(), &push_args(&["--yes", "--no-gitignore"]));
+    out.assert_code(14);
+    out.assert_contains("LOG_LEVEL");
+    out.assert_not_contains("DB_URL");
+}
+
+#[test]
+fn on_conflict_overwrite_replaces_it_and_the_next_push_goes_ahead() {
+    let mut v = Vercel::start_for_diff();
+    let db = v.patch("e2", json!({ "value": P_DB }), 2);
+    let log = v.patch("e3", json!({ "value": P_LOG }), 2);
+    let p = conflict_project();
+    let out = run(
+        &p,
+        &v.url(),
+        &push_args(&["--yes", "--no-gitignore", "--on-conflict", "overwrite"]),
+    );
+    out.assert_code(0);
+    quiet_push(&out);
+    out.assert_contains("replacing what changed on Vercel since the last pull or push: LOG_LEVEL");
+    run(&p, &v.url(), &push_args(&["--yes", "--no-gitignore"])).assert_code(0);
+    db.assert();
+    log.assert();
+}
+
+/// With --prune, a variable changed on Vercel is not deleted under `skip`.
+#[test]
+fn on_conflict_skip_also_keeps_a_changed_variable_from_prune() {
+    let mut v = Vercel::start_for_diff();
+    let writes = v.no_writes();
+    let p = push_project("API_URL=\nDB_URL=\nLOG_LEVEL=\nNEW_REMOTE=\n")
+        .file(".evnx/platform/vercel.json", &state_file(&[("e5", 5)]));
+    let flags = [
+        "--yes",
+        "--no-gitignore",
+        "--prune",
+        "--on-conflict",
+        "skip",
+    ];
+    let out = run(&p, &v.url(), &push_args(&flags));
+    out.assert_code(0);
+    out.assert_contains("REDIS_URL");
+    out.assert_contains("Nothing else to send");
+    for m in &writes {
+        m.assert();
+    }
+}
+
+/// On a terminal each change is asked about, with when it happened. Enter
+/// alone stops.
+#[cfg(unix)]
+#[test]
+fn a_conflict_is_asked_about_on_a_terminal() {
+    use support::pty::{DOWN, ENTER, Pty};
+    for (keys, code, log_hits, db_hits) in [
+        (&[ENTER][..], 14, 0, 0),
+        (&[DOWN, ENTER][..], 0, 0, 1),
+        (&[DOWN, DOWN, ENTER][..], 0, 1, 1),
+    ] {
+        let mut v = Vercel::start_for_diff();
+        let db = v.patch("e2", json!({ "value": P_DB }), db_hits);
+        let log = v.patch("e3", json!({ "value": P_LOG }), log_hits);
+        let p = conflict_project();
+        let url = v.url();
+        let mut s = Pty::spawn_with(
+            p.path(),
+            &push_args(&["--no-gitignore"]),
+            &[
+                ("VERCEL_TOKEN", TOKEN),
+                ("EVNX_VERCEL_API_URL", url.as_str()),
+                ("VERCEL_PROJECT_ID", ""),
+                ("VERCEL_ORG_ID", ""),
+            ],
+        );
+        s.wait_for("LOG_LEVEL (config) was changed on Vercel on 2023-11-14 at 22:13 UTC");
+        s.wait_for("Replace it with the value in");
+        s.wait_for_echo_off();
+        s.press(keys);
+        if code == 0 {
+            s.wait_for("Vercel (team_1/prj_1");
+            s.wait_for_echo_off();
+            s.press(&["y", ENTER]);
+        }
+        let (rest, got) = s.finish();
+        assert_eq!(got, code, "{keys:?}: {rest}");
+        db.assert();
+        log.assert();
+    }
+}
+
 /// The cloud tutorial run pushed `--target preview` and was told to run
 /// `evnx platform diff --to vercel` and `pull --to vercel`, which read
 /// development; the footer said "the server holds a newer version". The
@@ -1765,7 +1881,7 @@ fn plat_state_the_old_single_record_file_still_protects_and_is_upgraded_on_the_n
 }
 
 #[test]
-fn push_goes_ahead_when_the_state_matches_or_does_not_know_the_entry_or_is_missing() {
+fn push_goes_ahead_when_the_state_matches_or_is_missing() {
     // Matches: e3 as recorded.
     let mut v = Vercel::start_for_diff();
     let patch = v.patch("e3", json!({ "value": P_LOG }), 1);
@@ -1778,13 +1894,15 @@ fn push_goes_ahead_when_the_state_matches_or_does_not_know_the_entry_or_is_missi
     out.assert_not_contains("warning");
     patch.assert();
 
-    // An entry the state does not list is fine.
+    // An entry the state does not list was added since: a conflict.
     let mut v = Vercel::start_for_diff();
-    let patch = v.patch("e3", json!({ "value": P_LOG }), 1);
+    let writes = v.no_writes();
     let p = push_project(&format!("LOG_LEVEL={P_LOG}\n"))
         .file(".evnx/platform/vercel.json", &state_file(&[("e999", 1)]));
-    run(&p, &v.url(), &push_args(&["--yes", "--no-gitignore"])).assert_code(0);
-    patch.assert();
+    run(&p, &v.url(), &push_args(&["--yes", "--no-gitignore"])).assert_code(14);
+    for m in writes {
+        m.assert();
+    }
 
     // No state file: a warning, and it goes ahead.
     let mut v = Vercel::start_for_diff();

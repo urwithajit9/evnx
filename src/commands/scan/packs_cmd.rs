@@ -297,6 +297,7 @@ pub fn update(project: &Path, name: Option<&str>, personal: bool, yes: bool) -> 
         ui::info("no packs added here; nothing to update");
         return Ok(());
     }
+    let mut declined = false;
     for name in names {
         let entry = lock.get(&name).cloned().expect("listed above");
         let (text, _, n) = obtain(&entry.kind, &entry.source, &entry.format)?;
@@ -349,6 +350,7 @@ pub fn update(project: &Path, name: Option<&str>, personal: bool, yes: bool) -> 
             &format!("evnx scan rules update {name} --yes"),
         )? {
             ui::info(format!("{name} left as it was"));
+            declined = true;
             continue;
         }
         crate::core::safe_write::write_shared(&file, text.as_bytes())?;
@@ -358,6 +360,9 @@ pub fn update(project: &Path, name: Option<&str>, personal: bool, yes: bool) -> 
         }
         lock.save(&lock_path)?;
         ui::success(format!("updated {name}: {n} rule(s)"));
+    }
+    if declined {
+        return Err(crate::utils::prompt::Declined.into());
     }
     Ok(())
 }

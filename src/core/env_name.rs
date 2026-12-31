@@ -173,7 +173,8 @@ pub fn available(dir: &Path) -> Vec<String> {
 
     let mut names: Vec<String> = entries
         .filter_map(|e| e.ok())
-        .filter(|e| e.file_type().map(|t| t.is_file()).unwrap_or(false))
+        // Through a link: a linked `.env.<name>` is a file of the project too.
+        .filter(|e| std::fs::metadata(e.path()).is_ok_and(|m| m.is_file()))
         .filter_map(|e| e.file_name().into_string().ok())
         .filter(|n| kind(n) == FileKind::Env && !recorded.contains(n))
         .filter_map(|n| n.strip_prefix(".env.").map(str::to_owned))

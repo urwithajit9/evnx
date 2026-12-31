@@ -53,6 +53,22 @@ pub struct Entry {
     pub quote: Option<char>,
 }
 
+impl Entry {
+    /// The comment after the value on its last line, from its `#`. The parser
+    /// drops it, so it is in no value and in no [`Comment`].
+    pub fn trailing_comment(&self) -> Option<&str> {
+        let raw = self.raw.expose();
+        let v = raw.split_once('=')?.1.trim_start();
+        let after = match (self.quote, v.rsplit_once('\n')) {
+            (Some(q), Some((_, last))) => super::closes_multiline(last, q)?.1,
+            (Some(q), None) => &v[super::closing_quote_index(v, q)? + q.len_utf8()..],
+            (None, _) => &v[super::strip_inline_comment(v).len()..],
+        };
+        let after = after.trim();
+        after.starts_with('#').then_some(after)
+    }
+}
+
 /// A full-line comment. `text` is everything after the `#`, untrimmed.
 #[derive(Debug, Clone)]
 pub struct Comment {

@@ -444,7 +444,15 @@ impl ConfigBuilder {
 /// # Panics
 ///
 /// This function does not panic. All errors are returned via [`Result`].
-pub fn run(config: ConvertConfig) -> Result<()> {
+pub fn run(mut config: ConvertConfig) -> Result<()> {
+    // `-o -` is standard output, not a file of that name.
+    if config
+        .output_path
+        .as_deref()
+        .is_some_and(crate::core::safe_write::is_stdout)
+    {
+        config.output_path = None;
+    }
     if config.verbose {
         eprintln!(
             "{}",

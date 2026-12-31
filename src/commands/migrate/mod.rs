@@ -111,6 +111,13 @@ pub struct MigrateArgs {
 /// command line, and again once a prompt has chosen them (WP-10).
 fn check_combinations(args: &MigrateArgs, source: &str, destination: &str) -> Result<()> {
     use crate::core::verdict::usage;
+    // They ask for opposite things for a secret that is already there.
+    if args.skip_existing && args.overwrite && destinations::uploads(destination) {
+        return Err(usage(
+            "--skip-existing and --overwrite contradict each other: one leaves a secret \
+             that is already there, the other replaces it. Drop one of them.",
+        ));
+    }
     if source == "environment" && args.env_name.is_some() {
         return Err(usage(
             "--env-name names a .env file, and --from environment reads the process \

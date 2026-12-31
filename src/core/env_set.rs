@@ -20,7 +20,8 @@ use anyhow::{Result, bail};
 
 use super::envfile;
 use super::parser::{
-    Document, Entry, Parser, ParserConfig, closing_quote_index, is_env_key, strip_inline_comment,
+    Document, Entry, Parser, ParserConfig, closes_multiline, closing_quote_index, is_env_key,
+    strip_inline_comment,
 };
 
 /// What [`set`] decided.
@@ -362,10 +363,11 @@ fn replace(body: &str, entry: &Entry, value: &str) -> Result<(String, String)> {
             };
             &rest[close + q.len_utf8()..]
         }
-        Some('"' | '\'' | '`') => {
-            // A value over several lines closes at the end of its last one.
-            let last = lines[last_n - 1];
-            &last[last.trim_end().len()..]
+        Some(q @ ('"' | '\'' | '`')) => {
+            let Some((_, after)) = closes_multiline(lines[last_n - 1], q) else {
+                bail!("could not find the closing quote, so nothing was written");
+            };
+            after
         }
         _ => {
             let ending_len = rest.len() - rest.trim_end_matches(['\n', '\r']).len();

@@ -185,7 +185,7 @@ fn split(arg: &str) -> Result<(&str, Option<&str>)> {
 }
 
 /// The value, from standard input or a prompt.
-fn ask_for_value(name: &str, secret: bool) -> Result<String> {
+fn ask_for_value(name: &str, secret: bool, flags: &str) -> Result<String> {
     use std::io::IsTerminal as _;
     let stdin_piped = !std::io::stdin().is_terminal();
     if stdin_piped {
@@ -219,8 +219,8 @@ fn ask_for_value(name: &str, secret: bool) -> Result<String> {
     }
     Err(crate::core::verdict::stopped_needs_yes(format!(
         "{name} has no value, and there is no terminal to ask for one.\n\n\
-         \x20 Pipe it in:        printf %s \"$VALUE\" | evnx set {name}\n\
-         \x20 Or give it here:   evnx set {name}=VALUE"
+         \x20 Pipe it in:        printf %s \"$VALUE\" | evnx set {name}{flags}\n\
+         \x20 Or give it here:   evnx set {name}=VALUE{flags}"
     )))
 }
 
@@ -332,7 +332,7 @@ pub fn run(opts: Options) -> Result<()> {
             }
             v.to_string()
         }
-        None => ask_for_value(name, secret_name)?,
+        None => ask_for_value(name, secret_name, &env_flag(&opts))?,
     };
     // A value from a file is never shown, whatever it looks like.
     let secret = secret_name
@@ -408,12 +408,26 @@ pub fn run(opts: Options) -> Result<()> {
         println!("  {file}: {}", line(false));
         let question = format!("Replace {name} in {file}?");
         // With the file: without it, the command to copy changes the default one.
-        let example = format!(
-            "evnx set {}{}{} --yes",
-            crate::core::shell::word(name),
+        // The value is repeated only when it was typed as an argument and is
+        // not a secret.
+        use crate::core::shell::word;
+        let what = match (&opts.from_file, generate) {
+            (Some(f), _) => {
+                (f.source != "-").then(|| format!("{} --from-file {}", word(name), word(&f.source)))
+            }
             // With the size: without it the copied command makes another one.
-            generate.map_or(String::new(), |g| format!(" --generate={}", g.bytes)),
-            env_flag(&opts)
+            (None, Some(g)) => Some(format!("{} --generate={}", word(name), g.bytes)),
+            (None, None) => (given.is_some() && !secret).then(|| word(&format!("{name}={value}"))),
+        };
+        let example = what.map_or_else(
+            || {
+                format!(
+                    "printf %s \"$VALUE\" | evnx set {}{} --yes",
+                    word(name),
+                    env_flag(&opts)
+                )
+            },
+            |w| format!("evnx set {w}{} --yes", env_flag(&opts)),
         );
         if !crate::utils::prompt::confirm(&question, false, &example)? {
             println!("  Cancelled; nothing was changed.");
@@ -445,11 +459,12 @@ pub fn run(opts: Options) -> Result<()> {
             b.undo()
         ));
     }
-    for hint in config::load(project)?
-        .config
-        .targets
-        .push_hints(std::iter::once(name))
-    {
+    for hint in config::load(project)?.config.targets.push_hints(
+        std::iter::once(name),
+        &opts.dir,
+        opts.env.as_deref(),
+        opts.env_name.as_deref(),
+    ) {
         ui::say(format!("  {hint}"));
     }
     if generate.is_some() {
@@ -465,18 +480,7 @@ pub fn run(opts: Options) -> Result<()> {
 /// ` --dir D --env F` / ` --env-name N` as typed, for a command that has to
 /// read the same file.
 fn env_flag(opts: &Options) -> String {
-    use crate::core::shell::word;
-    let mut out = String::new();
-    if !matches!(opts.dir.as_str(), "" | ".") {
-        out.push_str(&format!(" --dir {}", word(&opts.dir)));
-    }
-    if let Some(f) = &opts.env {
-        out.push_str(&format!(" --env {}", word(f)));
-    }
-    if let Some(n) = &opts.env_name {
-        out.push_str(&format!(" --env-name {}", word(n)));
-    }
-    out
+    crate::core::shell::context(&opts.dir, opts.env.as_deref(), opts.env_name.as_deref())
 }
 
 /// Report a run that wrote nothing: `--if-missing` skipped, or no change.

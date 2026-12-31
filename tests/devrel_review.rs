@@ -2533,6 +2533,9 @@ fn t2_builtins_can_be_turned_off_entirely() {
 
     let out = cargo_bin_cmd!("evnx")
         .current_dir(dir.path())
+        // Personal rules load even with `builtins = false`: keep this
+        // machine's `~/.config/evnx/rules` out of the test.
+        .env("EVNX_CONFIG_DIR", dir.path().join("cfg"))
         .args(["scan", "app.py", "--no-color"])
         .output()
         .unwrap();

@@ -80,6 +80,9 @@ pub fn run(opts: Options) -> Result<()> {
     };
     let scope = if opts.all { places.len() } else { 1 };
     let (within, outside) = places.split_at(scope);
+    if let Some(why) = within.iter().find_map(|p| p.unread.as_deref()) {
+        bail!("{why}");
+    }
 
     if !within.iter().any(|p| p.names.iter().any(|n| n == old)) {
         bail!("{}", missing(old, new, within, outside));
@@ -135,7 +138,7 @@ pub fn run(opts: Options) -> Result<()> {
     } else {
         if !opts.yes {
             let files = crate::utils::string::count(changes.len(), "file");
-            let example = format!("evnx rename {old} {new} --yes");
+            let example = crate::core::shell::rerun("--yes");
             if !crate::utils::prompt::confirm(
                 &format!("Rename {old} to {new} in {files}?"),
                 false,
@@ -174,8 +177,9 @@ pub fn run(opts: Options) -> Result<()> {
         .collect();
     if !left.is_empty() {
         ui::say(format!(
-            "  {old} is still in {}. To rename it everywhere: evnx rename {old} {new} --all",
-            left.join(", ")
+            "  {old} is still in {}. To rename it everywhere: evnx rename {old} {new} --all{}",
+            left.join(", "),
+            crate::core::shell::context(&opts.dir, None, None)
         ));
     }
     if opts.code {
@@ -208,6 +212,14 @@ fn every_place(project: &Path) -> Result<Vec<Place>> {
     for n in env_name::available(project) {
         files.push((Kind::Env, in_dir(project, &format!(".env.{n}"))));
     }
+    let mut seen: Vec<PathBuf> = Vec::new();
+    files.retain(|(_, p)| {
+        let new = !seen.iter().any(|k| same_file(k, p));
+        if new {
+            seen.push(p.clone());
+        }
+        new
+    });
     let mut templates = config::templates_in(project);
     let configured = config::Template::of(project, &loaded.config).name;
     if !templates.contains(&configured) {

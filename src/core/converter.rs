@@ -301,6 +301,20 @@ impl ConvertOptions {
         }
     }
 
+    /// The target names of the variables that hold a secret, judged by the
+    /// name and value in the input, before any renaming or encoding.
+    pub fn secret_targets<N: Naming + ?Sized>(
+        &self,
+        vars: &Vars,
+        converter: &N,
+    ) -> std::collections::HashSet<String> {
+        self.named(vars, converter)
+            .into_iter()
+            .filter(|(from, _, value)| crate::core::classify::holds_secret(from, value))
+            .map(|(_, target, _)| target)
+            .collect()
+    }
+
     /// Warn once per collision that `--allow-collisions` resolved, naming the
     /// value kept. Nothing to say under the other two rules.
     pub fn announce_kept<N: Naming + ?Sized>(&self, vars: &Vars, naming: &N) {

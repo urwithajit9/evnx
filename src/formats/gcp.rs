@@ -91,6 +91,8 @@ impl Converter for GcpSecretConverter {
         // the normal way to update a value — failed for every secret. The
         // value is still printed once, and still reaches gcloud on stdin.
         output.push_str(&format!("#\n{UPSERT_COMMENT}\n\n"));
+        // A failed upload ends the script with a non-zero status.
+        output.push_str("set -eu\n\n");
         output.push_str(&upsert_function(&self.project_id));
         output.push('\n');
 

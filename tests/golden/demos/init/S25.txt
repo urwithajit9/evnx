@@ -8,6 +8,7 @@ $ evnx init --with nextjs,postgresql --yes --dir old
 
   folder    old
 
+  .gitignore: added *.bak, .evnx/backups.json (a backup holds the same secrets as the file)
 ! old/.env is readable by other users (mode 644); evnx keeps the mode you set
      →  chmod 600 old/.env   (or evnx doctor --fix, for every env file)
 ✓ Created .env.example with 8 variables from 2 components

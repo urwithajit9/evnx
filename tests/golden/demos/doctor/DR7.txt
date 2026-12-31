@@ -169,7 +169,7 @@ $ evnx doctor
 $ evnx doctor
 
   ✗  Validate .env file existence, security, and syntax
-     .env: Line 1: Invalid key: 'a/b': a key holds letters, digits, _, ., -, [ and ], as Docker Compose accepts
+     .env: Line 1: Invalid key: the 3 characters before the '=' (not shown): a key holds letters, digits, _, ., -, [ and ], as Docker Compose accepts
 
   ✓  Check .env.example exists and is Git-tracked
 

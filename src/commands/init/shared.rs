@@ -980,6 +980,8 @@ fn catch_up_env(env_path: &Path, vars: &VarCollection) -> Result<usize> {
     }
     let addition = crate::schema::formatter::format_addition_from(&missing, "evnx init")?;
     let existing = crate::commands::add::shared::read(env_path)?;
+    // The file as it was, so `undo` reverts this change and only this one.
+    crate::core::safe_write::backup(env_path, existing.as_bytes())?;
     crate::commands::add::shared::append_block(env_path, &existing, &addition)?;
     Ok(missing.vars.len())
 }

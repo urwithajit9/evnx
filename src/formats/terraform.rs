@@ -34,6 +34,7 @@ impl Converter for TerraformConverter {
         }
         output.push('\n');
 
+        let secrets = options.secret_targets(vars, self);
         for (key, value) in options.prepare(vars, self)? {
             // ⛔ `${` and `%{` are HCL interpolation and directive markers, and
             // escaping only `\` and `"` left them live — so a value containing
@@ -47,7 +48,7 @@ impl Converter for TerraformConverter {
                 ));
                 continue;
             }
-            let secret = crate::core::classify::holds_secret(&key, &value);
+            let secret = secrets.contains(&key);
             output.push_str(&format!("variable \"{key}\" {{\n  type = string\n"));
             if secret {
                 output.push_str("  sensitive = true\n");

@@ -39,7 +39,7 @@ const YES_WITHOUT_A_QUESTION: &[&str] = &["validate", "convert", "template", "do
 
 /// Commands that exit 4 and have no `--yes`: `get` refuses a secret without
 /// `--reveal`. The flag that answers is `--reveal`, not `--yes`.
-const FOUR_WITHOUT_YES: &[&str] = &["get"];
+const FOUR_WITHOUT_YES: &[&str] = &["auth delete-account", "get"];
 
 fn codes(e: &Entry) -> Vec<u64> {
     e.json["exit_codes"]

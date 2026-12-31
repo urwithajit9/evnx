@@ -196,11 +196,16 @@ pub fn run(opts: Options) -> Result<()> {
     if let Some(reason) = reason {
         return Err(crate::core::verdict::stopped_needs_yes(format!(
             "--fill asks for {} in {file}, and {reason}.\n\n\
-             \x20 See which:         evnx set --fill --dry-run\n\
-             \x20 One at a time:     evnx set {}=VALUE   (or pipe it: printf %s \"$V\" | evnx set {})",
+             \x20 See which:         evnx set --fill --dry-run{flags}\n\
+             \x20 One at a time:     evnx set {}=VALUE{flags}   (or pipe it: printf %s \"$V\" | evnx set {}{flags})",
             count(asking.len()),
             asking[0],
             asking[0],
+            flags = crate::core::shell::context(
+                &opts.dir,
+                opts.env.as_deref(),
+                opts.env_name.as_deref()
+            ),
         )));
     }
 

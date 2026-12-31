@@ -175,7 +175,7 @@ fn install_is_idempotent_and_keeps_and_restores_an_existing_hook() {
     }
     let text = fs::read_to_string(&hook).unwrap();
     assert_eq!(text.matches(">>> evnx scan (managed) >>>").count(), 1);
-    assert!(text.starts_with("#!/bin/sh\necho mine\n"));
+    assert!(text.starts_with("#!/bin/sh\n# >>> evnx scan") && text.ends_with("\necho mine\n"));
     let status = evnx(d.path(), &["scan", "hook", "status"]);
     assert!(String::from_utf8_lossy(&status.stdout).contains("installed:"));
     assert!(

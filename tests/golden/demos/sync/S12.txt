@@ -63,7 +63,7 @@ $ evnx sync --env-name production -y
 │   • REDIS_URL                                                                │
 └──────────────────────────────────────────────────────────────────────────────┘
 
-· sync only adds: remove it from .env.example with `evnx remove REDIS_URL --template` if it is stale, or add it to .env.production with `evnx sync --direction reverse --env .env.production`
+· sync only adds: remove it from .env.example by editing that file if it is stale, or add it to .env.production with `evnx sync --direction reverse --env .env.production`
 · --yes: adding with placeholder values; 1 key keeps its real value (a number, true/false, or allowed by the project)
 ✓ Added 2 variables to .env.example
 [stderr]

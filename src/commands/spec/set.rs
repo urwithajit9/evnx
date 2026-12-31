@@ -196,14 +196,27 @@ fn apply(
     for (field, value) in fields {
         put(entry, field, value.clone());
     }
+    let mut homeless = String::new();
     for field in unset {
-        entry.remove(field);
+        homeless.push_str(&unset_field(entry, field));
     }
     let table = entry
         .iter()
         .filter_map(|(k, v)| v.as_value().map(|v| (k, v)))
         .map(|(k, v)| format!("{k} = {}\n", v.clone().decorated("", "")))
         .collect();
+    // With no field left, the comments stay under the entry's header.
+    if !homeless.is_empty()
+        && let Some(header) = doc
+            .get_mut("vars")
+            .and_then(Item::as_table_like_mut)
+            .and_then(|v| v.get_mut(name))
+            .and_then(Item::as_table_mut)
+    {
+        header
+            .decor_mut()
+            .set_suffix(format!("\n{}", homeless.trim_end()));
+    }
 
     let mut out = doc.to_string();
     if crlf {
@@ -241,7 +254,68 @@ fn put(entry: &mut dyn TableLike, field: &str, mut value: Value) {
             value.decor_mut().set_suffix("");
         }
     }
-    entry.insert(field, Item::Value(value));
+    // Assigned in place where the field exists: `insert` would also replace the
+    // key, and the comment lines above it.
+    match entry.get_mut(field) {
+        Some(item) => *item = Item::Value(value),
+        None => {
+            entry.insert(field, Item::Value(value));
+        }
+    }
+}
+
+/// Remove `field`, moving the comment lines above it to the next field, or
+/// after the one before it. Returns them when no field is left to hold them.
+fn unset_field(entry: &mut dyn TableLike, field: &str) -> String {
+    let Some((key, _)) = entry.get_key_value_mut(field) else {
+        return String::new();
+    };
+    let comment = key
+        .leaf_decor()
+        .prefix()
+        .and_then(|p| p.as_str())
+        .unwrap_or_default()
+        .to_string();
+    let next = entry
+        .iter()
+        .map(|(k, _)| k.to_string())
+        .skip_while(|k| k != field)
+        .nth(1);
+    entry.remove(field);
+    if !comment.contains('#') {
+        return String::new();
+    }
+    if let Some(next) = next {
+        if let Some((mut key, _)) = entry.get_key_value_mut(&next) {
+            let old = key
+                .leaf_decor()
+                .prefix()
+                .and_then(|p| p.as_str())
+                .unwrap_or_default()
+                .to_string();
+            key.leaf_decor_mut().set_prefix(format!("{comment}{old}"));
+        }
+        return String::new();
+    }
+    let last = entry.iter().last().map(|(k, _)| k.to_string());
+    match last
+        .and_then(|k| entry.get_mut(&k))
+        .and_then(Item::as_value_mut)
+    {
+        Some(value) => {
+            let old = value
+                .decor()
+                .suffix()
+                .and_then(|s| s.as_str())
+                .unwrap_or_default()
+                .to_string();
+            value
+                .decor_mut()
+                .set_suffix(format!("{old}\n{}", comment.trim_end()));
+            String::new()
+        }
+        None => comment,
+    }
 }
 
 /// The same value, however it is quoted or spaced.

@@ -43,6 +43,13 @@ pub enum PlatformError {
     )]
     ModalSignedOut(String),
 
+    /// GitHub answered 401 to the token (`migrate --to github`).
+    #[error(
+        "GitHub rejected the token (HTTP 401). Set GITHUB_TOKEN to a token that is valid \
+         and may write this repository's secrets."
+    )]
+    GithubRejected,
+
     /// 403.
     #[error(
         "Vercel says this token may not read that (HTTP 403){}.\n  \
@@ -75,7 +82,7 @@ pub enum PlatformError {
     },
 
     /// 5xx.
-    #[error("Vercel reported a server error (HTTP {status}). Nothing was changed.")]
+    #[error("Vercel reported a server error (HTTP {status}).")]
     ServerError {
         /// Status returned.
         status: u16,
@@ -84,7 +91,7 @@ pub enum PlatformError {
     /// 429, and still 429 after the last try.
     #[error(
         "Vercel's rate limit was still in force after {tries} tries. \
-         Nothing was changed; try again in a minute."
+         Try again in a minute."
     )]
     RateLimited {
         /// How many requests were made.
@@ -96,7 +103,11 @@ pub enum PlatformError {
     #[error(
         "{} changed on Vercel since the last pull or push: {}.\n  \
          Nothing was written. See what differs with `evnx platform diff --to vercel{flags}`, \
-         then `evnx platform pull --to vercel{flags}` to take Vercel's state, and push again.",
+         then `evnx platform pull --to vercel{flags}` to take Vercel's state, and push again.\n  \
+         Vercel never returns a Secret's value, so `pull` cannot take one: ask whoever changed \
+         it, and put that value in the file.\n  \
+         Then push with `--on-conflict overwrite` to replace Vercel's value with the file's, \
+         or `--on-conflict skip` to leave it and send the rest.",
         if keys.len() == 1 { "this variable" } else { "these variables" },
         crate::utils::string::name_list(keys)
     )]
@@ -144,7 +155,8 @@ impl PlatformError {
             PlatformError::NoToken
             | PlatformError::Unauthorized
             | PlatformError::InvalidToken
-            | PlatformError::ModalSignedOut(_) => Some(10),
+            | PlatformError::ModalSignedOut(_)
+            | PlatformError::GithubRejected => Some(10),
             PlatformError::Forbidden { .. } => Some(11),
             PlatformError::Changed { .. } => Some(14),
             PlatformError::Transport { .. } => Some(13),

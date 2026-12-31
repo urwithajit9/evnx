@@ -9,7 +9,7 @@ $ evnx template --input config.tpl.yml --output exist.yml --dry-run --gitignore
   Generate config from template
 
 Error: exist.yml already exists, so nothing was written.
-  Replace it:  evnx template --input config.tpl.yml --output exist.yml --force
+  Replace it:  evnx template --input config.tpl.yml --output exist.yml --gitignore --force
 
 evnx stopped before making changes (exit 2). Run one of the commands above.
 [exit 2]

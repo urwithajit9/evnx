@@ -603,11 +603,9 @@ impl FileFilter {
         self.excluded(path, None, &[])
     }
 
-    /// [`FileFilter::should_exclude`] for a file found by walking `root`: the
-    /// default folder names are looked for **below** `root`, so scanning
-    /// `vendor/` itself, or a project under `/srv/build/app`, is not excluded
-    /// by the name of a folder the user chose to scan.
-    fn excluded(&self, path: &Path, root: Option<&Path>, tracked: &[String]) -> bool {
+    /// Whether `--exclude` or `[scan] exclude` names `path`; the default
+    /// folders and files are not asked.
+    pub fn matches_exclude(&self, path: &Path) -> bool {
         // ⛔ **Normalised once, here, and every user pattern matches against
         // this rather than the raw string.**
         //
@@ -671,6 +669,18 @@ impl FileFilter {
             {
                 return true;
             }
+        }
+
+        false
+    }
+
+    /// [`FileFilter::should_exclude`] for a file found by walking `root`: the
+    /// default folder names are looked for **below** `root`, so scanning
+    /// `vendor/` itself, or a project under `/srv/build/app`, is not excluded
+    /// by the name of a folder the user chose to scan.
+    fn excluded(&self, path: &Path, root: Option<&Path>, tracked: &[String]) -> bool {
+        if self.matches_exclude(path) {
+            return true;
         }
 
         // Always exclude common non-secret locations.

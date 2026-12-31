@@ -28,6 +28,11 @@ fn project(files: &[(&str, String)]) -> TempDir {
 fn run(dir: &Path, args: &[&str]) -> (i32, String, String) {
     let out = cargo_bin_cmd!("evnx")
         .current_dir(dir)
+        // Not the rules in this machine's own config folder.
+        .env(
+            "EVNX_CONFIG_DIR",
+            concat!(env!("CARGO_TARGET_TMPDIR"), "/no-personal-rules"),
+        )
         .env("NO_COLOR", "1")
         .args(args)
         .output()

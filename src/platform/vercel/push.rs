@@ -29,7 +29,8 @@
 //!
 //! * Before any write each entry about to change is compared with the state file
 //!   (`.evnx/platform/vercel.json`): if Vercel's `updatedAt` differs from what the
-//!   last pull or push saw, nothing is written and the exit code is 14 (D4).
+//!   last pull or push saw, evnx asks what to do, or takes `--on-conflict`;
+//!   with neither, nothing is written and the exit code is 14 (D4).
 //! * `failed[]` is read on every create: a 201 can carry failures. Any failure is
 //!   exit 1 naming the keys and Vercel's error code; the rest stays applied.
 //! * Values are held as [`SecretString`], reach the wire only in a request body,
@@ -48,7 +49,7 @@ use serde_json::json;
 use super::api::{Created, Failure, Kind, NewEnv, RemoteVar};
 use super::plan::{self, Action, Environment, Remote, Why};
 use super::{Session, shown, state};
-use crate::cli::PlatformPushArgs;
+use crate::cli::{OnConflict, PlatformPushArgs};
 use crate::core::verdict::Verdict;
 use crate::platform::error::PlatformError;
 use crate::platform::local;
@@ -79,6 +80,8 @@ pub enum PushOp {
     /// On Vercel only, `--prune`, and shared with other environments: this
     /// environment is taken out of its targets, the entry stays for the others.
     Detach,
+    /// Changed on Vercel since the last pull or push, and left as it is there.
+    Conflict,
 }
 
 impl PushOp {
@@ -93,6 +96,7 @@ impl PushOp {
             PushOp::Kept => "remote only",
             PushOp::Delete => "delete",
             PushOp::Detach => "detach",
+            PushOp::Conflict => "conflict",
         }
     }
 
@@ -102,7 +106,7 @@ impl PushOp {
             PushOp::Update => "~",
             PushOp::Unchanged | PushOp::SkipSecret => "=",
             PushOp::SkipEmpty => "-",
-            PushOp::TypeKept | PushOp::Kept => "!",
+            PushOp::TypeKept | PushOp::Kept | PushOp::Conflict => "!",
             PushOp::Delete => "x",
             PushOp::Detach => "~",
         }
@@ -204,6 +208,21 @@ impl PushPlan {
     /// Variables push will write.
     pub fn writes(&self) -> usize {
         self.rows.iter().filter(|r| r.op.writes()).count()
+    }
+
+    /// Leave `keys` as they are on Vercel: nothing about them is sent.
+    fn leave(&mut self, keys: &[String]) {
+        let stays = |k: &String| !keys.contains(k);
+        self.creates.retain(|c| stays(&c.key));
+        self.patches.retain(|p| stays(&p.key));
+        self.splits.retain(|s| stays(&s.key));
+        self.detaches.retain(|s| stays(&s.key));
+        self.deletes.retain(|d| stays(&d.key));
+        for r in self.rows.iter_mut().filter(|r| keys.contains(&r.key)) {
+            r.op = PushOp::Conflict;
+            r.note = Some("changed on Vercel, not sent".into());
+            r.split.clear();
+        }
     }
 
     fn count(&self, op: PushOp) -> usize {
@@ -534,6 +553,7 @@ pub fn summary(plan: &PushPlan) -> String {
         (plan.count(PushOp::Kept), "remote only (kept)"),
         (plan.count(PushOp::Delete), "delete"),
         (plan.count(PushOp::Detach), "detach (shared entry stays)"),
+        (plan.count(PushOp::Conflict), "changed on Vercel (not sent)"),
     ] {
         if n > 0 {
             parts.push(format!("{n} {w}"));
@@ -655,8 +675,24 @@ pub fn apply(session: &Session, plan: &PushPlan) -> Result<Outcome> {
         .collect();
     if !creates.is_empty() {
         let Created { created, failed } = api.create_envs(project, &creates).map_err(|e| {
+            let left: Vec<&str> = plan
+                .splits
+                .iter()
+                .map(|s| s.key.as_str())
+                .filter(|k| !skip_create.contains(k))
+                .collect();
+            let changed = if left.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    ". Already changed: {} no longer apply to {} (taken out of the shared \
+                     entry, and not created again). Run the same push again to create them",
+                    left.join(", "),
+                    session.environment.name()
+                )
+            };
             anyhow::Error::new(e).context(format!(
-                "creating {} variable(s): {}",
+                "creating {} variable(s): {}{changed}",
                 creates.len(),
                 progress(&out)
             ))
@@ -794,8 +830,8 @@ pub fn run(args: &PlatformPushArgs) -> Result<Verdict> {
     // anything is read or sent. A dry run sends nothing, so it needs no answer.
     if args.prune && !args.confirm.yes && !args.dry.dry_run {
         crate::utils::prompt::require_terminal_or(&format!(
-            "--prune deletes variables on Vercel. Add --yes (-y) to go ahead without being asked:\n  evnx platform push --to vercel --target {} --prune --yes",
-            args.common.environment().name()
+            "--prune deletes variables on Vercel. Add --yes (-y) to go ahead without being asked:\n  evnx platform push --to vercel{} --prune --yes",
+            retry_flags(&args.common, args.common.environment().name())
         ))?;
     }
     let session = Session::open(&args.common)?;
@@ -832,16 +868,14 @@ pub fn run(args: &PlatformPushArgs) -> Result<Verdict> {
         git_branch: session.git_branch.clone(),
         custom_names: session.custom_names.clone(),
     };
-    let plan = build(&file.vars, &remote, env, &opts);
+    let mut plan = build(&file.vars, &remote, env, &opts);
     let file_name = shown(&path);
 
     // D4: before anything is written, has Vercel moved since the last pull/push?
-    check_state(
-        &session,
-        &plan,
-        &remote,
-        &retry_flags(&args.common, &session),
-    )?;
+    let flags = retry_flags(&args.common, env.name());
+    let conflicts = conflicts(&session, &plan, &remote);
+    let left = settle(args, &plan, conflicts, &file_name, &flags)?;
+    plan.leave(&left);
 
     let nothing_to_say =
         crate::utils::ui::is_quiet() && args.confirm.yes && !args.dry.dry_run && !args.json();
@@ -863,10 +897,21 @@ pub fn run(args: &PlatformPushArgs) -> Result<Verdict> {
         Ok(())
     };
 
+    if !left.is_empty() {
+        eprintln!(
+            "warning: not sent, because Vercel changed since the last pull or push: {}.\n  \
+             The next push asks again. `evnx platform pull --to vercel{flags}` takes Vercel's \
+             value of a Config; a Secret's is never returned, so ask whoever changed it.",
+            left.join(", ")
+        );
+    }
+
     if plan.writes() == 0 {
-        say.status(format!(
-            "  Vercel already has everything in {file_name} that push would send."
-        ));
+        say.status(if left.is_empty() {
+            format!("  Vercel already has everything in {file_name} that push would send.")
+        } else {
+            "  Nothing else to send.".to_string()
+        });
         finish_json(None, false)?;
         return Ok(Verdict::Clean);
     }
@@ -887,10 +932,10 @@ pub fn run(args: &PlatformPushArgs) -> Result<Verdict> {
             return Err(crate::core::verdict::usage(format!(
                 "--prune would remove {removed} of the {} variables in {}, more than half.\n\n\
                  \x20 Check the project and --target. If that is what you mean, add --prune-all:\n\
-                 \x20   evnx platform push --to vercel --target {} --prune --prune-all",
+                 \x20   evnx platform push --to vercel{} --prune --prune-all",
                 distinct.len(),
                 session.env_label(),
-                env.name()
+                retry_flags(&args.common, env.name())
             )));
         }
     }
@@ -921,8 +966,9 @@ pub fn run(args: &PlatformPushArgs) -> Result<Verdict> {
         session.env_label()
     );
     let example = format!(
-        "evnx platform push --to vercel --target {} --yes",
-        env.name()
+        "evnx platform push --to vercel{}{} --yes",
+        retry_flags(&args.common, env.name()),
+        push_flags(args)
     );
     if !crate::utils::prompt::confirm(&question, args.confirm.yes, &example)? {
         say.line("  Cancelled; nothing was sent to Vercel.");
@@ -973,13 +1019,17 @@ pub fn run(args: &PlatformPushArgs) -> Result<Verdict> {
             "the changes were applied, but listing Vercel again to refresh \
              .evnx/platform/vercel.json failed",
         )?;
-        record(
-            &session,
-            &after.0.entries,
-            &gitignore,
-            args.confirm.yes,
-            args.json(),
-        )?;
+        // A Secret this push did not write was not seen by this machine, and a
+        // variable left alone is still a conflict.
+        let (seen, _) = super::keep_unseen(&session, &after.0.entries, |e| {
+            if left.contains(&e.key) {
+                return true;
+            }
+            e.kind == Kind::Secret
+                && !plan.creates.iter().any(|c| c.key == e.key)
+                && !plan.patches.iter().any(|p| p.key == e.key)
+        });
+        record(&session, &seen, &gitignore, args.confirm.yes, args.json())?;
     }
 
     if !outcome.failed.is_empty() {
@@ -1047,12 +1097,40 @@ fn report_failures(failed: &[Failed], plan: &PushPlan) {
 
 // ── The D4 check ─────────────────────────────────────────────────────────────
 
-/// Stop (exit 14) when an entry about to change is not as the state file says.
-/// No state file, or one for another project or environment, is a warning.
+/// The flags of this push that change what it sends, for repeating it.
+fn push_flags(args: &PlatformPushArgs) -> String {
+    let mut out = String::new();
+    if args.only_new {
+        out.push_str(" --only-new");
+    }
+    if let Some(t) = args.type_ {
+        let kind = match Kind::from(t) {
+            Kind::Config => "config",
+            Kind::Secret => "secret",
+        };
+        out.push_str(&format!(" --type {kind}"));
+    }
+    if args.prune {
+        out.push_str(" --prune");
+    }
+    if args.prune_all {
+        out.push_str(" --prune-all");
+    }
+    if let Some(c) = args.on_conflict {
+        let what = match c {
+            OnConflict::Stop => "stop",
+            OnConflict::Skip => "skip",
+            OnConflict::Overwrite => "overwrite",
+        };
+        out.push_str(&format!(" --on-conflict {what}"));
+    }
+    out
+}
+
 /// The flags of this push that pick what `diff` and `pull` look at, each with
 /// a leading space and quoted for a shell: the project, team and token file
 /// when given, the target always, the branch and the file when given.
-fn retry_flags(common: &crate::cli::PlatformCommon, session: &Session) -> String {
+pub(super) fn retry_flags(common: &crate::cli::PlatformCommon, target: &str) -> String {
     use crate::core::shell::word;
     let mut out = String::new();
     if let Some(p) = &common.project {
@@ -1064,7 +1142,7 @@ fn retry_flags(common: &crate::cli::PlatformCommon, session: &Session) -> String
     if let Some(f) = &common.token_file {
         out.push_str(&format!(" --token-file {}", word(&f.to_string_lossy())));
     }
-    out.push_str(&format!(" --target {}", word(session.environment.name())));
+    out.push_str(&format!(" --target {}", word(target)));
     if let Some(b) = &common.git_branch {
         out.push_str(&format!(" --git-branch {}", word(b)));
     }
@@ -1074,10 +1152,23 @@ fn retry_flags(common: &crate::cli::PlatformCommon, session: &Session) -> String
     out
 }
 
-fn check_state(session: &Session, plan: &PushPlan, remote: &[Remote], flags: &str) -> Result<()> {
+/// A variable this push would change, and Vercel changed first.
+struct Conflict {
+    key: String,
+    /// Vercel's `updatedAt`, for the question.
+    at: serde_json::Value,
+}
+
+/// The variables about to change that are not as the state file says.
+///
+/// ⚠️ Compared for equality, never for which side is newer: a `.env` has one
+/// modification time for the whole file, and a checkout or an editor moves it.
+/// No state file, or one for another project or environment, is a warning.
+fn conflicts(session: &Session, plan: &PushPlan, remote: &[Remote]) -> Vec<Conflict> {
     let touched: Vec<(&str, &str)> = plan.touched().collect();
+    let mut found: Vec<Conflict> = Vec::new();
     if touched.is_empty() {
-        return Ok(());
+        return found;
     }
     let loaded = match state::load(Path::new("."), &session.project, &session.state_key()) {
         state::Loaded::Usable(s) => s,
@@ -1087,35 +1178,107 @@ fn check_state(session: &Session, plan: &PushPlan, remote: &[Remote], flags: &st
                  `evnx platform pull --to vercel` records it.",
                 state::PATH
             );
-            return Ok(());
+            return found;
         }
         state::Loaded::Unusable(why) => {
             eprintln!(
                 "warning: {} {why}, so changes made on Vercel since your last pull cannot be detected.",
                 state::PATH
             );
-            return Ok(());
+            return found;
         }
     };
     let current: HashMap<&str, &RemoteVar> =
         remote.iter().map(|r| (r.var.id.as_str(), &r.var)).collect();
-    let mut changed: Vec<String> = Vec::new();
     for (key, id) in touched {
-        if let (Some(seen), Some(now)) = (loaded.updated_at(id), current.get(id)) {
-            if seen != &now.updated_at && !changed.iter().any(|k| k == key) {
-                changed.push(key.to_string());
+        if let Some(now) = current.get(id) {
+            // An entry the record does not know was added since it was written.
+            if loaded.updated_at(id) != Some(&now.updated_at) && !found.iter().any(|c| c.key == key)
+            {
+                found.push(Conflict {
+                    key: key.to_string(),
+                    at: now.updated_at.clone(),
+                });
             }
         }
     }
-    if changed.is_empty() {
-        Ok(())
-    } else {
+    found
+}
+
+/// What to do about `conflicts`: the names to leave as Vercel has them. The
+/// others go ahead. An error (exit 14) stops the push before anything is sent.
+///
+/// ⚠️ `--yes` answers "send the plan?", not this: it was typed before anyone
+/// knew Vercel had changed. So with `--yes`, or nobody to ask, it stops unless
+/// `--on-conflict` says otherwise.
+fn settle(
+    args: &PlatformPushArgs,
+    plan: &PushPlan,
+    conflicts: Vec<Conflict>,
+    file: &str,
+    flags: &str,
+) -> Result<Vec<String>> {
+    let names = || conflicts.iter().map(|c| c.key.clone()).collect::<Vec<_>>();
+    let stop = || {
         Err(PlatformError::Changed {
-            keys: changed,
+            keys: names(),
             flags: flags.to_string(),
         }
         .into())
+    };
+    if conflicts.is_empty() {
+        return Ok(Vec::new());
     }
+    match args.on_conflict {
+        Some(OnConflict::Skip) => return Ok(names()),
+        Some(OnConflict::Overwrite) => {
+            eprintln!(
+                "warning: replacing what changed on Vercel since the last pull or push: {}.",
+                names().join(", ")
+            );
+            return Ok(Vec::new());
+        }
+        Some(OnConflict::Stop) => return stop(),
+        None => {}
+    }
+    let can_ask = !args.confirm.yes && !args.dry.dry_run && !args.json();
+    if !can_ask || !crate::utils::term::interactive() {
+        return stop();
+    }
+
+    let mut left = Vec::new();
+    for c in &conflicts {
+        let row = plan.rows.iter().find(|r| r.key == c.key);
+        let kind = row.map_or("", |r| r.kind.word());
+        let when =
+            c.at.as_i64()
+                .and_then(chrono::DateTime::from_timestamp_millis)
+                .map(|t| t.format(" on %Y-%m-%d at %H:%M UTC").to_string())
+                .unwrap_or_default();
+        let ours = match row.map(|r| r.op) {
+            Some(PushOp::Delete | PushOp::Detach) => "Remove it anyway".to_string(),
+            _ => format!("Replace it with the value in {file}"),
+        };
+        let items = [
+            "Stop, and send nothing".to_string(),
+            "Leave it as it is on Vercel, and go on with the rest".to_string(),
+            ours,
+        ];
+        let answer = dialoguer::Select::with_theme(&crate::utils::prompt::MENU)
+            .with_prompt(format!(
+                "{} ({kind}) was changed on Vercel{when}, after your last pull or push",
+                c.key
+            ))
+            .items(&items)
+            .default(0)
+            .interact_opt()?;
+        match answer {
+            Some(1) => left.push(c.key.clone()),
+            Some(2) => {}
+            _ => return stop(),
+        }
+    }
+    Ok(left)
 }
 
 // ── JSON ─────────────────────────────────────────────────────────────────────
@@ -1146,6 +1309,7 @@ fn to_json(
             "skipped": plan.count(PushOp::SkipSecret) + plan.count(PushOp::SkipEmpty),
             "type_differs": plan.count(PushOp::TypeKept),
             "remote_only": plan.count(PushOp::Kept),
+            "conflict": plan.count(PushOp::Conflict),
         },
         "entries": plan.rows.iter().map(|r| json!({
             "key": r.key,

@@ -140,7 +140,7 @@ fn the_block_installs_beside_pre_commit_and_each_comes_out_alone() {
     }
     let text = fs::read_to_string(&push_hook).unwrap();
     assert_eq!(text.matches(">>> evnx scan (managed) >>>").count(), 1);
-    assert!(text.starts_with("#!/bin/sh\necho mine\n"));
+    assert!(text.starts_with("#!/bin/sh\n# >>> evnx scan") && text.ends_with("\necho mine\n"));
     assert!(text.contains("evnx scan --history"));
     // The pre-commit hook is a separate file with its own block.
     assert!(evnx(w, &["scan", "hook", "install"]).status.success());

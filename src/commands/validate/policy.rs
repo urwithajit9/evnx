@@ -87,7 +87,7 @@ pub fn suggest_fix(
                 // A key someone else issues. The finding stays, and does not
                 // offer `--fix`; the person fetches the value.
                 FixAction::Skip
-            } else if key.contains("PORT") {
+            } else if crate::core::classify::has_word(key, &["PORT"]) {
                 // `8080` is a **working default**, not a stand-in — a port is
                 // not a credential and the value is immediately usable.
                 FixAction::ReplacePlaceholder("8080".to_string())

@@ -65,6 +65,8 @@ impl Converter for AzureKeyVaultConverter {
         output.push_str("#!/bin/bash\n");
         output.push_str("# Upload secrets to Azure Key Vault\n");
         output.push_str(&format!("# Vault: {}\n\n", self.vault_name));
+        // A failed upload ends the script with a non-zero status.
+        output.push_str("set -eu\n\n");
 
         // One block per secret, a blank line between them.
         let blocks: Vec<String> = options

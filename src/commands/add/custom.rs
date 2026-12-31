@@ -106,8 +106,17 @@ pub fn handle(output_path: &Path, args: Args, mode: &Mode) -> Result<Outcome> {
             None => return Ok(aborted()),
         }
     } else {
+        check_arguments(&args.vars)?;
         if mode.interactive() {
-            let shown: Vec<&str> = args.vars.iter().map(String::as_str).collect();
+            // Names only: what follows `=` is a value and is not repeated.
+            let shown: Vec<String> = args
+                .vars
+                .iter()
+                .map(|a| match a.split_once('=') {
+                    Some((n, _)) => format!("{}=\u{2026}", n.trim()),
+                    None => a.trim().to_string(),
+                })
+                .collect();
             require_terminal(&format!("evnx add custom {} --yes", shown.join(" ")))?;
         }
         from_arguments(
@@ -233,6 +242,33 @@ fn has_contract(dir: &Path) -> bool {
         .is_some_and(|t| crate::core::config::has_vars_section(&t))
 }
 
+/// Refuse, without repeating it, an argument that is not `NAME` or
+/// `NAME=value`: a name that is not one, or a bare word that is a value (a
+/// known credential shape, or lower-case text after a bare upper-case name).
+fn check_arguments(vars: &[String]) -> Result<()> {
+    let mut after_bare_name = false;
+    for (i, raw) in vars.iter().enumerate() {
+        let (name, bare) = match raw.split_once('=') {
+            Some((n, _)) => (n.trim(), false),
+            None => (raw.trim(), true),
+        };
+        let lower = name.chars().any(|c| c.is_ascii_lowercase());
+        if !crate::core::parser::is_valid_key(name)
+            || crate::core::classify::is_secret_shaped(name)
+            || (bare && after_bare_name && lower)
+        {
+            bail!(
+                "Argument {} is not a valid variable name, or looks like a value (it is \
+                 not repeated here).\n\n\
+                 Write a value as NAME=value. Nothing was written.",
+                i + 1
+            );
+        }
+        after_bare_name = bare && !lower;
+    }
+    Ok(())
+}
+
 /// The argument form. Every name is checked before anything is asked or
 /// written (T-ADD-42).
 fn from_arguments(
@@ -249,13 +285,6 @@ fn from_arguments(
             Some((n, v)) => (n.trim().to_string(), Some(v.to_string())),
             None => (raw.trim().to_string(), None),
         };
-        if !crate::core::parser::is_valid_key(&name) {
-            bail!(
-                "`{name}` is not a valid variable name.\n\n\
-                 Names start with a letter or underscore and contain only letters, \
-                 digits and underscores. Nothing was written."
-            );
-        }
         if parsed.iter().any(|(n, _)| *n == name) {
             bail!("`{name}` is given twice. Nothing was written.");
         }

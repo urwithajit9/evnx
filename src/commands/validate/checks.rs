@@ -314,6 +314,8 @@ pub fn check_partial_presence(
                 None => spec.is_empty() && template.contains_key(name),
             }
     };
+    let folder = crate::commands::validate::folder_of(env_path).to_string_lossy();
+    let at_folder = crate::core::shell::context(&folder, None, None);
     partial(&files, spec, &reported_as_missing)
         .into_iter()
         .map(|p| {
@@ -336,14 +338,14 @@ pub fn check_partial_presence(
                 location: at(env_path, line),
                 suggestion: Some(if here {
                     format!(
-                        "Add {} to {}, or remove it everywhere with `evnx remove {} --all`",
+                        "Add {} to {}, or remove it everywhere with `evnx remove {} --all{at_folder}`",
                         p.name,
                         p.absent_from.join(", "),
                         p.name
                     )
                 } else {
                     format!(
-                        "Add {} to {file}, or remove it everywhere with `evnx remove {} --all` if it is stale",
+                        "Add {} to {file}, or remove it everywhere with `evnx remove {} --all{at_folder}` if it is stale",
                         p.name, p.name
                     )
                 }),

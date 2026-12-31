@@ -241,13 +241,29 @@ fn stdin_example(args: &[String]) -> String {
     let feed = if own.iter().any(|a| a == "rotate-master-password") {
         r#"printf '%s\n%s\n' "$CURRENT_PASSWORD" "$NEW_PASSWORD""#
     } else {
-        r#"printf '%s\n' "$EVNX_PASSWORD""#
+        r#"printf '%s\n' "$EVNX_MASTER_PASSWORD""#
     };
     let command: Vec<String> = std::iter::once("evnx".to_string())
         .chain(own.iter().map(|a| crate::core::shell::word(a)))
         .chain(std::iter::once("--password-stdin".to_string()))
         .collect();
     format!("{feed} | {}{child}", command.join(" "))
+}
+
+/// ` --server <url>` as typed, for a suggested command; empty without the flag.
+pub(crate) fn server_flag() -> String {
+    let mut args = std::env::args().skip(1).take_while(|a| a != "--");
+    while let Some(a) = args.next() {
+        let url = match a.strip_prefix("--server=") {
+            Some(v) => Some(v.to_string()),
+            None if a == "--server" => args.next(),
+            None => None,
+        };
+        if let Some(url) = url {
+            return format!(" --server {}", crate::core::shell::word(&url));
+        }
+    }
+    String::new()
 }
 
 /// Ask for the password twice, without echoing it.
@@ -1588,7 +1604,7 @@ pub fn delete_account(
             "  {}",
             "That is not the account's email. Nothing was deleted.".yellow()
         );
-        return Ok(());
+        return Err(crate::utils::prompt::Declined.into());
     }
 
     let totp_code = if me.totp_enabled {
@@ -1814,7 +1830,7 @@ mod tests {
     #[test]
     fn i330_the_hint_is_the_command_as_typed_with_the_flag_added() {
         let hint = |a: &[&str]| stdin_example(&a.iter().map(|s| s.to_string()).collect::<Vec<_>>());
-        const ONE: &str = r#"printf '%s\n' "$EVNX_PASSWORD" | "#;
+        const ONE: &str = r#"printf '%s\n' "$EVNX_MASTER_PASSWORD" | "#;
         // Every flag is kept: without `--vault` the copied line would act on
         // the vault `cloud link` bound here instead.
         assert_eq!(

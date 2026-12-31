@@ -331,7 +331,8 @@ pub fn run(backup: String, opts: Options) -> Result<()> {
                         &format!(
                             "Add --yes to replace it (the current file is kept as a .bak copy), \
                              or restore somewhere else with --output <path>:\n  \
-                             evnx restore {backup} --yes"
+                             {}",
+                            crate::core::shell::rerun("--yes")
                         ),
                     )? {
                         ui::info("Tip: use --output <path> to restore to a different location.");

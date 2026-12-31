@@ -407,6 +407,25 @@ fn env_only(
     Ok(())
 }
 
+/// Fail, naming the line, when `path` opens a quote it never closes.
+fn refuse_unclosed_quote(path: &Path) -> Result<()> {
+    use crate::core::parser::{ParseError, Parser};
+    let doc = Parser::default().parse_document(&read(path)?);
+    if let Some(p) = doc
+        .problems
+        .iter()
+        .find(|p| matches!(p.error, ParseError::UnterminatedString { .. }))
+    {
+        anyhow::bail!(
+            "{}: {}\nA line added after it could not be read, so nothing was written. \
+             Close the quote first.",
+            crate::utils::fs::display_portable(path),
+            p.describe()
+        );
+    }
+    Ok(())
+}
+
 /// `KEY → value` for every assignment in `path`, or `None` if it does not
 /// exist.
 ///
@@ -490,6 +509,26 @@ pub fn apply_files(
     let env_path = output_path.join(&plan.env_file);
     let write_example = !plan.to_example.vars.is_empty() || plan.writes_ci_block();
     let write_env = (plan.env_exists || plan.create_env_file) && !plan.to_env.vars.is_empty();
+
+    // Held until both files are written, as `set` and `remove` do: a second
+    // run stops instead of overwriting this one's lines.
+    let _locks = [(write_example, &example_path), (write_env, &env_path)]
+        .into_iter()
+        .filter(|(write, path)| {
+            *write
+                && path
+                    .parent()
+                    .is_none_or(|d| d.is_dir() || d == Path::new(""))
+        })
+        .map(|(_, path)| crate::core::lock::acquire(path))
+        .collect::<Result<Vec<_>>>()?;
+
+    // An unclosed quote swallows whatever is appended after it.
+    for (write, path) in [(write_example, &example_path), (write_env, &env_path)] {
+        if write && path.exists() {
+            refuse_unclosed_quote(path)?;
+        }
+    }
 
     // 1. Every target writable, before anything is written.
     if write_example {
