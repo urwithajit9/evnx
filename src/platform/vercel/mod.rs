@@ -243,6 +243,41 @@ pub fn record(
     protect_state(root, gitignore, yes)
 }
 
+/// `entries` as they should be recorded after a command that neither read nor
+/// wrote the values of those `unseen` picks: each keeps the `updatedAt` of the
+/// existing record, and one that record does not know is left out, so the next
+/// `push` still stops on it. With no record to go by, all are recorded.
+/// Also returns the names of those that differ from the record.
+fn keep_unseen(
+    session: &Session,
+    entries: &[api::RemoteVar],
+    unseen: impl Fn(&api::RemoteVar) -> bool,
+) -> (Vec<api::RemoteVar>, Vec<String>) {
+    let mut changed: Vec<String> = Vec::new();
+    let state::Loaded::Usable(seen) =
+        state::load(Path::new("."), &session.project, &session.state_key())
+    else {
+        return (entries.to_vec(), changed);
+    };
+    let kept = entries
+        .iter()
+        .filter_map(|e| {
+            if !unseen(e) {
+                return Some(e.clone());
+            }
+            let before = seen.updated_at(&e.id);
+            if before != Some(&e.updated_at) && !changed.contains(&e.key) {
+                changed.push(e.key.clone());
+            }
+            before.map(|at| api::RemoteVar {
+                updated_at: at.clone(),
+                ..e.clone()
+            })
+        })
+        .collect();
+    (kept, changed)
+}
+
 /// The entry `.gitignore` gets for the state file.
 const STATE_DIR_ENTRY: &str = ".evnx/platform/";
 

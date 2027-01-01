@@ -103,9 +103,15 @@ pub fn run(opts: Options) -> Result<Verdict> {
         }
         return Err(anyhow::Error::new(crate::core::verdict::Withheld(format!(
             "{} looks like a secret, so evnx did not print it.\n\n\
-             \x20 To print it anyway:   evnx get {} --reveal\n\
-             \x20 To test that it is set:   evnx get {} --exists",
-            opts.name, opts.name, opts.name
+             \x20 To print it anyway:   evnx get {name}{flags} --reveal\n\
+             \x20 To test that it is set:   evnx get {name}{flags} --exists",
+            opts.name,
+            name = crate::core::shell::word(&opts.name),
+            flags = crate::core::shell::context(
+                &opts.dir,
+                opts.env.as_deref(),
+                opts.env_name.as_deref()
+            )
         ))));
     }
     if opts.json {

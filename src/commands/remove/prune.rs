@@ -185,8 +185,8 @@ pub fn run_with(opts: PruneOptions, before_commit: &mut dyn FnMut(usize, &Path))
             places[0].label,
             if everything { " (this empties it)" } else { "" }
         );
-        let example = "evnx sync --prune --yes";
-        if !crate::utils::prompt::confirm(&question, false, example)? {
+        let example = crate::core::shell::rerun("--yes");
+        if !crate::utils::prompt::confirm(&question, false, &example)? {
             println!("  Cancelled; nothing was changed.");
             return Err(Declined.into());
         }

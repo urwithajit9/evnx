@@ -71,7 +71,7 @@ impl KubernetesSecretConverter {
             // starts a second manifest.
             output.push_str(&format!(
                 "  {}: {}\n",
-                key,
+                crate::formats::yaml::yaml_key(key),
                 crate::formats::quoting::yaml_scalar(value.as_str())
             ));
         }

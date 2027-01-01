@@ -843,7 +843,9 @@ pub fn run(opts: Options) -> Result<Verdict> {
             ui::say(format!("  undo: {}", backup.undo()));
             crate::core::safe_write::report(&written);
             let targets = crate::core::config::load(Path::new("."))?.config.targets;
-            for hint in targets.push_hints(result.fixed.iter().map(|f| f.variable.as_str())) {
+            let names = result.fixed.iter().map(|f| f.variable.as_str());
+            let file = Some(env_path.as_str()).filter(|p| *p != ".env");
+            for hint in targets.push_hints(names, ".", file, None) {
                 ui::say(format!("  {hint}"));
             }
         }

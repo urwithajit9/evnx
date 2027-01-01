@@ -71,7 +71,6 @@
 
 use crate::core::secret::Vars;
 use indexmap::IndexMap;
-use std::collections::HashSet;
 // use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
@@ -116,14 +115,16 @@ pub fn is_valid_key(key: &str) -> bool {
 /// a variable's name (a template's `TEST_VAR`), how to write it: `TEST_VAR=`.
 ///
 /// ⚠️ A hint, not a reading: the line is still an error, as it always was.
-/// The name is repeated only when it is a valid key and does not look like a
-/// credential, so a value pasted alone on a line is never printed.
+/// The name is repeated only when it is written like a variable (upper case,
+/// with a `_`) and is [`nameable`], so a value pasted alone on a line is never
+/// printed.
 pub fn with_bare_name_hint(path: &str, e: ParseError) -> anyhow::Error {
     let name = match &e {
         ParseError::InvalidFormat { line, message } if message == "missing '=' separator" => {
             std::fs::read_to_string(path).ok().and_then(|text| {
                 let raw = text.lines().nth(line.checked_sub(1)?)?.trim().to_string();
-                (is_env_key(&raw) && !crate::core::classify::is_secret_shaped(&raw)).then_some(raw)
+                (raw.contains('_') && !raw.contains(char::is_lowercase) && nameable(&raw))
+                    .then_some(raw)
             })
         }
         _ => None,
@@ -155,6 +156,41 @@ pub fn is_env_key(key: &str) -> bool {
         && key
             .chars()
             .all(|c| c.is_alphanumeric() || matches!(c, '_' | '.' | '-' | '[' | ']'))
+}
+
+/// Whether `name` can be repeated in a message: it reads as a name, not as part
+/// of a value that stands where a name belongs.
+///
+/// Refused: what [`is_env_key`] refuses, more than 64 characters, the shape of a
+/// credential, and mixed case with no separator (a line of base64 looks like
+/// that). A file with such a name is read as before; only messages leave it out.
+pub fn nameable(name: &str) -> bool {
+    let mixed = name.contains(char::is_lowercase) && name.contains(char::is_uppercase);
+    is_env_key(name)
+        && name.chars().count() <= 64
+        && (!mixed || name.contains(['_', '.', '-']))
+        && !crate::core::classify::is_secret_shaped(name)
+}
+
+/// `key` for a message, or its length when it is not [`nameable`].
+fn shown_key(key: &str) -> String {
+    if key.is_empty() || nameable(key) {
+        return format!("'{key}'");
+    }
+    match key.chars().count() {
+        1 => "the character before the '=' (not shown)".to_string(),
+        n => format!("the {n} characters before the '=' (not shown)"),
+    }
+}
+
+/// A reference to `var` for a message, without its text when that is not
+/// [`nameable`].
+fn shown_ref(var: &str) -> String {
+    if nameable(var) {
+        format!("${{{var}}}")
+    } else {
+        "a `${…}` reference (not shown)".to_string()
+    }
 }
 
 /// Why `key` was refused (D12).
@@ -198,13 +234,14 @@ pub enum ParseError {
     InvalidFormat { line: usize, message: String },
 
     /// A key holds a character [`is_env_key`] refuses, or is not uppercase in
-    /// strict mode. The message says which (D12).
-    #[error("Invalid key at line {line}: '{key}': {}", key_problem(.key))]
+    /// strict mode. The message says which (D12), and repeats the key only
+    /// when it is [`nameable`].
+    #[error("Invalid key at line {line}: {}: {}", shown_key(.key), key_problem(.key))]
     InvalidKey { line: usize, key: String },
 
     /// A `${VAR}` or `$VAR` reference names a variable that was not defined
     /// earlier in the file.
-    #[error("Undefined variable at line {line}: ${{{var}}} is not defined")]
+    #[error("Undefined variable at line {line}: {} is not defined", shown_ref(.var))]
     UndefinedVariable { line: usize, var: String },
 
     /// A `${VAR}` reference to a variable assigned only **below** it. Since
@@ -213,8 +250,9 @@ pub enum ParseError {
     /// the message names the line to move: a file that parsed in 0.12.0 fails
     /// here, and "is not defined" next to a visible definition helps no one.
     #[error(
-        "Undefined variable at line {line}: ${{{var}}} is assigned below it, on line {assigned}. \
-         evnx expands top to bottom, as Docker Compose does: move that line above line {line}"
+        "Undefined variable at line {line}: {} is assigned below it, on line {assigned}. \
+         evnx expands top to bottom, as Docker Compose does: move that line above line {line}",
+        shown_ref(.var)
     )]
     ForwardReference {
         line: usize,
@@ -224,7 +262,7 @@ pub enum ParseError {
 
     /// `${VAR:?message}` or `${VAR?message}` named a variable that is not set
     /// (or, with the `:`, is empty).
-    #[error("Required variable at line {line}: ${{{var}}} {message}")]
+    #[error("Required variable at line {line}: {} {message}", shown_ref(.var))]
     RequiredVariable {
         line: usize,
         var: String,
@@ -433,6 +471,7 @@ pub use lines::{
     closes_multiline, closing_quote_index, line_opens_multiline, opens_multiline, strip_export,
     strip_inline_comment,
 };
+use lines::{stray_after_close, unquoted_pem};
 
 impl Parser {
     /// Create a parser with a custom [`ParserConfig`].
@@ -565,14 +604,6 @@ impl Parser {
     /// the rest of the file, so the problem spans to the end.
     pub fn parse_document(&self, content: &str) -> Document {
         let mut doc = Document::default();
-        // Keys written in a form that promises to be literal — single quotes or
-        // backticks. Tracked by name because expansion is a later pass.
-        //
-        // ⚠️ By name, and never removed: `A='x'` then `A=$B` leaves `A`
-        // unexpanded. That is what the parser has always done; changing it is a
-        // decision of its own, not part of this refactor.
-        let mut literal_keys: HashSet<String> = HashSet::new();
-
         // A value still open across lines.
         struct Open {
             key: String,
@@ -584,6 +615,8 @@ impl Parser {
         }
         let mut open: Option<Open> = None;
         let mut last_line = 0;
+        // Lines up to this one belong to a problem already recorded.
+        let mut skip_to = 0;
 
         // A UTF-8 byte-order mark is an encoding marker, not text: Windows
         // editors write one, and Docker Compose, Node dotenv and `docker run`
@@ -600,6 +633,9 @@ impl Parser {
         for (idx, raw_line) in content.lines().enumerate() {
             let line_num = idx + 1; // 1-indexed for all user-facing messages
             last_line = line_num;
+            if line_num <= skip_to {
+                continue;
+            }
 
             // ── Multiline continuation ────────────────────────────────────────
             if let Some(o) = open.as_mut() {
@@ -608,18 +644,45 @@ impl Parser {
                 o.value.push('\n');
                 // ⚠️ `closes_multiline` honours `\"`; a bare `strip_suffix` closed
                 // the value on an escaped quote (B5).
-                let Some(before_close) = closes_multiline(raw_line.trim_end(), o.quote) else {
+                let Some((before_close, after)) = closes_multiline(raw_line, o.quote) else {
                     o.value.push_str(raw_line);
                     continue;
                 };
                 o.value.push_str(before_close);
                 let o = open.take().expect("matched above");
+                // The rule of `parse_value`: blanks or a comment may follow.
+                // Counted, never quoted. Reading goes on at the next line.
+                if let Some(n) = stray_after_close(after) {
+                    let s = if n == 1 { "" } else { "s" };
+                    doc.problems.push(Problem {
+                        span: Span {
+                            line: o.start,
+                            end_line: line_num,
+                        },
+                        raw: o.raw.into(),
+                        error: ParseError::InvalidFormat {
+                            line: o.start,
+                            message: format!(
+                                "the value opened here reaches a closing {q} on line \
+                                 {line_num}, with other text after it ({n} character{s}) — \
+                                 is a closing {q} missing above? {inside}",
+                                q = o.quote,
+                                inside = if o.quote == '"' {
+                                    "To keep \" inside the value, put single quotes around the whole value, \
+                                     or write \\\""
+                                } else {
+                                    "A value that holds that quote needs another kind around it"
+                                },
+                            ),
+                        },
+                    });
+                    continue;
+                }
                 // ⚠️ Escapes mean the same on one line or several; a multiline
                 // single-quoted value is literal in every respect (B5).
                 let value = if o.quote == '"' {
                     self.unescape_double(&o.value)
                 } else {
-                    literal_keys.insert(o.key.clone());
                     o.value
                 };
                 doc.entries.push(Entry {
@@ -649,6 +712,29 @@ impl Parser {
                 continue;
             }
 
+            // ── A key or certificate pasted without quotes ────────────────────
+            // One problem for the whole block: read line by line, a base64 line
+            // that ends in `=` would become a variable.
+            if let Some(more) = unquoted_pem(line, content.lines().skip(line_num)) {
+                skip_to = line_num + more;
+                let raw: Vec<&str> = content.lines().skip(idx).take(more + 1).collect();
+                doc.problems.push(Problem {
+                    span: Span {
+                        line: line_num,
+                        end_line: skip_to,
+                    },
+                    raw: raw.join("\n").into(),
+                    error: ParseError::InvalidFormat {
+                        line: line_num,
+                        message: format!(
+                            "a key or certificate over several lines (to line {skip_to}) needs \
+                             quotes around it: NAME=\"-----BEGIN …\""
+                        ),
+                    },
+                });
+                continue;
+            }
+
             // ── KEY=VALUE ─────────────────────────────────────────────────────
             let parsed = self
                 .split_key_value(line, line_num)
@@ -672,20 +758,23 @@ impl Parser {
 
             match opens_multiline(&raw_value) {
                 Some(q) if self.config.allow_multiline => {
+                    // From `raw_line`, not the trimmed `raw_value`: blanks at the
+                    // end of this line are inside the quotes. Blanks before the
+                    // opening quote are not part of the value.
+                    let first = raw_line.split_once('=').map_or("", |(_, v)| v);
+                    let first = first.trim_start();
+                    let first = first.strip_prefix(q).unwrap_or(first);
                     open = Some(Open {
                         key,
                         exported,
                         quote: q,
                         start: line_num,
-                        value: raw_value.trim_start_matches(q).to_string(),
+                        value: first.to_string(),
                         raw: raw_line.to_string(),
                     });
                 }
                 _ => match self.parse_value(&raw_value, line_num) {
-                    Ok((value, is_literal)) => {
-                        if is_literal {
-                            literal_keys.insert(key.clone());
-                        }
+                    Ok((value, _)) => {
                         let quote = raw_value
                             .trim_start()
                             .chars()
@@ -726,7 +815,7 @@ impl Parser {
         // sees expanded values. `problems` lists line-pass problems first, so the
         // strict reading still returns the error it always did.
         if self.config.allow_expansion {
-            self.expand_entries(&mut doc, &literal_keys);
+            self.expand_entries(&mut doc);
         } else {
             // ⚠️ Expansion is what normally consumes the `\$` markers, so with it
             // off nothing would — and `"\$B"` would come back holding a U+FDD0

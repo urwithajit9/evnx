@@ -243,9 +243,8 @@ impl MigrationDestination for GitHubDestination {
         // already listing the repository's secrets.
         if !opts.dry_run && !opts.yes {
             prompt::require_terminal_or(&format!(
-                "Add --yes to upload without asking:\n  \
-                 evnx migrate --to github --repo {} --yes",
-                self.repository
+                "Add --yes to upload without asking:\n  {}",
+                crate::core::shell::rerun("--yes")
             ))?;
         }
 
@@ -441,6 +440,9 @@ fn fetch_existing_secrets(api: &Api, verbose: bool) -> Result<HashSet<String>> {
             Method::GET,
             &format!("?per_page={PER_PAGE}&page={page_number}"),
         ))?;
+        if resp.status() == reqwest::StatusCode::UNAUTHORIZED {
+            return Err(crate::platform::error::PlatformError::GithubRejected.into());
+        }
         if !resp.status().is_success() {
             return Err(anyhow!(
                 "GitHub API error {}: {}",
@@ -472,6 +474,9 @@ fn fetch_existing_secrets(api: &Api, verbose: bool) -> Result<HashSet<String>> {
 fn fetch_public_key(api: &Api) -> Result<PublicKey> {
     let resp = api.send(api.request(Method::GET, "/public-key"))?;
 
+    if resp.status() == reqwest::StatusCode::UNAUTHORIZED {
+        return Err(crate::platform::error::PlatformError::GithubRejected.into());
+    }
     if !resp.status().is_success() {
         return Err(anyhow!("Failed to get public key: {}", resp.status()));
     }

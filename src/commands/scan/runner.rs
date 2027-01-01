@@ -389,7 +389,22 @@ impl ScanRunner {
         // RM-48: `-` is stdin, read once and scanned in memory; nothing of it
         // is written to disk. It can sit beside paths.
         let stdin = paths.iter().any(|p| p == "-");
-        let on_disk: Vec<String> = paths.iter().filter(|p| *p != "-").cloned().collect();
+        let mut on_disk: Vec<String> = paths.iter().filter(|p| *p != "-").cloned().collect();
+        // pre-commit (and prek) set `PRE_COMMIT=1` and pass the staged files by
+        // name, so there the excludes apply to named files too, as in a walk.
+        if std::env::var_os("PRE_COMMIT").is_some_and(|v| v == "1") && !on_disk.is_empty() {
+            on_disk.retain(|p| {
+                let path = Path::new(p);
+                !(path.is_file() && self.filter.matches_exclude(path))
+            });
+            if on_disk.is_empty() && !stdin {
+                if matches!(format, OutputFormat::Pretty) {
+                    ui::success("every file given is excluded, nothing scanned");
+                    return Ok(false);
+                }
+                return self.finish(ScanResults::new(0), format, &[], false);
+            }
+        }
         let collected = if on_disk.is_empty() {
             super::filters::Collected::default()
         } else {
@@ -710,12 +725,14 @@ impl ScanRunner {
         let cwd = std::env::current_dir()?;
         super::git_blobs::toplevel(&cwd, "--history")?;
         let named = named_in_repo(&cwd, &paths);
-        let mut entries = super::history::blobs(&cwd, range, &paths)?;
-        entries.retain(|e| {
-            self.filter.selects_in_history(Path::new(&e.path))
-                && self.keep_project_file(&e.path, &named)
-        });
-        Ok(entries)
+        // Answered once per path, so evnx's own files are counted once.
+        let mut selected = std::collections::HashMap::new();
+        super::history::blobs(&cwd, range, &paths, |path| {
+            *selected.entry(path.to_string()).or_insert_with(|| {
+                self.filter.selects_in_history(Path::new(path))
+                    && self.keep_project_file(path, &named)
+            })
+        })
     }
 
     /// Scan `entries` (from [`ScanRunner::history_entries`]) and report.

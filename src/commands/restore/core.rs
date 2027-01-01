@@ -542,7 +542,7 @@ fn print_inspect(content: &str) {
 /// value is. ⚠️ Expansion is off: a backup is read back literally, and expanding
 /// `$OTHER` here could substitute one of the user's own secrets into a *name*.
 fn extract_key_names(content: &str) -> Vec<String> {
-    use crate::core::parser::{Parser, ParserConfig};
+    use crate::core::parser::{Parser, ParserConfig, nameable};
 
     let parser = Parser::new(ParserConfig {
         allow_expansion: false,
@@ -555,6 +555,7 @@ fn extract_key_names(content: &str) -> Vec<String> {
     // looks like one (`app.port=…`, an unterminated quote). Never a line
     // inside a multiline value: a base64 line ending in `=` is a key body.
     let doc = parser.parse_document(content);
+    let first_bad = doc.problems.iter().map(|p| p.span.line).min();
     let refused = doc.problems.iter().filter_map(|p| {
         let first = p.raw.expose().lines().next()?.trim();
         let first = first.strip_prefix("export ").unwrap_or(first);
@@ -565,11 +566,13 @@ fn extract_key_names(content: &str) -> Vec<String> {
             && key
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.');
-        plausible.then(|| (p.span.line, key.to_string()))
+        (plausible && nameable(key)).then(|| (p.span.line, key.to_string()))
     });
     let mut found: Vec<(usize, String)> = doc
         .entries
         .iter()
+        // After a line that could not be read, a "name" may be part of a value.
+        .filter(|e| first_bad.is_none_or(|n| e.span.line < n) || nameable(&e.key))
         .map(|e| (e.span.line, e.key.clone()))
         .chain(refused)
         .collect();

@@ -91,6 +91,23 @@ pub fn run(args: &PlatformPullArgs) -> Result<()> {
 
     let gitignore = GitignoreMode::from_flags(args.gitignore, args.no_gitignore);
 
+    // A Secret's value stays as it is here, so what changed on Vercel is not
+    // recorded as seen.
+    let (seen, stale) = super::keep_unseen(&session, &sel.entries, |e| {
+        e.kind == Kind::Secret
+            && changes
+                .iter()
+                .any(|c| c.op == PullOp::KeepLocal && c.key == e.key)
+    });
+    if !stale.is_empty() {
+        eprintln!(
+            "warning: changed on Vercel, and not fetched (write-only): {}. \
+             `evnx platform push` will stop on {}.",
+            stale.join(", "),
+            if stale.len() == 1 { "it" } else { "them" }
+        );
+    }
+
     if set.is_empty() && add.is_empty() {
         if file.text.is_some() {
             crate::say!("  {} is already up to date.", shown(&path));
@@ -100,7 +117,7 @@ pub fn run(args: &PlatformPullArgs) -> Result<()> {
             crate::say!("  nothing to pull; {} not created.", shown(&path));
         }
         if !args.dry.dry_run {
-            super::record(&session, &sel.entries, &gitignore, args.confirm.yes)?;
+            super::record(&session, &seen, &gitignore, args.confirm.yes)?;
         }
         return Ok(());
     }
@@ -121,8 +138,8 @@ pub fn run(args: &PlatformPullArgs) -> Result<()> {
         shown(&path)
     );
     let example = format!(
-        "evnx platform pull --to vercel --target {} --yes",
-        session.environment.name()
+        "evnx platform pull --to vercel{} --yes",
+        super::push::retry_flags(&args.common, session.environment.name())
     );
     if !crate::utils::prompt::confirm(&question, args.confirm.yes, &example)? {
         println!("  Cancelled; {} was not changed.", shown(&path));
@@ -163,7 +180,7 @@ pub fn run(args: &PlatformPullArgs) -> Result<()> {
         );
     }
 
-    super::record(&session, &sel.entries, &gitignore, args.confirm.yes)?;
+    super::record(&session, &seen, &gitignore, args.confirm.yes)?;
     crate::utils::protect::protect_output(&path.to_string_lossy(), &gitignore)?;
     if let Some(kept) = &kept {
         crate::utils::protect::protect_backup(&kept.to_string_lossy(), &gitignore)?;

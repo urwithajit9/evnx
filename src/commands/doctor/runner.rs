@@ -629,6 +629,18 @@ impl DiagnosticCheck for EnvFileCheck {
         // Outside a repository there is no commit to make: "git would commit
         // it (security risk)" was an error about a repository that does not
         // exist. Said once, as information, like the template's tracking.
+        if let Some(why) = gitignore::git_failure(project_root) {
+            return Ok(CheckResult {
+                ran: false,
+                ..self.result(
+                    Severity::Error,
+                    Some(format!(
+                        "could not run: whether git tracks or ignores the env files was not \
+                         checked: {why}"
+                    )),
+                )
+            });
+        }
         let in_repo = gitignore::in_work_tree(project_root);
         let mut unchecked: Vec<String> = Vec::new();
         for file in &env_files {
@@ -986,6 +998,18 @@ impl DiagnosticCheck for EnvExampleCheck {
                     format!("{name} not found - consider creating a template")
                 }),
             ));
+        }
+
+        if let Some(why) = gitignore::git_failure(project_root) {
+            return Ok(CheckResult {
+                ran: false,
+                ..self.result(
+                    Severity::Error,
+                    Some(format!(
+                        "could not run: whether {name} is tracked was not checked: {why}"
+                    )),
+                )
+            });
         }
 
         // Outside a repository nothing can be tracked, and "run: git add" was

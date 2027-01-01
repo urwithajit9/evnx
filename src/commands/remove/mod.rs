@@ -95,6 +95,8 @@ struct Place {
     label: String,
     original: String,
     names: Vec<String>,
+    /// Why `names` may be incomplete: a line of the file cannot be read.
+    unread: Option<String>,
 }
 
 /// A planned change to one file.
@@ -152,6 +154,7 @@ pub fn run_with(opts: Options, before_commit: &mut dyn FnMut(usize, &Path)) -> R
     for n in env_name::available(project) {
         all_env.push(in_dir(project, &format!(".env.{n}")));
     }
+    one_per_file(&mut all_env);
     if opts.all {
         env_files = all_env.clone();
     }
@@ -253,6 +256,14 @@ pub fn run_with(opts: Options, before_commit: &mut dyn FnMut(usize, &Path)) -> R
             .cloned()
             .collect()
     };
+    // Checked before matching: an unread name is not an absent one.
+    if let Some(why) = places
+        .iter()
+        .filter(|p| in_scope(p))
+        .find_map(|p| p.unread.as_deref())
+    {
+        return Err(anyhow::anyhow!("{why}"));
+    }
     let mut missing: Vec<&String> = Vec::new();
     for pat in &opts.names {
         let found = places
@@ -430,7 +441,7 @@ pub fn run_with(opts: Options, before_commit: &mut dyn FnMut(usize, &Path)) -> R
             print_resolved(resolved);
             println!("Dry run: nothing was written.");
             print_changes(&places, &changes, &in_scope);
-            print_still(&still);
+            print_still(&still, &opts);
             for n in &notes {
                 println!("  {}", n.dimmed());
             }
@@ -454,7 +465,7 @@ pub fn run_with(opts: Options, before_commit: &mut dyn FnMut(usize, &Path)) -> R
     if !opts.yes {
         print_resolved(resolved);
         print_changes(&places, &changes, &in_scope);
-        print_still(&still);
+        print_still(&still, &opts);
         warn_after(&still_required, &tracked, &unignored);
         let required_in_contract: Vec<&String> = changes
             .iter()
@@ -484,7 +495,7 @@ pub fn run_with(opts: Options, before_commit: &mut dyn FnMut(usize, &Path)) -> R
                 _ => "",
             }
         );
-        let example = format!("evnx remove {} --yes", opts.names.join(" "));
+        let example = crate::core::shell::rerun("--yes");
         if !crate::utils::prompt::confirm(&question, false, &example)? {
             println!("  Cancelled; nothing was changed.");
             return Err(Declined.into());
@@ -519,7 +530,7 @@ pub fn run_with(opts: Options, before_commit: &mut dyn FnMut(usize, &Path)) -> R
             .unwrap_or_default();
         ui::success(format!("{:<18} removed {what}{}", p.label, backup.dimmed()));
     }
-    print_still(&still);
+    print_still(&still, &opts);
     for n in &notes {
         ui::say(format!("  {}", n.dimmed()));
     }
@@ -653,6 +664,18 @@ pub(crate) fn case_collisions(files: &[PathBuf]) {
     }
 }
 
+/// Keep the first of several paths that are one file (links).
+fn one_per_file(paths: &mut Vec<PathBuf>) {
+    let mut kept: Vec<PathBuf> = Vec::new();
+    paths.retain(|p| {
+        let new = !kept.iter().any(|k| safe_write::same_file(k, p));
+        if new {
+            kept.push(p.clone());
+        }
+        new
+    });
+}
+
 /// `file` in `project`, as a person types it from there.
 fn in_dir(project: &Path, file: &str) -> PathBuf {
     if project == Path::new(".") {
@@ -679,9 +702,20 @@ fn read_place(kind: Kind, path: &Path) -> Result<Place> {
     let bytes = std::fs::read(path).with_context(|| format!("reading {shown}"))?;
     let original = String::from_utf8(bytes)
         .map_err(|_| anyhow::anyhow!("{shown} is not UTF-8 text, so nothing was changed"))?;
-    let names = match kind {
-        Kind::Contract => contract::declared(&original, &shown)?,
-        _ => edit::keys(&edit::document(&original)),
+    let (names, unread) = match kind {
+        Kind::Contract => (contract::declared(&original, &shown)?, None),
+        _ => {
+            let doc = edit::document(&original);
+            let unread = doc.problems.first().map(|p| {
+                format!(
+                    "{shown} has a line evnx cannot read, so a name could be hidden behind it \
+                     and nothing was changed:\n  {}\n  Fix it first; `evnx validate` lists \
+                     every problem.",
+                    p.describe()
+                )
+            });
+            (edit::keys(&doc), unread)
+        }
     };
     Ok(Place {
         kind,
@@ -689,6 +723,7 @@ fn read_place(kind: Kind, path: &Path) -> Result<Place> {
         label: shown,
         original,
         names,
+        unread,
     })
 }
 
@@ -826,7 +861,7 @@ fn print_changes(places: &[Place], changes: &[Change], in_scope: &dyn Fn(&Place)
     }
 }
 
-fn print_still(still: &[(String, String, &'static str)]) {
+fn print_still(still: &[(String, String, &'static str)], opts: &Options) {
     if still.is_empty() {
         return;
     }
@@ -850,7 +885,9 @@ fn print_still(still: &[(String, String, &'static str)]) {
                 names.push(n);
             }
         }
-        ui::say(format!("    evnx remove {} {flag}", names.join(" ")));
+        let ctx =
+            crate::core::shell::context(&opts.path, opts.env.as_deref(), opts.env_name.as_deref());
+        ui::say(format!("    evnx remove {} {flag}{ctx}", names.join(" ")));
     }
 }
 

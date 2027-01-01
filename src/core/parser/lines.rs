@@ -159,8 +159,7 @@ impl Parser {
                 // quote or a stray paste.
                 // ⚠️ Counted, never quoted: the stray text is often the rest of
                 // a secret, and this message reaches terminals and CI logs.
-                if !after.is_empty() && !after.starts_with('#') {
-                    let n = after.chars().count();
+                if let Some(n) = stray_after_close(after) {
                     let s = if n == 1 { "" } else { "s" };
                     return Err(ParseError::InvalidFormat {
                         line: line_num,
@@ -261,34 +260,6 @@ impl Parser {
 // multiline value as `invalid syntax` while `validate`, `convert` and `scan`
 // accepted the same file.
 
-/// Does `s` end with a `q` that actually closes a quoted value?
-///
-/// ⚠️ The check used to be a bare `ends_with(q)`, and that is the whole of bug
-/// B5. For the value `"line1 \"q\"` the final character *is* `"` — the trailing
-/// quote of an escaped `\"` — so the parser concluded the value had closed and
-/// treated the next line as a stray entry:
-///
-/// ```text
-/// B="line1 \"q\"
-/// line2"
-/// → Invalid format at line 2: missing '=' separator
-/// ```
-///
-/// Only double-quoted values interpret backslash escapes; `'` and backtick
-/// values are literal, so for those a trailing quote always closes. For `"` the
-/// quote closes when the run of backslashes immediately before it has even
-/// length: `\"` is an escaped quote, `\\"` is an escaped backslash followed by a
-/// real closing quote.
-pub(super) fn ends_with_closing_quote(s: &str, q: char) -> bool {
-    let Some(body) = s.strip_suffix(q) else {
-        return false;
-    };
-    if q != '"' {
-        return true;
-    }
-    body.chars().rev().take_while(|&c| c == '\\').count() % 2 == 0
-}
-
 /// The byte index of the quote that **closes** a value opened with `q`, if the
 /// value closes at all on this string.
 ///
@@ -299,22 +270,26 @@ pub(super) fn ends_with_closing_quote(s: &str, q: char) -> bool {
 /// KEY="value" # a trailing comment
 /// ```
 ///
-/// The quote closes at index 6. The line ends with `t`. So
-/// `ends_with_closing_quote` said "not closed", `opens_multiline` reported a
-/// multiline value, the parser scanned to the end of the file looking for a
-/// quote that had already been found, and the whole file failed with
-/// `Unterminated quoted string at line 1` — on a line that is well-formed in
-/// every dotenv implementation there is.
+/// The quote closes at index 6. The line ends with `t`. So the check on the
+/// line's end said "not closed", `opens_multiline` reported a multiline value,
+/// the parser scanned to the end of the file looking for a quote that had
+/// already been found, and the whole file failed with `Unterminated quoted
+/// string at line 1` — on a line that is well-formed in every dotenv
+/// implementation there is.
 ///
-/// Escapes are honoured for `"` only, matching [`ends_with_closing_quote`] and
-/// the value parser: `'` and backtick values are literal, so the first quote
-/// they meet closes them.
+/// Escapes are honoured for `"` only, matching the value parser: `'` and
+/// backtick values are literal, so the first quote they meet closes them.
 pub fn closing_quote_index(s: &str, q: char) -> Option<usize> {
-    let mut it = s.char_indices();
     // Skip the opening quote. A string with nothing after it cannot close.
-    it.next()?;
+    let open = s.chars().next()?.len_utf8();
+    first_unescaped(&s[open..], q).map(|i| i + open)
+}
+
+/// The byte index of the first `q` in `s` that no backslash escapes. Only `"`
+/// has escapes.
+fn first_unescaped(s: &str, q: char) -> Option<usize> {
     let mut escaped = false;
-    for (i, c) in it {
+    for (i, c) in s.char_indices() {
         if escaped {
             escaped = false;
             continue;
@@ -361,11 +336,31 @@ pub fn line_opens_multiline(line: &str) -> Option<char> {
     opens_multiline(&line[eq + 1..])
 }
 
-/// The content of `line` before the quote that closes a multiline value opened
-/// with `q`, or `None` if this line does not close it.
-pub fn closes_multiline(line: &str, q: char) -> Option<&str> {
-    let trimmed = line.trim_end();
-    ends_with_closing_quote(trimmed, q).then(|| &trimmed[..trimmed.len() - q.len_utf8()])
+/// `line` split at the quote that closes a multiline value opened with `q`:
+/// the value's last piece, and what follows the quote. `None` if this line does
+/// not close it.
+///
+/// ⚠️ The **first** unescaped quote closes, wherever it is, as on one line.
+/// This asked whether the *line* ends with a quote, so in
+///
+/// ```text
+/// M="l1
+/// l2" # tail
+/// API_TOKEN="x"
+/// ```
+///
+/// `M` ran on to the end of the next line that did, and took `API_TOKEN` with
+/// it.
+pub fn closes_multiline(line: &str, q: char) -> Option<(&str, &str)> {
+    let at = first_unescaped(line, q)?;
+    Some((&line[..at], &line[at + q.len_utf8()..]))
+}
+
+/// How many characters of stray text follow a closing quote. `None` when
+/// nothing does, or only a comment.
+pub(super) fn stray_after_close(after: &str) -> Option<usize> {
+    let after = after.trim();
+    (!after.is_empty() && !after.starts_with('#')).then(|| after.chars().count())
 }
 
 /// What follows a leading `export` keyword, or `None` when there is none.
@@ -377,4 +372,26 @@ pub fn closes_multiline(line: &str, q: char) -> Option<&str> {
 pub fn strip_export(line: &str) -> Option<&str> {
     let rest = line.strip_prefix("export")?;
     (rest.is_empty() || rest.starts_with(char::is_whitespace)).then(|| rest.trim_start())
+}
+
+/// How many lines after `line` belong to a PEM block (a key or a certificate)
+/// that `line` opens with no quote around it, up to its `-----END` line.
+///
+/// `None` when the block is quoted, ends on `line` itself, or has no end within
+/// 200 lines and before another `-----BEGIN`: then nothing is skipped.
+pub(super) fn unquoted_pem<'a>(line: &str, rest: impl Iterator<Item = &'a str>) -> Option<usize> {
+    let value = line.split_once('=').map_or(line, |(_, v)| v).trim_start();
+    let opens = |s: &str| s.starts_with("-----BEGIN ");
+    if !(opens(value) || opens(line)) || line.contains("-----END ") {
+        return None;
+    }
+    for (i, l) in rest.take(200).enumerate() {
+        if l.trim_start().starts_with("-----END ") {
+            return Some(i + 1);
+        }
+        if l.contains("-----BEGIN ") {
+            return None;
+        }
+    }
+    None
 }

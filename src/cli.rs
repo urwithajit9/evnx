@@ -768,8 +768,10 @@ Full guide: https://docs.evnx.dev/cli/commands/platform")]
     /// only this environment changes. A key with an empty value is not pushed.
     ///
     /// Before writing, each variable is checked against `.evnx/platform/vercel.json`
-    /// (written by `pull` and `push`): if Vercel changed it since, nothing is
-    /// written and the exit code is 14. Without a terminal, --yes is required.
+    /// (written by `pull` and `push`). If Vercel changed it since, evnx asks:
+    /// stop, leave it, or replace it. In CI, --on-conflict answers; without it
+    /// nothing is written and the exit code is 14. Without a terminal, --yes is
+    /// required.
     /// When Vercel refused some variables the exit code is 1 (the rest stays
     /// applied). --dry-run shows the plan and sends nothing.
     #[command(after_help = "Examples:
@@ -778,8 +780,9 @@ Full guide: https://docs.evnx.dev/cli/commands/platform")]
   evnx platform push --to vercel --target production --yes   no question (CI)
   evnx platform push --to vercel --only-new                  create new keys, leave existing secrets alone
   evnx platform push --to vercel --type secret               new keys become secrets (public prefixes stay config)
+  evnx platform push --to vercel --yes --on-conflict skip    CI: leave what changed on Vercel, send the rest
 
-Legend: + create   ~ update   = unchanged   - skipped (empty value)
+Legend: + create   ~ update   = unchanged   - skipped (empty value)   ! conflict (changed on Vercel, not sent)
         ! type differs (not changed)   ! remote only (kept unless --prune)
 
 Full guide: https://docs.evnx.dev/cli/commands/platform")]
@@ -988,6 +991,15 @@ pub struct PlatformPushArgs {
     #[arg(long = "type", value_enum, value_name = "TYPE")]
     pub type_: Option<PlatformVarType>,
 
+    /// When Vercel changed a variable since your last pull or push.
+    ///
+    /// evnx knows from the `updatedAt` Vercel gives each variable, compared with
+    /// the one it recorded. Without this flag it asks about each one on a
+    /// terminal, and stops (exit 14) with --yes, --dry-run, JSON output or no
+    /// terminal. --yes alone never replaces such a change.
+    #[arg(long, value_enum, value_name = "ACTION")]
+    pub on_conflict: Option<OnConflict>,
+
     #[command(flatten)]
     pub output: args::OutputArgs,
 
@@ -1006,6 +1018,18 @@ impl PlatformPushArgs {
     pub fn json(&self) -> bool {
         self.output.resolved() == args::Format::Json
     }
+}
+
+/// `--on-conflict` of `platform push`.
+#[cfg(feature = "net")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum OnConflict {
+    /// Send nothing, exit 14.
+    Stop,
+    /// Leave those variables as they are on Vercel, send the rest.
+    Skip,
+    /// Replace Vercel's change with what the local file says.
+    Overwrite,
 }
 
 /// `--type` of `platform push`.

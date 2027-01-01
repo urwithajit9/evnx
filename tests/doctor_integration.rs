@@ -229,7 +229,7 @@ fn the_environment_variable_is_no_longer_read() {
 #[test]
 fn strict_is_what_makes_a_warning_fail() {
     let d = TempDir::new().unwrap();
-    fs::create_dir_all(d.path().join(".git")).unwrap();
+    git_init(d.path());
     fs::write(d.path().join(".env"), "A=1\n").unwrap();
     fs::write(d.path().join(".gitignore"), ".env*\n").unwrap();
     #[cfg(unix)]

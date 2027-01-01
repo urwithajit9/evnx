@@ -1,7 +1,6 @@
 //! Variable expansion: `${VAR}` and `$VAR`, run over the assembled map.
 
 use indexmap::IndexMap;
-use std::collections::HashSet;
 
 use super::document::{Document, Entry, Problem};
 use super::{ParseError, ParseResult, Parser};
@@ -47,10 +46,11 @@ impl Parser {
     /// before it is assigned again: otherwise nothing reads that value, which is
     /// what the strict parser has always accepted (`A=${NOPE}` / `A=1`).
     ///
-    /// ⚠️ `literal` names the keys written in single quotes or backticks, and they
-    /// are never expanded: `'cost $B'` keeps `$B`, as a shell, `dotenv`,
-    /// `python-dotenv` and `godotenv` do.
-    pub(super) fn expand_entries(&self, doc: &mut Document, literal: &HashSet<String>) {
+    /// ⚠️ An entry written in single quotes or backticks is never expanded:
+    /// `'cost $B'` keeps `$B`, as a shell, `dotenv`, `python-dotenv` and
+    /// `godotenv` do. It goes by the entry, not the name: `A='x'` leaves a later
+    /// `A=$B` to be expanded.
+    pub(super) fn expand_entries(&self, doc: &mut Document) {
         // Values settled so far, with every `$` marked literal: they are already
         // expanded and must not be expanded again when a later entry reads them.
         let mut above: IndexMap<String, String> = IndexMap::new();
@@ -61,7 +61,7 @@ impl Parser {
 
         for i in 0..doc.entries.len() {
             let e = &doc.entries[i];
-            let value = if literal.contains(&e.key) {
+            let value = if matches!(e.quote, Some('\'' | '`')) {
                 // ⚠️ Still stripped. A single-quoted value never goes through
                 // `unescape_double`, so it holds no marker, but stripping
                 // unconditionally means no path can leak one to a caller.
@@ -164,7 +164,22 @@ impl Parser {
                 // ── ${VAR} syntax ─────────────────────────────────────────────
                 Some(&'{') => {
                     chars.next(); // consume `{`
-                    let inner: String = chars.by_ref().take_while(|&c| c != '}').collect();
+                    let mut inner = String::new();
+                    let mut closed = false;
+                    for c in chars.by_ref() {
+                        if c == '}' {
+                            closed = true;
+                            break;
+                        }
+                        inner.push(c);
+                    }
+                    // The text after it is the rest of the value, not a name.
+                    if !closed {
+                        return Err(ParseError::InvalidFormat {
+                            line: line_hint,
+                            message: "a `${` in the value is never closed with `}`".into(),
+                        });
+                    }
                     let (var_name, op, word) = match split_operator(&inner) {
                         Some((name, op, word)) => (name.to_string(), op, word),
                         None => (inner.clone(), "", ""),
@@ -209,9 +224,9 @@ impl Parser {
                         ":?" | "?" => match set(op == ":?") {
                             Some(v) => v.clone(),
                             None => {
-                                let message = if !word.is_empty() {
-                                    strip_markers(word)
-                                } else if op == ":?" {
+                                // The word is text from the file, so it is not
+                                // repeated: a mistyped value can stand there.
+                                let message = if op == ":?" {
                                     "is not set or is empty".to_string()
                                 } else {
                                     "is not set".to_string()

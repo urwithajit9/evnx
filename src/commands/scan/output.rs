@@ -909,11 +909,13 @@ fn git_steps(results: &ScanResults) -> Vec<String> {
                 if in_tests.len() == 1 { "is" } else { "are" }
             ));
         }
-        steps.push(
+        // With the run's own paths and filters: a wider scan would accept
+        // findings that were not shown.
+        steps.push(format!(
             "Not a secret: mark its line evnx:allow <rule-id> reason=used-in-tests (or \
-             false-positive), or accept it with evnx scan --update-baseline"
-                .to_string(),
-        );
+             false-positive), or accept it with {}",
+            crate::core::shell::rerun("--update-baseline")
+        ));
         if no_repo {
             steps.push("If one is a real secret, revoke or rotate it".to_string());
         } else if all_local {

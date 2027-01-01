@@ -1131,21 +1131,21 @@ fn p0_2_default_and_alternative_forms_read_as_compose_does() {
     );
 }
 
-/// `${VAR:?message}` refuses the file with the message, as Compose does, and a
+/// `${VAR:?message}` refuses the file, naming the variable and not the message, and a
 /// `${` inside a default stays an error (Compose reads it; evnx does not yet).
 #[test]
-fn p0_2_a_required_variable_names_itself_and_its_message() {
+fn p0_2_a_required_variable_names_itself_only() {
     let err = Parser::default()
         .parse_content("X=1\nR=${NOPE:?must be set}\n")
         .unwrap_err();
     assert!(
         matches!(&err, ParseError::RequiredVariable { line: 2, var, message }
-            if var == "NOPE" && message == "must be set"),
+            if var == "NOPE" && message == "is not set or is empty"),
         "{err:?}"
     );
     assert_eq!(
         err.to_string(),
-        "Required variable at line 2: ${NOPE} must be set"
+        "Required variable at line 2: ${NOPE} is not set or is empty"
     );
     let empty = Parser::default().parse_content("E=\nR=${E:?}").unwrap_err();
     assert!(
@@ -1318,8 +1318,9 @@ fn p1_d12_an_invalid_key_says_why() {
         assert_eq!(
             msg(&p, &format!("{key}=1\n")),
             format!(
-                "Invalid key at line 1: '{key}': a key holds letters, digits, _, ., -, [ and ], \
-                 as Docker Compose accepts"
+                "Invalid key at line 1: the {} characters before the '=' (not shown): a key holds letters, digits, _, ., -, [ and ], \
+                 as Docker Compose accepts",
+                key.chars().count()
             ),
         );
     }
@@ -1376,4 +1377,126 @@ fn a_bare_dollar_name_that_is_unset_stays_literal() {
     assert_eq!(vars["PASS"], "ab$cd", "single quotes: no expansion");
 
     assert!(p.parse_content("PASS=ab${cd}\n").is_err());
+}
+
+// ── Where a multiline value closes ────────────────────────────────────────
+
+/// The first unescaped quote closes, whatever follows it on its line. It used
+/// to be "the line ends with a quote", so a comment there made the value take
+/// the variables below it, up to the next line that did.
+#[test]
+fn a_comment_after_a_multiline_close_takes_no_variables() {
+    let p = Parser::default();
+    for q in ['"', '\'', '`'] {
+        for tail in ["", "   ", " # tail", "# tail", " # it's \"quoted\" `x`"] {
+            for next in ["B=2", "B=\"2\"", "B='2'"] {
+                for eol in ["\n", "\r\n"] {
+                    let src = format!("A={q}l1{eol}l2{q}{tail}{eol}{next}{eol}");
+                    let doc = p.parse_document(&src);
+                    assert!(doc.is_clean(), "{src:?}: {:?}", doc.problems[0].describe());
+                    let vars = doc.vars();
+                    assert_eq!(vars["A"], "l1\nl2", "{src:?}");
+                    assert_eq!(vars["B"], "2", "{src:?}");
+                    assert_eq!(doc.entries[0].span.end_line, 2, "{src:?}");
+                }
+            }
+        }
+    }
+}
+
+/// Text after the close is refused as it is on one line: counted, never shown,
+/// and the next line is read as a line.
+#[test]
+fn text_after_a_multiline_close_is_a_problem_on_that_value_only() {
+    let p = Parser::default();
+    for tail in ["CANARY", " CANARY", " CANARY\"", "CANARY='x'"] {
+        let doc = p.parse_document(&format!("A=\"l1\nl2\"{tail}\nB=\"2\"\n"));
+        assert_eq!(doc.problems.len(), 1, "{tail}");
+        let said = doc.problems[0].describe();
+        assert!(
+            said.starts_with("Line 1: ") && said.contains("on line 2,"),
+            "{said}"
+        );
+        assert!(!said.contains("CANARY"), "{said}");
+        assert_eq!(doc.vars()["B"], "2");
+        assert!(!doc.vars().contains_key("A"));
+    }
+    // JSON with bare quotes in double quotes: closes at the first of them.
+    let doc = p.parse_document("A=\"{\n  \"x\": 1\n}\"\nB=2\n");
+    assert!(!doc.is_clean());
+    assert_eq!(doc.vars()["B"], "2");
+    // Escaped, or in single quotes, it is a value.
+    let vars = p.parse_content("A=\"{\n  \\\"x\\\": 1\n}\"\nC='{\n  \"x\": 1\n}'\n");
+    let vars = vars.unwrap();
+    assert_eq!(vars["A"], "{\n  \"x\": 1\n}");
+    assert_eq!(vars["C"], "{\n  \"x\": 1\n}");
+}
+
+/// An even run of backslashes before the quote closes, an odd one does not.
+#[test]
+fn backslashes_before_a_multiline_close() {
+    let p = Parser::default();
+    let vars = p.parse_content("A=\"l1\nl2\\\\\" # c\nB=2\n").unwrap();
+    assert_eq!(vars["A"], "l1\nl2\\");
+    let vars = p.parse_content("A=\"l1\nl2\\\" # c\nl3\"\nB=2\n").unwrap();
+    assert_eq!(vars["A"], "l1\nl2\" # c\nl3");
+    // Literal quotes have no escape.
+    let vars = p.parse_content("A='l1\nl2\\' # c\nB=2\n").unwrap();
+    assert_eq!(vars["A"], "l1\nl2\\");
+}
+
+/// The opening line: blanks after `=` are not part of the value, blanks at its
+/// end are.
+#[test]
+fn the_opening_line_of_a_multiline_value_is_kept_as_written() {
+    let p = Parser::default();
+    let read = |s: &str| p.parse_content(s).unwrap()["A"].expose().to_string();
+    assert_eq!(read("A= \"l1\nl2\"\n"), "l1\nl2");
+    assert_eq!(read("A=\"l1  \nl2\"\n"), "l1  \nl2");
+    assert_eq!(read("export A =  'l1\t\nl2'\n"), "l1\t\nl2");
+    assert_eq!(read("A=\"l1  \r\nl2\"\r\n"), "l1  \nl2");
+}
+
+/// What `set` does with such a file: only the value changes, the comment and
+/// the next variable stay.
+#[test]
+fn set_keeps_the_comment_after_a_multiline_value() {
+    let src = "M=\"l1\nl2\" # tail\nAPI_TOKEN=\"next\"\n";
+    let edit = crate::core::env_set::set(src, "M", "new", ".env").unwrap();
+    assert_eq!(edit.text, "M=\"new\" # tail\nAPI_TOKEN=\"next\"\n");
+    assert_eq!(edit.old.as_deref(), Some("l1\nl2"));
+    let edit = crate::core::env_set::set(src, "API_TOKEN", "n", ".env").unwrap();
+    assert_eq!(edit.text, "M=\"l1\nl2\" # tail\nAPI_TOKEN=\"n\"\n");
+    let crlf = "M=\"l1\r\nl2\"\r\nB=2\r\n";
+    let edit = crate::core::env_set::set(crlf, "M", "new", ".env").unwrap();
+    assert_eq!(edit.text, "M=\"new\"\r\nB=2\r\n");
+}
+
+/// What the parser drops is still in the file, so `scan` reads it: a comment
+/// after a value, and every line of a problem, with or without a `=`.
+#[test]
+fn scan_reads_trailing_comments_and_refused_lines() {
+    use crate::core::secretscan::engine::{Context, Kind, scan_text};
+    use crate::core::secretscan::{DetectorRegistry, PatternSet, rules::builtin_rules};
+    let registry =
+        DetectorRegistry::new().with_patterns(PatternSet::compile(&builtin_rules()).unwrap());
+    let lines = |text: &str| -> Vec<usize> {
+        let ctx = Context {
+            path: ".env",
+            kind: Kind::Dotenv,
+            document: None,
+            leaves: None,
+            registry: &registry,
+            rules_only: false,
+        };
+        scan_text(text, &ctx).iter().map(|f| f.line).collect()
+    };
+    let key = concat!("AKIA", "4OZRMFJ3VREALKEY");
+    assert_eq!(lines(&format!("A=1\nPORT=3000 # old {key}\n")), [2]);
+    assert_eq!(lines(&format!("A='1' # {key}\n")), [1]);
+    assert_eq!(lines(&format!("A=\"l1\nl2\" # {key}\nB=2\n")), [2]);
+    assert_eq!(lines(&format!("A=1\n{key}\n")), [2]);
+    // Refused since a quote inside the value closes it; still scanned.
+    assert_eq!(lines(&format!("A=\"{{\n \"k\": \"{key}\",\n}}\"\n")), [2]);
+    assert!(lines("PORT=3000 # the web port\nA=\"l1\nl2\" # tail\n").is_empty());
 }

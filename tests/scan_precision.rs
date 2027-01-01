@@ -25,6 +25,11 @@ fn scan(files: &[(&str, &str)]) -> Vec<Hit> {
     }
     let out = cargo_bin_cmd!("evnx")
         .current_dir(d.path())
+        // Not the rules in this machine's own config folder.
+        .env(
+            "EVNX_CONFIG_DIR",
+            concat!(env!("CARGO_TARGET_TMPDIR"), "/no-personal-rules"),
+        )
         .env("NO_COLOR", "1")
         .args(["scan", "--format", "json", "."])
         .output()
@@ -428,6 +433,11 @@ fn a_private_key_header_with_a_tiny_body_is_medium() {
     .unwrap();
     let out = cargo_bin_cmd!("evnx")
         .current_dir(d.path())
+        // Not the rules in this machine's own config folder.
+        .env(
+            "EVNX_CONFIG_DIR",
+            concat!(env!("CARGO_TARGET_TMPDIR"), "/no-personal-rules"),
+        )
         .env("NO_COLOR", "1")
         .args(["scan", "--format", "json", "."])
         .output()
@@ -446,6 +456,11 @@ fn a_private_key_header_with_a_tiny_body_is_medium() {
     assert_eq!(conf("long.pem").0, "high");
     let pretty = cargo_bin_cmd!("evnx")
         .current_dir(d.path())
+        // Not the rules in this machine's own config folder.
+        .env(
+            "EVNX_CONFIG_DIR",
+            concat!(env!("CARGO_TARGET_TMPDIR"), "/no-personal-rules"),
+        )
         .env("NO_COLOR", "1")
         .args(["scan", "short.pem"])
         .output()

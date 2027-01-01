@@ -373,17 +373,34 @@ fn scan_env(doc: &Document, ctx: &Context, out: &mut Vec<Found>) {
         dropped.push((c.line, k, v));
     }
     for e in &doc.entries {
+        if let Some(c) = e.trailing_comment() {
+            dropped.push((e.span.end_line, "", c.trim_start_matches('#').trim()));
+        }
         let shadowed = lines.get(&e.key) != Some(&e.span.line);
         if shadowed && vars.get(&e.key).map(Secret::expose) != Some(e.value.expose()) {
             dropped.push((e.span.line, &e.key, e.value.expose()));
         }
     }
     for p in &doc.problems {
+        // A key pasted without quotes is one value, as a quoted one is.
+        let raw = p.raw.expose();
+        let first = raw.lines().next().unwrap_or_default();
+        let (k, v) = match first.split_once('=') {
+            Some((k, _)) => (k.trim(), raw[k.len() + 1..].trim()),
+            None => ("", raw.trim()),
+        };
+        if v.starts_with("-----BEGIN ") && v.contains("\n") {
+            dropped.push((p.span.line, strip_export(k).unwrap_or(k), v));
+            continue;
+        }
         for (i, line) in p.raw.expose().lines().enumerate() {
             if let Some((k, v)) = line.split_once('=') {
                 let k = k.trim();
                 let k = strip_export(k).unwrap_or(k);
                 dropped.push((p.span.line + i, k, v.trim()));
+            } else {
+                // A bare key, a note, a line of a pasted private key.
+                dropped.push((p.span.line + i, "", line.trim()));
             }
         }
     }
@@ -393,7 +410,11 @@ fn scan_env(doc: &Document, ctx: &Context, out: &mut Vec<Found>) {
         if value.is_empty() {
             continue;
         }
-        let location = format!("{}:{} ({})", ctx.path, line_num, key);
+        let location = if key.is_empty() {
+            format!("{}:{}", ctx.path, line_num)
+        } else {
+            format!("{}:{} ({})", ctx.path, line_num, key)
+        };
         if let Some(detection) = best(ctx.scan_kv(key, value, &location)) {
             let variable = (!key.is_empty()).then(|| key.to_string());
             out.push(Found {

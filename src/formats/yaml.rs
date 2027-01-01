@@ -45,7 +45,7 @@ impl Converter for YamlConverter {
 
 /// A key as written: bare when it is a plain name YAML reads as a string,
 /// quoted otherwise (a prefix or transform can make `on`, `1`, `a: b`).
-fn yaml_key(key: &str) -> String {
+pub(crate) fn yaml_key(key: &str) -> String {
     let plain = !key.is_empty()
         && key
             .chars()

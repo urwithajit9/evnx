@@ -356,7 +356,8 @@ pub fn delete(
     if assume_yes && !looks_like_vault_id(&target) && !target.contains('/') {
         return Err(crate::core::verdict::usage(format!(
             "pass the full name/environment with --yes, so a short name cannot delete \
-             the wrong vault.\n\n\x20 evnx vault delete {target}/<environment> --yes"
+             the wrong vault.\n\n\x20 evnx vault delete {target}/<environment> --yes{}",
+            crate::cloud::auth::server_flag()
         )));
     }
 
@@ -370,8 +371,13 @@ pub fn delete(
             vault.version_count
         );
         println!("  {}", "There is no undelete in the CLI.".yellow());
-        let ok =
-            crate::utils::prompt::confirm_typed(&full, &format!("evnx vault delete {full} --yes"))?;
+        let ok = crate::utils::prompt::confirm_typed(
+            &full,
+            &format!(
+                "evnx vault delete {full} --yes{}",
+                crate::cloud::auth::server_flag()
+            ),
+        )?;
         if !ok {
             println!("  Cancelled; nothing was deleted.");
             return Err(crate::utils::prompt::Declined.into());
@@ -689,7 +695,10 @@ pub fn leave(
     if !crate::utils::prompt::confirm(
         &format!("Leave {label}?"),
         yes,
-        &format!("evnx vault leave {target} --yes"),
+        &format!(
+            "evnx vault leave {target} --yes{}",
+            crate::cloud::auth::server_flag()
+        ),
     )? {
         println!("  Cancelled; nothing was changed.");
         return Err(crate::utils::prompt::Declined.into());
@@ -1499,7 +1508,10 @@ fn revoke_one_vault(
         let ok = crate::utils::prompt::confirm(
             &format!("Remove {user_email} from {label}?"),
             false,
-            &format!("evnx vault revoke {target} --user {user_email} --yes"),
+            &format!(
+                "evnx vault revoke {target} --user {user_email} --yes{}",
+                crate::cloud::auth::server_flag()
+            ),
         )?;
         if !ok {
             tell(json, "  Cancelled; nothing was changed.");
@@ -1685,7 +1697,10 @@ fn revoke_all_vaults(client: &Client, user_email: &str, opts: &RevokeOptions) ->
     let ok = crate::utils::prompt::confirm(
         &format!("Remove {user_email} from these {} vault(s)?", planned.len()),
         opts.assume_yes,
-        &format!("evnx vault revoke --all-vaults --user {user_email} --yes"),
+        &format!(
+            "evnx vault revoke --all-vaults --user {user_email} --yes{}",
+            crate::cloud::auth::server_flag()
+        ),
     )?;
     if !ok {
         tell(json, "  Cancelled; nothing was changed.");
@@ -1921,7 +1936,10 @@ pub fn rekey(
         let ok = crate::utils::prompt::confirm(
             &format!("Rotate the key for {label}?"),
             false,
-            &format!("evnx vault rekey {target} --yes"),
+            &format!(
+                "evnx vault rekey {target} --yes{}",
+                crate::cloud::auth::server_flag()
+            ),
         )?;
         if !ok {
             println!("  Cancelled; nothing was changed.");

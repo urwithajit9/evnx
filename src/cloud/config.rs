@@ -266,8 +266,13 @@ fn authority_host(authority: &str) -> Result<String> {
 
     // rsplit, matching what browsers do with a repeated `@`.
     if let Some((userinfo, after)) = authority.rsplit_once('@') {
+        // The password, if there is one, is not repeated.
+        let found = match userinfo.split_once(':') {
+            Some((user, _)) => format!("{user}:***"),
+            None => userinfo.to_string(),
+        };
         return Err(anyhow!(
-            "server URL must not contain credentials (found {userinfo:?} before '@'). \
+            "server URL must not contain credentials (found {found:?} before '@'). \
              The real host here is {after:?}, not what precedes the '@' — this \
              is how a URL is made to look like localhost while pointing \
              somewhere else. Use the plain host, and sign in with \

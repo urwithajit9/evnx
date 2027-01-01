@@ -9,12 +9,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::cli::{NamingPolicy, SyncDirection};
-use crate::core::Parser;
 use crate::core::envfile::{self, only_in};
 use crate::core::output::{Mode, Out, Report};
 use crate::core::placeholder::{
     PlaceholderConfig, generate_placeholder, has_pattern, is_generated_value,
 };
+use crate::core::{Parser, ParserConfig};
 use crate::docs;
 use crate::utils::string::{count, pluralize};
 use crate::utils::ui;
@@ -263,7 +263,15 @@ pub(super) fn load(ctx: &SyncCtx, config: &PlaceholderConfig, pretty: bool) -> R
                 }
                 anyhow::bail!("{} not found - run 'evnx init' to get started", p.env_str());
             }
-            let env = parse(&p.env)?;
+            // As written: a `${…}` reference stays a reference, so the
+            // template never receives the value it stands for.
+            let env = Parser::new(ParserConfig {
+                allow_expansion: false,
+                ..Default::default()
+            })
+            .parse_file(&p.env)
+            .with_context(|| format!("Failed to parse {}", p.env.display()))?
+            .vars;
             // Before anything is written, and before any of it is printed.
             check_allow_actual(config, &env, p)?;
             // ⚠️ "absent" and "will not parse" are different answers.
@@ -421,6 +429,18 @@ pub fn execute(ctx: &SyncCtx, config: &PlaceholderConfig) -> Result<bool> {
 
     crate::core::permissions::warn_if_readable(&ctx.paths.env);
 
+    // Held from the read to the write of the file this run changes.
+    let target = match ctx.direction {
+        SyncDirection::Forward => &ctx.paths.example,
+        SyncDirection::Reverse => &ctx.paths.env,
+    };
+    let in_folder = target
+        .parent()
+        .is_none_or(|d| d.as_os_str().is_empty() || d.is_dir());
+    let _lock = (!ctx.dry_run && !ctx.check && in_folder)
+        .then(|| crate::core::lock::acquire(target))
+        .transpose()?;
+
     let drift = match ctx.direction {
         SyncDirection::Forward => sync_forward(ctx, config),
         SyncDirection::Reverse => sync_reverse(ctx, config),
@@ -547,6 +567,22 @@ pub(super) fn fix_command(paths: &SyncPaths, direction: SyncDirection) -> String
     cmd
 }
 
+/// `evnx remove NAMES --template` for the run's template, when that command
+/// resolves to it: `.env.example`, or `.env.<name>.example` beside
+/// `.env.<name>`.
+fn remove_template_command(paths: &SyncPaths, names: &[String]) -> Option<String> {
+    let (env, example) = (paths.env_str(), paths.example_str());
+    let name = env.strip_prefix(".env.");
+    let flags = match name {
+        None if env == ".env" && example == ".env.example" => String::new(),
+        Some(n) if example == format!(".env.{n}.example") => {
+            crate::core::shell::context(".", None, Some(n))
+        }
+        _ => return None,
+    };
+    Some(format!("evnx remove {} --template{flags}", names.join(" ")))
+}
+
 fn is_are(n: usize) -> &'static str {
     if n == 1 { "is" } else { "are" }
 }
@@ -577,11 +613,14 @@ fn print_template_only(ctx: &SyncCtx, names: &[String]) {
         ),
     );
     if !ctx.check {
+        let how = match remove_template_command(&ctx.paths, names) {
+            Some(cmd) => format!("with `{cmd}`"),
+            None => "by editing that file".to_string(),
+        };
         ui::info(format!(
-            "sync only adds: remove {} from {} with `evnx remove {} --template` if {} stale, or add {} to {} with `{}`",
+            "sync only adds: remove {} from {} {how} if {} stale, or add {} to {} with `{}`",
             it_them(names.len()),
             ctx.paths.example_str(),
-            names.join(" "),
             if names.len() == 1 {
                 "it is"
             } else {
@@ -1479,6 +1518,24 @@ fn and_actual(n: usize) -> String {
     }
 }
 
+/// A name whose last word says the number is a duration or a limit, as in
+/// `REFRESH_TOKEN_EXPIRY_DAYS`.
+fn is_a_measure(key: &str) -> bool {
+    const UNITS: &[&str] = &[
+        "DAYS", "HOURS", "MINUTES", "SECONDS", "MS", "TTL", "EXPIRY", "TIMEOUT", "LENGTH",
+        "ATTEMPTS", "ROUNDS",
+    ];
+    let last = key.rsplit('_').next().unwrap_or(key);
+    UNITS.iter().any(|u| last.eq_ignore_ascii_case(u))
+}
+
+/// A name under which a number is never copied.
+fn is_secret_looking(key: &str) -> bool {
+    use crate::core::classify::{Strictness, has_word, is_secret_name};
+    is_secret_name(key, Strictness::Lenient)
+        || has_word(key, &["PASS", "PIN", "CVV", "CVC", "SSN", "OTP"])
+}
+
 /// `config` with the names whose value forward sync copies as it is added to
 /// `allow_actual` (B3, owner 2026-12-11): a plain integer, `true` or `false`,
 /// and whatever the contract marks `secret = false`. A template that said
@@ -1512,10 +1569,7 @@ fn keeping(
                     matches!(v, "true" | "false")
                         || (v.len() <= 12
                             && v.bytes().all(|b| b.is_ascii_digit())
-                            && !has_word(
-                                key,
-                                &["PASSWORD", "PASSWD", "PASS", "PWD", "SECRET", "PIN"],
-                            ))
+                            && (is_a_measure(key) || !is_secret_looking(key)))
                 }
             }
         })

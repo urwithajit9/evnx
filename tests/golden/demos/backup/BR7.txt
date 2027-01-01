@@ -42,7 +42,7 @@ Backup information:
 Error: there is no terminal to confirm with.
 
 Add --yes to replace it (the current file is kept as a .bak copy), or restore somewhere else with --output <path>:
-  evnx restore .env.backup --yes
+  evnx restore .env.backup --password-file pw --yes
 
 No verdict: a question needed an answer and there is no terminal to ask on. This is not a clean result.
 [exit 4]

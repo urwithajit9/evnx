@@ -69,8 +69,14 @@ pub struct Entry {
 
 /// The unique blobs `range` adds or changes, oldest commit first. A deleted
 /// file, a submodule and a symlink are not content, so they are left out.
-/// `pathspecs` (relative to `cwd`) limit the files; `.` means no limit.
-pub fn blobs(cwd: &Path, range: &Range, pathspecs: &[String]) -> Result<Vec<Entry>> {
+/// `pathspecs` (relative to `cwd`) limit the files; `.` means no limit. A blob
+/// is listed once, under the first path `select` accepts.
+pub fn blobs(
+    cwd: &Path,
+    range: &Range,
+    pathspecs: &[String],
+    select: impl FnMut(&str) -> bool,
+) -> Result<Vec<Entry>> {
     let mut log = Command::new("git");
     log.args([
         "log",
@@ -99,13 +105,13 @@ pub fn blobs(cwd: &Path, range: &Range, pathspecs: &[String]) -> Result<Vec<Entr
             String::from_utf8_lossy(&out.stderr).trim()
         );
     }
-    Ok(parse_log(&out.stdout))
+    Ok(parse_log(&out.stdout, select))
 }
 
 /// `git log --raw -z --format=%x01%H%x09%ct` output, oldest first, as unique
 /// blobs. Each commit is `\x01<sha>\t<time>\0`, then `\n:modes shas S\0path\0`
 /// for each file.
-fn parse_log(raw: &[u8]) -> Vec<Entry> {
+fn parse_log(raw: &[u8], mut select: impl FnMut(&str) -> bool) -> Vec<Entry> {
     let mut out: Vec<Entry> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
     let mut commit = (String::new(), 0i64);
@@ -124,7 +130,9 @@ fn parse_log(raw: &[u8]) -> Vec<Entry> {
             line.extend_from_slice(path);
             line.push(0);
             for (blob, path) in super::git_blobs::raw_files(&line) {
-                if seen.insert(blob.clone()) {
+                // Only a selected path marks its blob as seen.
+                if !seen.contains(&blob) && select(&path) {
+                    seen.insert(blob.clone());
                     out.push(Entry {
                         blob,
                         path,
@@ -181,7 +189,7 @@ pub fn on_remotes(cwd: &Path, paths: &[String]) -> Option<HashSet<String>> {
             .output()
             .ok()
             .filter(|o| o.status.success())?;
-        found.extend(parse_log(&out.stdout).into_iter().map(|e| e.blob));
+        found.extend(parse_log(&out.stdout, |_| true).into_iter().map(|e| e.blob));
     }
     Some(found)
 }
@@ -264,7 +272,7 @@ mod tests {
              \u{1}c2\t20\0\n:100644 100644 {a} {a} M\0y.env\0:100644 100644 {a} {b} M\0z.env\0\
              \u{1}c3\t30\0\n:100644 000000 {b} {z} D\0z.env\0"
         );
-        let got = parse_log(raw.as_bytes());
+        let got = parse_log(raw.as_bytes(), |_| true);
         assert_eq!(got.len(), 2);
         assert_eq!((got[0].commit.as_str(), got[0].time), ("c1", 10));
         assert_eq!(got[1].path, "z.env");

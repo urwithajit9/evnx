@@ -101,13 +101,26 @@ impl Targets {
 
     /// One line for each Secret that holds one of `names`, which just changed
     /// in the env file.
-    pub fn push_hints<'a>(&self, names: impl Iterator<Item = &'a str> + Clone) -> Vec<String> {
+    /// `dir`, `env` and `env_name` are the run's own: the command printed
+    /// sends the file that changed. `migrate` has no `--dir`, hence the `cd`.
+    pub fn push_hints<'a>(
+        &self,
+        names: impl Iterator<Item = &'a str> + Clone,
+        dir: &str,
+        env: Option<&str>,
+        env_name: Option<&str>,
+    ) -> Vec<String> {
+        let cd = match dir {
+            "" | "." => String::new(),
+            d => format!("cd {} && ", crate::core::shell::word(d)),
+        };
+        let file = crate::core::shell::context(".", env, env_name);
         let mut out = Vec::new();
         for s in self.modal_secrets() {
             let held: Vec<&str> = names.clone().filter(|n| s.holds(n)).collect();
             if !held.is_empty() {
                 out.push(format!(
-                    "{} {} sent to Modal ({}): evnx migrate --to modal --overwrite",
+                    "{} {} sent to Modal ({}): {cd}evnx migrate --to modal{file} --overwrite",
                     held.join(", "),
                     if held.len() == 1 { "is" } else { "are" },
                     s.secret

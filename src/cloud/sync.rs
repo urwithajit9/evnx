@@ -146,6 +146,7 @@ fn resolve_env_file(
     }
 
     if let Some(path) = bound {
+        refuse_outside(dir, &path)?;
         return Ok((path, FileChoice::Bound));
     }
 
@@ -157,6 +158,24 @@ fn resolve_env_file(
     }
 
     Ok((dir.join(".env"), FileChoice::Default))
+}
+
+/// `[cloud] file` must stay in the folder of its `.evnx.toml`, as `cloud link`
+/// requires, also when the file itself is a symlink. `--env` is not limited.
+///
+/// ⚠️ Judged by where a write would land, not by `canonicalize`: a link whose
+/// target does not exist yet has no canonical path, and `pull` creates it.
+fn refuse_outside(dir: &Path, file: &Path) -> Result<()> {
+    let toml = crate::core::config::project_file(dir);
+    let target = crate::core::safe_write::preview(file)?.target;
+    bound_file_entry(&toml, &target).map_err(|_| {
+        anyhow!(
+            "[cloud] file {} is outside {}, which the binding covers. Name a file inside it.",
+            file.display(),
+            toml.parent().unwrap_or(Path::new(".")).display()
+        )
+    })?;
+    Ok(())
 }
 
 /// Print the file a command settled on, and warn when the pairing looks wrong.
@@ -197,8 +216,9 @@ fn confirm_production_push(
     crate::utils::prompt::require_terminal_or(&format!(
         "{} is the default file and {label} is a production vault, so this is asked \
          first. Name the file you mean (--env or --env-name), or add --yes:\n  \
-         evnx cloud push --vault {vault_target} --yes",
-        file.display()
+         evnx cloud push --vault {vault_target} --yes{}",
+        file.display(),
+        super::auth::server_flag()
     ))?;
     let ok = crate::utils::prompt::yes_no()
         .with_prompt(format!(
@@ -389,9 +409,18 @@ pub fn push(
     let (key_names, parse_note) = read_key_names(&plaintext);
 
     // A push that drops most of the keys is usually the wrong file. Only when
-    // the file could be read for names, and there is a version to compare to.
-    if current > 0 && parse_note.is_none() {
-        let asked = confirm_shrink(&client, &vault_ref, current, &key_names, &file, yes)?;
+    // there is a version to compare to. A file that does not parse has no
+    // names, so it counts as dropping all of them.
+    if current > 0 {
+        let asked = confirm_shrink(
+            &client,
+            &vault_ref,
+            current,
+            &key_names,
+            parse_note.is_some(),
+            &file,
+            yes,
+        )?;
         match asked {
             Shrink::Proceed => {}
             Shrink::Declined => {
@@ -519,6 +548,7 @@ fn confirm_shrink(
     vault_ref: &VaultRef,
     current: i32,
     new_names: &[String],
+    unreadable: bool,
     file: &Path,
     yes: bool,
 ) -> Result<Shrink> {
@@ -535,7 +565,13 @@ fn confirm_shrink(
     let Some(prev) = previous.iter().find(|v| v.version_num == current) else {
         return Ok(Shrink::Proceed);
     };
-    let Some(removed) = removed_keys(&prev.key_names, new_names) else {
+    // A file that does not parse drops every key, however few there were.
+    let removed = if unreadable && !prev.key_names.is_empty() {
+        Some(prev.key_names.clone())
+    } else {
+        removed_keys(&prev.key_names, new_names)
+    };
+    let Some(removed) = removed else {
         return Ok(Shrink::Proceed);
     };
     crate::utils::ui::warning(format!(
@@ -547,8 +583,9 @@ fn confirm_shrink(
     // CG-2: with the file. Without it the printed command pushes whichever file
     // is the default, and `--yes` skips the question that would have said so.
     let example = format!(
-        "evnx cloud push --vault {label} --env {} --yes",
-        crate::core::shell::word(&file.display().to_string())
+        "evnx cloud push --vault {label} --env {} --yes{}",
+        crate::core::shell::word(&file.display().to_string()),
+        super::auth::server_flag()
     );
     let ok = crate::utils::prompt::confirm(&format!("Push it to {label} anyway?"), yes, &example)?;
     Ok(if ok {
@@ -954,7 +991,13 @@ pub fn history(
     crate::say!();
     crate::say!(
         "  Restore one with:  {}",
-        format!("evnx cloud pull --version {}", rows[0].version_num).cyan()
+        format!(
+            "evnx cloud pull --vault {} --version {}{}",
+            crate::core::shell::word(&vault_target),
+            rows[0].version_num,
+            super::auth::server_flag()
+        )
+        .cyan()
     );
     Ok(())
 }
@@ -1022,13 +1065,24 @@ fn bound_file_entry(toml: &Path, file: &Path) -> Result<String> {
     let root = toml.parent().unwrap_or(Path::new("."));
     // Canonical on both sides (a symlinked temp folder, `..`), through the
     // file's folder, since the file itself need not exist before a first pull.
-    let canon = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    // Nor need the folder: the part of it that exists is made canonical.
+    let canon = |p: &Path| {
+        p.ancestors()
+            .find_map(|a| {
+                let real = std::fs::canonicalize(a).ok()?;
+                Some(real.join(p.strip_prefix(a).ok()?))
+            })
+            .unwrap_or_else(|| p.to_path_buf())
+    };
     let name = file
         .file_name()
         .ok_or_else(|| anyhow!("--env {} names no file", file.display()))?;
     let folder = canon(file.parent().unwrap_or(Path::new(".")));
     let full = folder.join(name);
-    let rel = full.strip_prefix(canon(root)).map_err(|_| {
+    // A `..` is left only when the folder does not exist: it could lead anywhere.
+    let inside = full.strip_prefix(canon(root)).ok();
+    let inside = inside.filter(|r| !r.components().any(|c| c == std::path::Component::ParentDir));
+    let rel = inside.ok_or_else(|| {
         anyhow!(
             "--env {} is outside {}, which the binding covers. Name a file inside it.",
             file.display(),
@@ -1420,6 +1474,32 @@ mod env_file_tests {
     use super::*;
     use tempfile::TempDir;
 
+    /// A link whose target does not exist yet has no canonical path, and `pull`
+    /// writes through it.
+    #[cfg(unix)]
+    #[test]
+    fn a_bound_file_that_leaves_the_project_is_refused() {
+        let outer = TempDir::new().unwrap();
+        let root = outer.path().join("app");
+        std::fs::create_dir(&root).unwrap();
+        std::os::unix::fs::symlink("../new", root.join("dangling")).unwrap();
+        std::os::unix::fs::symlink("..", root.join("folder")).unwrap();
+        std::os::unix::fs::symlink(".env.real", root.join("inside")).unwrap();
+        for bad in ["dangling", "folder/new", "../new", "missing/../../new"] {
+            let e = refuse_outside(&root, &root.join(bad)).expect_err(bad);
+            assert!(e.to_string().contains("is outside"), "{bad}: {e}");
+        }
+        for good in [".env", "inside"] {
+            refuse_outside(&root, &root.join(good)).expect(good);
+        }
+        // Reached by another name (a link here, `RUNNER~1` on Windows), with the
+        // file's folder not made yet: still inside, and `..` still is not.
+        let alias = outer.path().join("alias");
+        std::os::unix::fs::symlink("app", &alias).unwrap();
+        refuse_outside(&alias, &alias.join("deploy/a/.env")).unwrap();
+        refuse_outside(&alias, &alias.join("missing/../../new")).unwrap_err();
+    }
+
     fn project(files: &[&str]) -> TempDir {
         let d = TempDir::new().unwrap();
         for f in files {
@@ -1683,7 +1763,10 @@ pub fn delete_version(
 
     let confirmed = if deleting_latest {
         let label = vault_ref.label();
-        let example = format!("evnx cloud delete-version --latest --vault {label} --yes");
+        let example = format!(
+            "evnx cloud delete-version --latest --vault {label} --yes{}",
+            super::auth::server_flag()
+        );
         if yes {
             true
         } else {
@@ -1693,7 +1776,10 @@ pub fn delete_version(
         crate::utils::prompt::confirm(
             &format!("  Delete version {version_num}"),
             yes,
-            &format!("evnx cloud delete-version {version_num} --vault {vault_target} --yes"),
+            &format!(
+                "evnx cloud delete-version {version_num} --vault {vault_target} --yes{}",
+                super::auth::server_flag()
+            ),
         )?
     };
     if !confirmed {
@@ -1854,7 +1940,13 @@ pub fn diff_local(
         bound_file,
         &vault_ref.environment,
     )?;
-    report_file(&file, choice);
+    // With --json, stdout holds only the document.
+    if !json {
+        report_file(&file, choice);
+    } else if !crate::utils::ui::is_quiet() {
+        let shown = std::path::absolute(&file).unwrap_or_else(|_| file.clone());
+        eprintln!("  file      {} ({})", shown.display(), choice.note());
+    }
     let local = zeroize::Zeroizing::new(
         std::fs::read(&file).with_context(|| format!("reading {}", file.display()))?,
     );

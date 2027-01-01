@@ -18,6 +18,8 @@ $ evnx convert --to gcp-secrets --project acme-prod
 #
 # Creates each secret, or adds a new version when it already exists.
 
+set -eu
+
 upsert_secret() {
   if gcloud secrets describe "$1" --project=acme-prod </dev/null >/dev/null 2>&1; then
     gcloud secrets versions add "$1" --data-file=- --project=acme-prod
@@ -53,6 +55,8 @@ $ evnx convert --to azure-keyvault --vault-name kv-prod
 #!/bin/bash
 # Upload secrets to Azure Key Vault
 # Vault: kv-prod
+
+set -eu
 
 # APP-NAME: through a private temp file, not the command line
 (
@@ -111,9 +115,6 @@ az keyvault secret set --vault-name kv-prod --name GREETING --file "$f" --encodi
 # EMPTY: through a private temp file, not the command line
 (
 umask 077; f=$(mktemp) || exit 1; trap 'rm -f "$f"' EXIT
-head -c 0 > "$f" <<'EVNX_VALUE'
-
-EVNX_VALUE
 az keyvault secret set --vault-name kv-prod --name EMPTY --file "$f" --encoding utf-8
 )
 

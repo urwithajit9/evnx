@@ -160,7 +160,7 @@ fn spec(path: &[&str]) -> (Vec<u8>, bool) {
         ["auth", "token", "revoke"]
         | ["auth", "sessions", "revoke" | "revoke-others"]
         | ["auth", "devices", "disavow"]
-        | ["auth", "rotate-master-password"]
+        | ["auth", "rotate-master-password" | "delete-account"]
         | ["org", "remove" | "delete" | "leave"]
         | ["vault", "delete" | "rekey" | "leave"] => (s(&[0, 2, 4], &[SERVER]), false),
         // `vault revoke --all-vaults` exits 1 when it skipped a vault the

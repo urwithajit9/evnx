@@ -330,7 +330,7 @@ pub fn append_entry(gitignore_path: &Path, entry: &str) -> Result<()> {
     } else {
         content
     };
-    let mut updated = if content.contains(SECTION_HEADER) {
+    let mut updated = if content.lines().any(is_section_header) {
         insert_into_section(&content, entry)
     } else {
         append_new_section(&content, entry)
@@ -360,9 +360,16 @@ pub fn append_entry(gitignore_path: &Path, entry: &str) -> Result<()> {
 /// through here. "Holds as a line" is deliberately literal — whether the result
 /// actually protects a file is [`is_protected`]'s question, asked afterwards.
 pub fn append_entries(gitignore_path: &Path, entries: &[&str]) -> Result<Vec<String>> {
-    let mut added = Vec::new();
+    let mut added: Vec<String> = Vec::new();
     for entry in entries {
-        match check_ignored(gitignore_path, entry)? {
+        // A new `.env.*` line also covers the templates, so their negations
+        // are written after it even when an earlier line already holds them.
+        let status = if entry.starts_with("!.env*.") && added.iter().any(|a| a == ".env.*") {
+            GitignoreStatus::NotIgnored
+        } else {
+            check_ignored(gitignore_path, entry)?
+        };
+        match status {
             GitignoreStatus::AlreadyIgnored => {}
             GitignoreStatus::NotIgnored | GitignoreStatus::FileNotFound => {
                 append_entry(gitignore_path, entry)?;
@@ -411,6 +418,12 @@ fn old_exception_still_enough(
         .any(|t| t.ends_with(&format!(".{suffix}")))
 }
 
+/// Whether `line` is the section header, allowing for a byte order mark before
+/// it and spaces after it.
+fn is_section_header(line: &str) -> bool {
+    line.trim_start_matches('\u{feff}').trim_end() == SECTION_HEADER
+}
+
 /// Insert `entry` inside the existing evnx section in `content`.
 ///
 /// The section ends at the first blank line after the header, or at EOF.
@@ -422,7 +435,7 @@ fn insert_into_section(content: &str, entry: &str) -> String {
     // SAFETY: called only after confirming SECTION_HEADER is present in content.
     let header_idx = lines
         .iter()
-        .position(|l| *l == SECTION_HEADER)
+        .position(|l| is_section_header(l))
         .expect("SECTION_HEADER confirmed present before calling insert_into_section");
 
     // The section ends at the first blank line after the header, or at EOF.
@@ -822,6 +835,31 @@ pub fn in_work_tree(dir: &Path) -> bool {
         .output()
         .map(|o| o.status.success() && String::from_utf8_lossy(&o.stdout).trim() == "true")
         .unwrap_or(false)
+}
+
+/// Why git could not answer for `dir`, when a repository is there: `.git` is
+/// found at or above it, and git does not run or refuses. `None` when git
+/// answers, or when there is no repository.
+pub fn git_failure(dir: &Path) -> Option<String> {
+    let dir = dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());
+    find_gitignore_path(&dir)?;
+    match Command::new("git")
+        .arg("-C")
+        .arg(&dir)
+        // Reads the index too: a damaged one leaves "is it tracked?" open.
+        .args(["ls-files", "--", ".env"])
+        .output()
+    {
+        Err(e) => Some(format!("git could not be run: {e}")),
+        Ok(o) if o.status.success() => None,
+        Ok(o) => Some(
+            String::from_utf8_lossy(&o.stderr)
+                .lines()
+                .next()
+                .unwrap_or("git failed")
+                .to_string(),
+        ),
+    }
 }
 
 /// Whether git's index holds `filename`. `false` when git cannot answer.

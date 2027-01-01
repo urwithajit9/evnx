@@ -373,7 +373,8 @@ pub fn run_options(input: String, output: String, env: String, opts: Options) ->
     if plan.replaces && !opts.force && !to_stdout {
         return Err(crate::core::verdict::stopped(format!(
             "{output} already exists, so nothing was written.\n  \
-             Replace it:  evnx template --input {input} --output {output} --force"
+             Replace it:  {}",
+            crate::core::shell::rerun("--force")
         )));
     }
     // TPL-3: a link committed at the output path would make the run write
@@ -754,9 +755,8 @@ fn tokens<'a>(template: &'a str, vars: &Vars) -> Vec<Token<'a>> {
                 i += len;
                 text = i;
             }
-            // Not a reference: one byte on. Only ASCII is matched, so a byte
-            // inside a multi-byte character is never a slice boundary here.
-            None => i += 1,
+            // Not a reference: one character on, so `i` stays on a boundary.
+            None => i += rest.chars().next().map_or(1, char::len_utf8),
         }
     }
     out.push(Token::Text(&template[text..]));

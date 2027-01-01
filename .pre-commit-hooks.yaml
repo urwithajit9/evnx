@@ -10,6 +10,9 @@
 # passes the staged paths, and a gitignored `.env` is never staged — so the
 # obstruction disappears without losing any real coverage.
 #
+# pre-commit sets `PRE_COMMIT=1`, and `scan` then applies `[scan] exclude` to
+# the files passed by name.
+#
 # ⓘ No `files:` filter on purpose. `scan`'s detectors are content-based and
 # already find secrets in `.py`, `.yml`, `.md` and the rest, so narrowing this
 # to `.env*` would lose the case where a key is pasted into source. `scan`

@@ -54,6 +54,53 @@ pub fn assignment(key: &str, value: &str) -> String {
     format!("{}={}", word(key), quote(value))
 }
 
+/// ` --dir D --env F --env-name N` as given to the run, each only when it was,
+/// for a printed command that has to work on the same files.
+#[must_use]
+pub fn context(dir: &str, env: Option<&str>, env_name: Option<&str>) -> String {
+    let mut out = String::new();
+    for (flag, value) in [
+        ("--dir", Some(dir).filter(|d| !matches!(*d, "" | "."))),
+        ("--env", env),
+        ("--env-name", env_name),
+    ] {
+        if let Some(v) = value {
+            out.push_str(&format!(" {flag} {}", word(v)));
+        }
+    }
+    out
+}
+
+/// The command line of this run with `flag` added: `--yes`, `--force`. A
+/// token given as an argument is left out, and so is `--dry-run`: the printed
+/// command is the one that does the work.
+#[must_use]
+pub fn rerun(flag: &str) -> String {
+    let args = std::env::args_os()
+        .skip(1)
+        .map(|a| a.to_string_lossy().into_owned());
+    with_flag(args, flag)
+}
+
+fn with_flag(args: impl Iterator<Item = String>, flag: &str) -> String {
+    let mut words = vec!["evnx".to_string()];
+    let mut rest = Vec::new();
+    let mut args = args;
+    while let Some(a) = args.next() {
+        if a == "--" {
+            rest.push(a);
+            rest.extend(args.by_ref().map(|a| word(&a)));
+        } else if a == "--github-token" {
+            args.next();
+        } else if a != "--dry-run" && !a.starts_with("--github-token=") {
+            words.push(word(&a));
+        }
+    }
+    words.push(flag.to_string());
+    words.extend(rest);
+    words.join(" ")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

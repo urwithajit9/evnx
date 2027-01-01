@@ -116,6 +116,7 @@ fn lenient_name(key: &str) -> bool {
         // `PASSWD` is not `PWD`. The documentation described the intent
         // correctly and the code did not implement it.
         "APIKEY",
+        "SSHPASS",
         "PWD",
         "PRIVATE_KEY",
         "AUTH",
@@ -417,7 +418,13 @@ fn strict_rules(value: &str) -> bool {
         "insert_",
         "insert-",
     ];
-    if STARTS_WITH.iter().any(|p| lower.starts_with(p)) {
+    // A short marker counts only as a word of its own: `todos` is a name.
+    const WORDS: &[&str] = &["todo", "tbd", "fixme"];
+    if STARTS_WITH.iter().any(|p| {
+        lower.strip_prefix(p).is_some_and(|rest| {
+            !WORDS.contains(p) || !rest.starts_with(|c: char| c.is_ascii_alphanumeric())
+        })
+    }) {
         return true;
     }
 

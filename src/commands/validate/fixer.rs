@@ -258,6 +258,12 @@ pub fn write_fixed_file(
     let doc = crate::core::Parser::default().parse_document(original_content);
     let opens: HashMap<usize, &crate::core::parser::Entry> =
         doc.entries.iter().map(|e| (e.span.line, e)).collect();
+    // A repeated key is rewritten only where it takes effect: its last line.
+    let last: HashMap<&str, usize> = doc
+        .entries
+        .iter()
+        .map(|e| (e.key.as_str(), e.span.line))
+        .collect();
     // The last line of a rewritten multiline entry: its other lines are dropped.
     let mut replaced_to = 0;
 
@@ -270,7 +276,7 @@ pub fn write_fixed_file(
         // open no entry, so all of them fall into the verbatim branch.
         let entry = opens.get(&n);
         match entry.map(|e| e.key.as_str()) {
-            Some(key) if changed.contains(key) => {
+            Some(key) if changed.contains(key) && last.get(key) == Some(&n) => {
                 seen.insert(key);
                 let value = match env_vars.get(key) {
                     Some(v) => v,
@@ -334,6 +340,12 @@ pub fn write_fixed_file(
         }
     }
 
+    // The fixes were worked out from `original_content`: write them only if
+    // no other run holds the file or has changed it since.
+    let _lock = crate::core::lock::acquire(std::path::Path::new(env_path))?;
+    if std::fs::read(env_path).is_ok_and(|now| now != original_content.as_bytes()) {
+        anyhow::bail!("{env_path} changed while it was being fixed, so nothing was written.");
+    }
     let backup = crate::core::safe_write::backup(env_path, original_content.as_bytes())?;
     let written = crate::core::safe_write::write_private(env_path, output.as_bytes())
         .with_context(|| format!("Failed to write fixes to {env_path}"))?;
