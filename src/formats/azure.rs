@@ -43,17 +43,23 @@ pub fn set_secret_script(vault: &str, name: &str, value: &str) -> String {
     while value.lines().any(|l| l == end) {
         end.push('_');
     }
+    // `mktemp` made an empty file, and macOS's `head` refuses `-c 0`.
+    let write = if value.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "head -c {} > \"$f\" <<'{end}'\n{value}\n{end}\n",
+            value.len()
+        )
+    };
     format!(
         "# {name}: through a private temp file, not the command line\n\
          (\n\
          umask 077; f=$(mktemp) || exit 1; trap 'rm -f \"$f\"' EXIT\n\
-         head -c {len} > \"$f\" <<'{end}'\n\
-         {value}\n\
-         {end}\n\
+         {write}\
          az keyvault secret set --vault-name {vault} --name {quoted} --file \"$f\" --encoding utf-8\n\
          )\n",
         name = name,
-        len = value.len(),
         vault = crate::core::shell::word(vault),
         quoted = crate::core::shell::word(name),
     )
@@ -129,5 +135,13 @@ mod tests {
     fn rm06_the_delimiter_is_never_a_line_of_the_value() {
         let script = set_secret_script("kv", "X", "a\nEVNX_VALUE\nb");
         assert!(script.contains("<<'EVNX_VALUE_'"), "{script}");
+    }
+
+    /// macOS: `head: illegal byte count -- 0`, which ended the whole script.
+    #[test]
+    fn an_empty_value_needs_no_head() {
+        let script = set_secret_script("kv", "X", "");
+        assert!(!script.contains("head"), "{script}");
+        assert!(script.contains("--file \"$f\""), "{script}");
     }
 }

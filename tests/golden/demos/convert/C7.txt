@@ -115,9 +115,6 @@ az keyvault secret set --vault-name kv-prod --name GREETING --file "$f" --encodi
 # EMPTY: through a private temp file, not the command line
 (
 umask 077; f=$(mktemp) || exit 1; trap 'rm -f "$f"' EXIT
-head -c 0 > "$f" <<'EVNX_VALUE'
-
-EVNX_VALUE
 az keyvault secret set --vault-name kv-prod --name EMPTY --file "$f" --encoding utf-8
 )
 
