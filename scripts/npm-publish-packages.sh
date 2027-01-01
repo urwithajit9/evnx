@@ -73,7 +73,7 @@ for dir in "$@"; do
     printf '%s\n' "$out"
 
     if grep -qiE 'ENEEDAUTH|E401|401 Unauthorized|404 Not Found - PUT' <<<"$out"; then
-        echo "::error::$spec: npm refused the credentials — check NPM_TOKEN (npm reports an unauthorised publish as 404)"
+        echo "::error::$spec: npm refused the credentials — check the trusted publisher of $name on npmjs.com: urwithajit9/evnx, npm-publish.yml, npm publish allowed (npm reports an unauthorised publish as 404)"
         exit 1
     fi
 

@@ -91,10 +91,14 @@ jobs:
           # have before.
           - target: aarch64-unknown-linux-musl
             os: ubuntu-24.04
+          # Both Macs on Intel, as in python-publish.yml: GitHub often has no Apple
+          # Silicon runner free, and every channel waits for every build. Xcode
+          # builds for either chip on either.
+          # ⓘ GitHub retires its Intel runners in 2027; then this is `macos-latest`.
           - target: x86_64-apple-darwin
-            os: macos-latest
+            os: macos-15-intel
           - target: aarch64-apple-darwin
-            os: macos-latest
+            os: macos-15-intel
           - target: x86_64-pc-windows-msvc
             os: windows-latest
 
@@ -185,6 +189,21 @@ jobs:
           CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: "-C target-feature=+crt-static"
         run: cargo build --release --all-features --target ${{ matrix.target }}
 
+      # macOS kills an arm64 binary with no valid signature, and this runner
+      # cannot start one to find out.
+      - name: Verify the Mac binary
+        if: contains(matrix.target, 'apple')
+        run: |
+          set -euo pipefail
+          bin=target/${{ matrix.target }}/release/evnx
+          want=${{ startsWith(matrix.target, 'aarch64') && 'arm64' || 'x86_64' }}
+          [[ $(lipo -archs "$bin") == "$want" ]] || { echo "::error::$bin is not $want"; exit 1; }
+          if [[ $want == arm64 ]]; then
+            codesign --verify --strict --verbose "$bin"
+          else
+            ./scripts/check-build-features.sh "$bin"
+          fi
+
       - name: Download the completions
         if: ${{ !contains(matrix.target, 'windows') }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -195,6 +214,8 @@ jobs:
       - name: Package
         shell: bash
         run: |
+          # Not every macOS image has it.
+          command -v sha256sum >/dev/null || sha256sum() { shasum -a 256 "$@"; }
           mkdir -p dist
           BINARY="evnx"
           if [[ "${{ matrix.target }}" == *"windows"* ]]; then
