@@ -43,7 +43,7 @@ jobs:
         #     HEAD_BRANCH="${{ github.event.workflow_run.head_branch }}"
         #
         # ran the `id` and then went on to report `version: 1.0.0`, so the
-        # injection was silent. This job holds NPM_TOKEN and a write-scoped
+        # injection was silent. This workflow can publish to npm and holds a write-scoped
         # GITHUB_TOKEN.
         env:
           EVENT_NAME:      ${{ github.event_name }}
@@ -204,11 +204,23 @@ jobs:
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: "20"
+          # npm publishes by trusted publishing (OIDC): no stored token. It needs
+          # npm 11.5.1 and Node 22.14; Node 20 came with npm 10.8, which cannot
+          # do it, so v0.17.0 was refused on its first package.
+          node-version: "24"
           registry-url: "https://registry.npmjs.org"
           # setup-node v5+ caches automatically when it finds a package
           # manager; a publish job must never restore a cache (RM-28).
           package-manager-cache: false
+
+      - name: npm is new enough for trusted publishing
+        run: |
+          v=$(npm --version)
+          echo "npm $v, node $(node --version)"
+          if [ "$(printf '%s\n' 11.5.1 "$v" | sort -V | head -n 1)" != 11.5.1 ]; then
+            echo "::error::npm $v cannot use trusted publishing; it needs 11.5.1 or later"
+            exit 1
+          fi
 
       # ── Download artifacts from the release.yml run ─────────────────────────
       # Uses RELEASE_RUN_ID so both automatic and manual triggers point to the
@@ -472,21 +484,29 @@ jobs:
 
       # ── Dry run validation ──────────────────────────────────────────────────
       - name: Validate all packages (dry run)
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
+          # npm 11 fails even a dry run of a version that is published, which a
+          # re-run after a partial publish meets. Those are skipped, as the
+          # publish script does.
+          check() {
+            name=$(node -p "require(process.argv[1]).name" "$PWD/${1%/}/package.json")
+            if ./scripts/npm-await.sh exists "$name" "$VERSION"; then
+              echo "✓ $name@$VERSION is already published, no dry run"
+              return
+            fi
+            (cd "$1" && npm publish --dry-run --access public)
+            echo "✓ dry run passed"
+          }
           echo "=== Platform packages ==="
           for pkg_dir in npm-publish/packages/*/; do
             echo "--- $pkg_dir ---"
             cat "$pkg_dir/package.json"
-            (cd "$pkg_dir" && npm publish --dry-run --access public)
-            echo "✓ dry run passed"
+            check "$pkg_dir"
           done
 
           echo "=== Wrapper package ==="
           cat npm-publish/evnx/package.json
-          (cd npm-publish/evnx && npm publish --dry-run --access public)
-          echo "✓ dry run passed"
+          check npm-publish/evnx
 
       # ── Publish platform packages first ────────────────────────────────────
       # ⚠️ Through the script, which asks the registry first (I-256). The loop
@@ -497,8 +517,6 @@ jobs:
       # answers 404, which made v0.4.0 look published), and otherwise waits for
       # the version to appear. One deadline covers all five.
       - name: Publish platform packages
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           set -euo pipefail
           export NPM_AWAIT_DEADLINE=$(( $(date +%s) + 1200 ))
@@ -535,8 +553,6 @@ jobs:
       # The same script, so a re-run after the wrapper went up skips it and
       # reaches the verify step (I-256).
       - name: Publish wrapper package
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           set -euo pipefail
           export NPM_AWAIT_DEADLINE=$(( $(date +%s) + 1200 ))

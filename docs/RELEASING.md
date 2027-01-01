@@ -18,14 +18,20 @@ one of them:
 | `python-publish.yml` | `v*` tag | PyPI, by trusted publishing (RM-27) |
 | `npm-publish.yml` | **`release.yml` completing** | npm — 5 platform packages, then `@evnx/cli` |
 
-**crates.io and PyPI publish by trusted publishing** (RM-27, v0.11.0): each
-trades GitHub's OIDC token for a short-lived one, and no registry token is stored.
+**crates.io, PyPI and npm publish by trusted publishing** (RM-27, v0.11.0; npm since
+v0.17.1): each trades GitHub's OIDC token for a short-lived one, and no registry token is stored.
 That needs, once, a trusted publisher on each registry:
 
 - **PyPI**: the evnx project → Settings → Publishing → GitHub: owner `urwithajit9`,
   repository `evnx`, workflow `python-publish.yml`, environment `pypi`.
 - **crates.io**: the evnx crate → Settings → Trusted Publishing: repository
   `urwithajit9/evnx`, workflow `release.yml`.
+- **npm**: each of the six packages (`@evnx/cli` and the five `@evnx/evnx-<os>-<cpu>`) →
+  Settings → Trusted Publisher → GitHub Actions: `urwithajit9`, `evnx`, workflow
+  `npm-publish.yml`, no environment, and `npm publish` allowed (a new one allows only
+  staging). npm checks none of this until a publish. ⚠️ A new one **expires after 2 days**
+  without a successful publish, so add all six on the day of the tag. If they expired, or the
+  run fails, fix them and run `npm-publish.yml` by hand, with the id of the `release.yml` run and the version.
 
 Without them the publish step fails and nothing is sent. `publish-crate` checks
 that the tag equals `Cargo.toml`'s version, and skips a version already on
@@ -247,7 +253,7 @@ It reads the compiled feature list from `evnx commands --json`, so it covers
 | Channel | Check | The trap |
 |---|---|---|
 | GitHub Release | 18 assets: 8 archives, the SBOM, and a `.sha256` for each | `verify-provenance` checks the build provenance of every archive and the SBOM attestation (`--predicate-type https://cyclonedx.org/bom`) of one |
-| **npm** | `npm view @evnx/cli version` | `npm-publish.yml` fires on `release.yml` *completing* — including when it **fails**, where it correctly skips and still reports green. A green npm run means nothing; read the registry. A **red** one is safe to re-run: the publish steps skip every version already in the registry and finish the rest (I-256). Only an auth failure ("check NPM_TOKEN") needs a new token first. |
+| **npm** | `npm view @evnx/cli version` | `npm-publish.yml` fires on `release.yml` *completing* — including when it **fails**, where it correctly skips and still reports green. A green npm run means nothing; read the registry. A **red** one is safe to re-run: the publish steps skip every version already in the registry and finish the rest (I-256). Only an auth failure ("check the trusted publisher") needs a change on npmjs.com first. |
 | **crates.io** | `curl -A … https://crates.io/api/v1/crates/evnx` shows the version | `publish-crate` in `release.yml` since v0.11.0 (RM-27). It was a manual `cargo publish` that evnx-crypto skipped twice (0.1.1, 0.1.2). It fails without the trusted publisher above. |
 | PyPI | install the wheel and run the binary — **and run `scripts/check-build-features.sh` on it** | ⚠️ Built with `--features full` until 0.9.0, and `full` excludes `cloud`. Five releases of wheels had no `auth`, `vault`, `cloud` or `org`. Fixed to `--all-features`; **verify it on the first release after 0.9.0.** |
 | Homebrew / Scoop | formula and manifest bumped | |
