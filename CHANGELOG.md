@@ -8,11 +8,17 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.17.1] - 2027-01-01
+
+Fixes from a code review: how multi-line values are read, the scan
+hook, and commands printed to copy. A patch, because it is fixes plus one opt-in
+flag. A few cases that used to go wrong quietly now stop or ask; they are listed
+under **Changed**, and under **Added** for `platform push`.
+
 ### Added
 
 - **`evnx auth --help`** says how to keep two accounts on one machine: give each
   its own folder with `EVNX_CONFIG_DIR`. It was in the README only.
-
 - **`evnx platform push --on-conflict stop|skip|overwrite`** says what to do with a
   variable that changed on Vercel since the last pull or push. Without it, `push` now
   asks about each one on a terminal, with the time it changed; with `--yes` or no
